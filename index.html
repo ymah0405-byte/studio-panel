@@ -56,6 +56,34 @@ async function put(path,content){
   await api("contents/"+path,{method:"PUT",body:JSON.stringify({message:`操作ページ: ${path}`,content,branch:"main",...(old?{sha:old.sha}:{})})});
 }
 function workId(){const v=$("id").value.trim();if(!/^[a-z0-9_-]{1,40}$/.test(v))throw new Error("作品IDは英小文字・数字・_・- で入力してください。");return v}
+function titleFromScript(text){
+  const ignored=new Set(["今日","自分","私","今回","何か","こと","もの","場所","人","時","世界","日本","歴史","事件","背景","要素","参考","台本","物語","以上","以下","前回","今","昔","後日","一つ"]);
+  const headings=new Set(["歴史的背景","ミステリー要素","作品概要","あらすじ"]);
+  const objects=["聖堂","教会","地下室","祭壇","扉","箱","手記","オブジェ","資料館","図書館","階段","建物","廃墟","神社","寺","駅","橋","山","森","川","街","町","村","県","市","部屋","窓","円卓","遺跡","洞窟","墓","倉庫","学校","病院","家"];
+  const word=/[一-龯々〆ヶァ-ヺー]+/gu, phrase=/([一-龯々〆ヶァ-ヺー]{1,8})の([一-龯々〆ヶァ-ヺー]{1,8})/gu, counts=new Map();
+  let order=0, lines=[];
+  const add=(value,isPhrase)=>{
+    if(value.length<2||value.length>12)return;
+    const parts=isPhrase?value.split("の"):[value];
+    if(parts.some(part=>ignored.has(part)||Object.keys(NG).some(blocked=>part.includes(blocked))))return;
+    const item=counts.get(value)||{count:0,order:order++,phrase:isPhrase};
+    item.count++;counts.set(value,item);
+  };
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.trim();
+    if(!line||line.startsWith("#")||line.startsWith("■")||ignored.has(line)||headings.has(line))continue;
+    lines.push(line);
+    for(const match of line.matchAll(phrase))add(match[0],true);
+    for(const match of line.matchAll(word))add(match[0],false);
+  }
+  if(counts.size){
+    return [...counts].sort(([a,x],[b,y])=>{
+      const score=(value,item)=>item.count*2+((item.phrase?value.split("の"):[value]).some(part=>objects.some(word=>part.endsWith(word)))?4:0)+(item.phrase?2:0);
+      return score(b,y)-score(a,x)||y.count-x.count||Number(y.phrase)-Number(x.phrase)||x.order-y.order||b.length-a.length;
+    })[0][0];
+  }
+  return lines.length?Object.entries(NG).reduce((value,[word,[shown]])=>value.replaceAll(word,shown),lines[0]).slice(0,12):"無題";
+}
 function scenes(text){
   const lines=text.split("\n").map(l=>l.trim()), auto=!lines.some(l=>l.startsWith("## "));
   const out=new Map();let name="img01",n=1,gap=false;
@@ -80,14 +108,16 @@ async function connect(){
 }
 async function load(){
   const id=workId(),[s,t,th]=await Promise.all(["script","title","theme"].map(n=>read(`projects/${id}/${n}.txt`)));
-  $("script").value=s||"";$("title").value=(t||"").trim();if(th)$("theme").value=th.trim();
+  $("script").value=s||"";$("title").value=(t||"").trim()||((s||"").trim()?titleFromScript(s):"");if(th)$("theme").value=th.trim();
   if(s===null){$("images").textContent="まだ台本がありません。";$("make").disabled=true;say(`${id} は新しい作品です。`);return}
   saved=snapshot();await images();say(`${id} を読み込みました。`);
 }
 const snapshot=()=>[$("id").value.trim(),$("theme").value,$("title").value,$("script").value].join("\u0000");
 let confirmed="";
 async function save(){
-  const id=workId(),title=$("title").value.trim(),script=$("script").value;
+  const id=workId(),script=$("script").value;
+  if(!$("title").value.trim())$("title").value=titleFromScript(script);
+  const title=$("title").value.trim();
   if(!title||!scenes(script).size)throw new Error("題名と台本を入力してください。");
   const before=await read(`projects/${id}/script.txt`);
   if(before!==null&&before!==script&&confirmed!==snapshot()){confirmed=snapshot();say(`${id} には別の台本があります。上書きするなら、もう一度「保存」を押してください。`,true);return}
