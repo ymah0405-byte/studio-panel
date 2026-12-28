@@ -22,7 +22,7 @@ button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}
 <label>アクセストークン(この端末だけに保存)<input id="token" type="password" autocomplete="off"></label>
 <button id="connect">保存して接続</button><button id="forget">この端末から鍵を消す</button></section></details>
 <section><h2>1. 台本</h2>
-<label>作品ID(例 ep003)<input id="id" autocapitalize="off"></label>
+<label>作品ID(例 ep0001)<input id="id" autocapitalize="off"></label>
 <button id="load">このIDを読み込む</button>
 <label>テーマ<select id="theme"><option>horror</option></select></label>
 <label>題名<input id="title"></label>
@@ -35,7 +35,7 @@ button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}
 <div id="msg">接続設定から始めてください。</div>
 <script>
 const $=i=>document.getElementById(i), NG={死骸:"○骸",自殺:"自○",殺害:"○害",他殺:"他○",殺意:"○意"};
-let cfg={}, timer, saved="";
+let cfg={}, timer, saved="", titleRules={}, autoTitle=false;
 const say=(t,ng)=>{$("msg").textContent=t;$("msg").className=ng?"ng":""};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 async function api(path,opt={}){
@@ -56,10 +56,25 @@ async function put(path,content){
   await api("contents/"+path,{method:"PUT",body:JSON.stringify({message:`操作ページ: ${path}`,content,branch:"main",...(old?{sha:old.sha}:{})})});
 }
 function workId(){const v=$("id").value.trim();if(!/^[a-z0-9_-]{1,40}$/.test(v))throw new Error("作品IDは英小文字・数字・_・- で入力してください。");return v}
-function titleFromScript(text){
+async function loadTitleRules(theme){
+  const raw=await read(`themes/${theme}/theme.json`);
+  if(!raw)throw new Error(`テーマ設定が見つかりません: ${theme}`);
+  const config=JSON.parse(raw);
+  if(!config||typeof config!=="object"||Array.isArray(config))throw new Error(`テーマ設定が不正です: ${theme}`);
+  const rules=config.title_rules===undefined?{}:config.title_rules;
+  if(!rules||typeof rules!=="object"||Array.isArray(rules)
+      ||Object.keys(rules).some(key=>!["exclude_terms","preferred_terms"].includes(key))
+      ||!Array.isArray(rules.exclude_terms||[])||!Array.isArray(rules.preferred_terms||[])
+      ||[...(rules.exclude_terms||[]),...(rules.preferred_terms||[])].some(term=>typeof term!=="string"||!term)){
+    throw new Error(`題名ルールが不正です: ${theme}`);
+  }
+  return rules;
+}
+function titleFromScript(text,rules=titleRules){
   const ignored=new Set(["今日","自分","私","今回","何か","こと","もの","場所","人","時","世界","日本","歴史","事件","背景","要素","参考","台本","物語","以上","以下","前回","今","昔","後日","一つ"]);
   const headings=new Set(["歴史的背景","ミステリー要素","作品概要","あらすじ"]);
-  const objects=["聖堂","教会","地下室","祭壇","扉","箱","手記","オブジェ","資料館","図書館","階段","建物","廃墟","神社","寺","駅","橋","山","森","川","街","町","村","県","市","部屋","窓","円卓","遺跡","洞窟","墓","倉庫","学校","病院","家"];
+  for(const term of rules.exclude_terms||[])ignored.add(term);
+  const preferred=rules.preferred_terms||[];
   const word=/[一-龯々〆ヶァ-ヺー]+/gu, phrase=/([一-龯々〆ヶァ-ヺー]{1,8})の([一-龯々〆ヶァ-ヺー]{1,8})/gu, counts=new Map();
   let order=0, lines=[];
   const add=(value,isPhrase)=>{
@@ -78,7 +93,7 @@ function titleFromScript(text){
   }
   if(counts.size){
     return [...counts].sort(([a,x],[b,y])=>{
-      const score=(value,item)=>item.count*2+((item.phrase?value.split("の"):[value]).some(part=>objects.some(word=>part.endsWith(word)))?4:0)+(item.phrase?2:0);
+      const score=(value,item)=>item.count*2+((item.phrase?value.split("の"):[value]).some(part=>preferred.some(term=>part.includes(term)))?4:0)+(item.phrase?2:0);
       return score(b,y)-score(a,x)||y.count-x.count||Number(y.phrase)-Number(x.phrase)||x.order-y.order||b.length-a.length;
     })[0][0];
   }
@@ -103,12 +118,16 @@ async function connect(){
   const dirs=await api("contents/themes");
   if(dirs){$("theme").replaceChildren(...dirs.filter(d=>d.type==="dir").map(d=>el("option",d.name)))}
   else if(!await api("contents/studio.py"))throw new Error("リポジトリが読めません。名前と鍵を確認してください。");
+  titleRules=await loadTitleRules($("theme").value);
   try{localStorage.setItem("studio",JSON.stringify(cfg))}catch(e){}
   $("set").open=false;say("接続しました。");
 }
 async function load(){
   const id=workId(),[s,t,th]=await Promise.all(["script","title","theme"].map(n=>read(`projects/${id}/${n}.txt`)));
-  $("script").value=s||"";$("title").value=(t||"").trim()||((s||"").trim()?titleFromScript(s):"");if(th)$("theme").value=th.trim();
+  $("script").value=s||"";$("title").value=(t||"").trim();autoTitle=false;
+  if(th)$("theme").value=th.trim();
+  else if([...$("theme").options].some(option=>option.value==="horror"))$("theme").value="horror";
+  if(!$("title").value&&(s||"").trim()){titleRules=await loadTitleRules($("theme").value);$("title").value=titleFromScript(s,titleRules);autoTitle=true}
   if(s===null){$("images").textContent="まだ台本がありません。";$("make").disabled=true;say(`${id} は新しい作品です。`);return}
   saved=snapshot();await images();say(`${id} を読み込みました。`);
 }
@@ -116,7 +135,7 @@ const snapshot=()=>[$("id").value.trim(),$("theme").value,$("title").value,$("sc
 let confirmed="";
 async function save(){
   const id=workId(),script=$("script").value;
-  if(!$("title").value.trim())$("title").value=titleFromScript(script);
+  if(autoTitle||!$("title").value.trim()){titleRules=await loadTitleRules($("theme").value);$("title").value=titleFromScript(script,titleRules);autoTitle=true}
   const title=$("title").value.trim();
   if(!title||!scenes(script).size)throw new Error("題名と台本を入力してください。");
   const before=await read(`projects/${id}/script.txt`);
@@ -188,6 +207,9 @@ async function guard(fn){try{await fn()}catch(e){say(e.message,true)}}
 $("connect").onclick=()=>guard(connect);
 $("forget").onclick=()=>{try{localStorage.removeItem("studio")}catch(e){}$("token").value="";cfg={};say("鍵を消しました。")};
 $("load").onclick=()=>guard(load);$("save").onclick=()=>guard(save);$("make").onclick=()=>guard(make);
+$("title").oninput=()=>{autoTitle=false};
+$("theme").onchange=()=>guard(async()=>{titleRules=await loadTitleRules($("theme").value);if(autoTitle)$("title").value=titleFromScript($("script").value,titleRules)});
+$("script").oninput=()=>{if(autoTitle)$("title").value=titleFromScript($("script").value,titleRules)};
 $("bgm").onchange=()=>guard(async()=>{const f=$("bgm").files[0];if(!f)return;say("BGMを送っています…");
   const ext=f.name.split(".").pop().toLowerCase(),stem=f.name.slice(0,-ext.length-1).replace(/[^\p{L}\p{N}_-]/gu,"_")||"bgm";
   await put(`inbox/${encodeURIComponent(stem)}.${ext}`,b64(new Uint8Array(await f.arrayBuffer())));say("BGMを登録しました。次の動画作りで台帳に入ります。")});
