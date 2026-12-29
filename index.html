@@ -17,8 +17,23 @@ button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}
 img{max-width:100%;border-radius:6px;display:block}
 #msg{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--act);padding:10px 14px;white-space:pre-wrap;font-size:14px}
 #msg.ng{border-color:var(--ng);color:var(--ng)}a{color:var(--act)}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.head{display:flex;justify-content:space-between;gap:8px}.ng{color:var(--ng)}.sub{color:var(--sub);margin:4px 0 8px}
+.card>img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.card .row button{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.grid figure img{width:100%;aspect-ratio:16/9;object-fit:cover}
+/* 見本デザイン v3: 画像欄 */
+#sec2{background:none;border:0;padding:0}
+#images .card{border-radius:13px;padding:13px;margin:11px 0}
+#images .sub{margin:4px 0 12px}
+#images .card>img{width:100%;height:75px;aspect-ratio:auto;object-fit:cover;border-radius:8px}
+#images .row{gap:9px}#images .card .row button{padding:0;height:40px;border-radius:8px;font-size:15px;margin-top:9px}
+#images .grid{gap:9px}#images .grid figure{font-size:14px}
+#images .grid figure img{aspect-ratio:12/5;border-radius:8px}
+@media(prefers-color-scheme:dark){#sec2{--card:#1a1a1a;--fg:#eee;--sub:#bbb;--line:#333;--act:#7ab648;--on:#10201f;color:var(--fg)}
+#images .card{background:var(--card)}}
 </style></head><body>
-<h1>動画の作業台</h1>
+<h1>動画の作業台</h1><small>画面の版: 見本デザイン v3</small>
 <details id="set"><summary>接続設定</summary><section>
 <label>リポジトリ<input id="repo" value="ymah0405-byte/auto-monetize-system"></label>
 <label>アクセストークン(この端末だけに保存)<input id="token" type="password" autocomplete="off"></label>
@@ -34,7 +49,7 @@ img{max-width:100%;border-radius:6px;display:block}
 <button id="save">この内容で保存</button></div>
 <details><summary>作成済みの作品を開く</summary><label>作品ID(例 ep001)<input id="id" autocapitalize="off"></label>
 <button id="load">このIDを読み込む</button></details></section>
-<section><h2>2. 画像とBGM</h2><div id="images">台本を保存すると、必要な画像が出ます。</div>
+<section id="sec2"><h2>2. 画像とBGM</h2><button id="import">今ある画像を一覧に入れる</button><div id="images">台本を保存すると、必要な画像が出ます。</div>
 <label>BGMを追加(任意)<input id="bgm" type="file" accept=".mp3,.wav,.m4a"></label></section>
 <section><h2>3. 動画</h2>
 <button id="make" disabled>動画を作る</button><div id="run"></div></section>
@@ -284,6 +299,38 @@ async function register(id,scene,file,name,tags,source,license){
   await api("contents/library/assets.csv",{method:"PUT",body:JSON.stringify({message:`操作ページ: ${aid} を登録`,content:enc(text),branch:"main",...(old?{sha:old.sha}:{})})});
   await pick(id,scene,aid);
 }
+const label=n=>/^img\d+$/.test(n)?"場面"+Number(n.slice(3)):n;
+// 作品フォルダと images/ の画像を台帳へコピー(元のファイルは残す。同じ画像は1件だけ)
+async function importImages(){
+  say("画像を探しています…");
+  const dirs=(await api("contents/projects")||[]).filter(f=>f.type==="dir");
+  const sources=[];
+  for(const d of dirs)for(const f of await api(`contents/projects/${d.name}/images`)||[])sources.push([f,d.name,`${d.name}の${label(f.name.replace(/\.[^.]+$/,""))}`]);
+  for(const f of await api("contents/images")||[])sources.push([f,"共通",`共通の${f.name.replace(/\.[^.]+$/,"")}`]);
+  const [old,lib]=await Promise.all([api("contents/library/assets.csv"),api("contents/library/image")]);
+  let text=old?dec(old.content):csvLine(COLS);
+  if(!text.endsWith("\n"))text+="\r\n";
+  const rows=parseCsv(text).slice(1), listed=new Set(rows.map(r=>r[2]));
+  const bySha=new Map((lib||[]).map(f=>[f.sha,f.name]));
+  let num=Math.max(0,...[...rows.map(r=>r[0]),...(lib||[]).map(f=>f.name)].map(v=>Number((v.match(/^IMG(\d+)/)||[])[1]||0))),count=0;
+  for(const [f,from,title] of sources){
+    const ext=(f.name.match(/\.(jpe?g|png|webp)$/i)||[])[1];
+    if(!ext)continue;
+    let file=bySha.get(f.sha);
+    if(file&&listed.has("image/"+file))continue;
+    if(!file){
+      file="IMG"+String(++num).padStart(3,"0")+"."+ext.toLowerCase();
+      say(`${title} を登録しています…`);
+      const blob=await api("git/blobs/"+f.sha);
+      await put("library/image/"+file,blob.content.replace(/\n/g,""));
+      bySha.set(f.sha,file);
+    }
+    text+=csvLine([file.split(".")[0],"image","image/"+file,title,`取り込み(${from})`,"",""]);
+    listed.add("image/"+file);count++;
+  }
+  if(count)await api("contents/library/assets.csv",{method:"PUT",body:JSON.stringify({message:`操作ページ: 画像${count}件を取り込み`,content:enc(text),branch:"main",...(old?{sha:old.sha}:{})})});
+  say(count?`${count}件を一覧に入れました。`:"新しく入れる画像はありませんでした。");
+}
 async function images(){
   const id=workId(),[own,root,rows,map]=await Promise.all([api(`contents/projects/${id}/images`),api("contents/images"),library(),pickedMap(id)]);
   const stem=f=>f.name.replace(/\.[^.]+$/,"");
@@ -291,13 +338,13 @@ async function images(){
   const libFiles=new Map((await api("contents/library/image")||[]).map(f=>["image/"+f.name,f.sha]));
   let missing=0;const box=$("images");box.replaceChildren();
   for(const [name,lines] of scenes($("script").value)){
-    const d=el("div","","img");d.append(el("strong",name));box.append(d);
+    const d=el("div","","card img"),head=el("div","","head");head.append(el("strong",label(name)));d.append(head);box.append(d);
     // 本体(studio.py)と同じ順: 選んだ素材 → ID → 作品フォルダ → タグ → 直下
     const chosen=rows.find(r=>r.id===map[name])||rows.find(r=>r.id===name);
     const tagged=rows.find(r=>r.tags.split(";").includes(name));
-    const state=chosen?`${chosen.id} を使用`:ownFiles.has(name)?"この作品の画像を使用":tagged?`${tagged.id} を使用(タグ一致)`:rootFiles.has(name)?"共通の画像を使用":"";
-    if(state)d.append(el("span"," "+state,"ok"));else{d.append(el("span"," 未設定"));missing++}
-    d.append(el("div",lines[0]));
+    const state=chosen?`${chosen.id} 使用`:ownFiles.has(name)?"この作品の画像を使用":tagged?`${tagged.id} 使用`:rootFiles.has(name)?"共通の画像を使用":"";
+    head.append(el("span",state||"未設定",state?"ok":"ng"));if(!state)missing++;
+    d.append(el("div",lines[0],"sub"));
     const sha=chosen?libFiles.get(chosen.file):ownFiles.get(name)||(tagged?libFiles.get(tagged.file):rootFiles.get(name));
     if(sha)d.append(await thumb(sha));
     const mood=$("theme").value==="horror"?"和製ホラーの静かで不穏な雰囲気。怖いものは直接見せず、気配だけ。":`ジャンルは「${$("theme").value}」。`;
@@ -314,9 +361,9 @@ async function images(){
     const reg=el("button","台帳に登録して使う");
     reg.onclick=()=>guard(async()=>{if(!file.files[0])throw new Error("画像を選んでください。");reg.disabled=true;
       try{await register(id,name,file.files[0],nm.value.trim(),tg.value,src.value.trim(),lic.value.trim())}finally{reg.disabled=false}});
-    add.append(reg);d.append(row,grid,add,copy);
+    add.append(reg,copy);d.append(row,grid,add);
   }
-  box.append(el("p",missing?`足りない画像: ${missing}枚`:"すべて設定済みです"));
+  box.append(el("div",missing?`足りない画像: ${missing}枚`:"すべて設定済みです","card"));
   $("make").disabled=missing>0;
 }
 async function make(){
@@ -352,7 +399,8 @@ async function guard(fn){try{await fn()}catch(e){say(e.message,true)}}
 $("connect").onclick=()=>guard(connect);
 $("forget").onclick=()=>{try{localStorage.removeItem("studio")}catch(e){}$("token").value="";cfg={};say("鍵を消しました。")};
 $("load").onclick=()=>guard(load);$("save").onclick=()=>guard(save);$("make").onclick=()=>guard(make);
-$("check").onclick=()=>guard(check);$("retitle").onclick=()=>guard(retitle);
+$("check").onclick=()=>guard(check);
+$("import").onclick=()=>guard(async()=>{$("import").disabled=true;try{await importImages()}finally{$("import").disabled=false}});$("retitle").onclick=()=>guard(retitle);
 $("script").oninput=()=>{$("edit").hidden=true;$("result").replaceChildren();$("make").disabled=true};
 $("theme").onchange=()=>guard(async()=>{titleRules=await loadTitleRules($("theme").value)});
 $("bgm").onchange=()=>guard(async()=>{const f=$("bgm").files[0];if(!f)return;say("BGMを送っています…");
