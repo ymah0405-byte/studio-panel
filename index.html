@@ -13,6 +13,8 @@ input,select,textarea{box-sizing:border-box;width:100%;font:inherit;color:var(--
 textarea{min-height:200px}
 button{font:inherit;width:100%;margin-top:10px;padding:12px;border:0;border-radius:8px;background:var(--act);color:var(--on)}
 button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}.ok{color:var(--act)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.grid figure{margin:0;font-size:13px;cursor:pointer}.row{display:flex;gap:8px}.row button{flex:1}
+img{max-width:100%;border-radius:6px;display:block}
 #msg{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--act);padding:10px 14px;white-space:pre-wrap;font-size:14px}
 #msg.ng{border-color:var(--ng);color:var(--ng)}a{color:var(--act)}
 </style></head><body>
@@ -22,7 +24,7 @@ button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}
 <label>アクセストークン(この端末だけに保存)<input id="token" type="password" autocomplete="off"></label>
 <button id="connect">保存して接続</button><button id="forget">この端末から鍵を消す</button></section></details>
 <section><h2>1. 台本</h2>
-<label>作品ID(例 ep0001)<input id="id" autocapitalize="off"></label>
+<label>作品ID(例 ep001)<input id="id" autocapitalize="off"></label>
 <button id="load">このIDを読み込む</button>
 <label>テーマ<select id="theme"><option>horror</option></select></label>
 <label>題名<input id="title"></label>
@@ -35,7 +37,9 @@ button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}
 <div id="msg">接続設定から始めてください。</div>
 <script>
 const $=i=>document.getElementById(i), NG={死骸:"○骸",自殺:"自○",殺害:"○害",他殺:"他○",殺意:"○意"};
+const COLS=["id","type","file","tags","source","license","used_in"];
 let cfg={}, timer, saved="", titleRules={}, autoTitle=false;
+const thumbs=new Map();
 const say=(t,ng)=>{$("msg").textContent=t;$("msg").className=ng?"ng":""};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 async function api(path,opt={}){
@@ -47,8 +51,9 @@ async function api(path,opt={}){
   return r.status===204?true:r.json();
 }
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s)};
+const unb64=c=>Uint8Array.from(atob(c.replace(/\n/g,"")),x=>x.charCodeAt(0));
 const enc=t=>b64(new TextEncoder().encode(t));
-const dec=c=>new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g,"")),x=>x.charCodeAt(0)));
+const dec=c=>new TextDecoder().decode(unb64(c));
 const read=async p=>{const f=await api("contents/"+p);return f&&f.content!==undefined?dec(f.content):null};
 async function put(path,content){
   const old=await api("contents/"+path);
@@ -103,6 +108,8 @@ function scenes(text){
   const lines=text.split("\n").map(l=>l.trim()), auto=!lines.some(l=>l.startsWith("## "));
   const out=new Map();let name="img01",n=1,gap=false;
   for(const l of lines){
+    // 本体と同じく、メモと見出しは読み飛ばす
+    if((l.match(/／/g)||[]).length>=3||l.startsWith("■")||["歴史的背景","ミステリー要素","作品概要","あらすじ"].includes(l))continue;
     if(auto&&!l){gap=out.size>0;continue}
     if(l.startsWith("## ")){name=l.slice(3).split("|")[0].trim();continue}
     if(!l||l.startsWith("#")||l==="---")continue;
@@ -146,33 +153,108 @@ async function save(){
   await put(`projects/${id}/theme.txt`,enc($("theme").value+"\n"));
   saved=snapshot();await images();say("台本を保存しました。");
 }
+// ---- 素材の台帳 ----
+function parseCsv(text){
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c==='"')q=true;
+    else if(c===","){row.push(cell);cell=""}
+    else if(c==="\n"){row.push(cell);rows.push(row);row=[];cell=""}
+    else if(c!=="\r")cell+=c}
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  return rows;
+}
+const csvLine=cells=>cells.map(v=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join(",")+"\r\n";
+async function library(){
+  const rows=parseCsv((await read("library/assets.csv")||"").replace(/^\ufeff/,""));
+  return rows.slice(1).map(r=>Object.fromEntries(COLS.map((k,i)=>[k,r[i]||""]))).filter(r=>r.type==="image");
+}
+const pickedMap=async id=>JSON.parse(await read(`projects/${id}/assets.json`)||"{}");
+async function pick(id,scene,assetId){
+  const map=await pickedMap(id);map[scene]=assetId;
+  await put(`projects/${id}/assets.json`,enc(JSON.stringify(map,null,1)+"\n"));
+  await images();say(`${scene} に ${assetId} を設定しました。`);
+}
+async function thumb(sha){ // 1MBを超える画像も読めるように blob で取得
+  if(!thumbs.has(sha)){const b=await api("git/blobs/"+sha);thumbs.set(sha,URL.createObjectURL(new Blob([unb64(b.content)])))}
+  const img=el("img");img.src=thumbs.get(sha);return img;
+}
+async function choose(id,scene,box){
+  if(box.firstChild){box.replaceChildren();return}
+  say("一覧を読み込んでいます…");
+  const [rows,files]=await Promise.all([library(),api("contents/library/image")]);
+  const shas=new Map((files||[]).map(f=>["image/"+f.name,f.sha]));
+  const list=rows.filter(r=>shas.has(r.file));
+  if(!list.length){box.textContent="登録済みの画像はまだありません。";say("「新しく貼る」で登録してください。");return}
+  for(const r of list){
+    const fig=el("figure");box.append(fig);
+    fig.append(await thumb(shas.get(r.file)),el("figcaption",`${r.id} ${r.tags.split(";")[0]}`));
+    fig.onclick=()=>guard(()=>pick(id,scene,r.id));
+  }
+  say("使う画像を選んでください。");
+}
+async function blobSha(bytes){
+  const head=new TextEncoder().encode(`blob ${bytes.length}\0`),all=new Uint8Array(head.length+bytes.length);
+  all.set(head);all.set(bytes,head.length);
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-1",all))].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function register(id,scene,file,name,tags,source,license){
+  if(!file)return;
+  if(!name)throw new Error("名称を入力してください。");
+  say("画像を登録しています…");
+  const bmp=await createImageBitmap(file),k=Math.min(1,1920/bmp.width),c=el("canvas");
+  c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  const data=c.toDataURL("image/jpeg",0.9).split(",")[1];
+  const [rows,files,sha]=await Promise.all([library(),api("contents/library/image"),blobSha(unb64(data))]);
+  const same=(files||[]).find(f=>f.sha===sha), known=same&&rows.find(r=>r.file==="image/"+same.name);
+  if(known){await pick(id,scene,known.id);say(`同じ画像が ${known.id} で登録済みのため、それを使います。`);return}
+  const nums=[...rows.map(r=>r.id),...(files||[]).map(f=>f.name)].map(v=>Number((v.match(/^IMG(\d+)/)||[])[1]||0));
+  const aid="IMG"+String(Math.max(0,...nums)+1).padStart(3,"0");
+  await put(`library/image/${aid}.jpg`,data);
+  // 台帳は直前に読み直して1行足す。他の保存と重なると409で止まる
+  const old=await api("contents/library/assets.csv");
+  let text=old?dec(old.content):csvLine(COLS);
+  if(!text.endsWith("\n"))text+="\r\n";
+  const allTags=[name,...tags.split(/[,、;]/)].map(t=>t.trim()).filter(Boolean).join(";");
+  text+=csvLine([aid,"image",`image/${aid}.jpg`,allTags,source,license,""]);
+  await api("contents/library/assets.csv",{method:"PUT",body:JSON.stringify({message:`操作ページ: ${aid} を登録`,content:enc(text),branch:"main",...(old?{sha:old.sha}:{})})});
+  await pick(id,scene,aid);
+}
 async function images(){
-  const id=workId(),dirs=await Promise.all([api(`contents/projects/${id}/images`),api("contents/images")]);
-  const have=new Set(dirs.flatMap(d=>d||[]).map(f=>f.name.replace(/\.[^.]+$/, "")));
-  const csv=await read("library/assets.csv")||"";
-  for(const row of csv.split("\n")){const c=row.split(",");if(c[1]==="image"){have.add(c[0]);(c[3]||"").split(";").forEach(t=>have.add(t))}}
+  const id=workId(),[own,root,rows,map]=await Promise.all([api(`contents/projects/${id}/images`),api("contents/images"),library(),pickedMap(id)]);
+  const stem=f=>f.name.replace(/\.[^.]+$/,"");
+  const ownFiles=new Map((own||[]).map(f=>[stem(f),f.sha])),rootFiles=new Map((root||[]).map(f=>[stem(f),f.sha]));
+  const libFiles=new Map((await api("contents/library/image")||[]).map(f=>["image/"+f.name,f.sha]));
   let missing=0;const box=$("images");box.replaceChildren();
   for(const [name,lines] of scenes($("script").value)){
     const d=el("div","","img");d.append(el("strong",name));box.append(d);
-    if(have.has(name)){d.append(el("span"," 用意済み","ok"));continue}
-    missing++;
+    // 本体(studio.py)と同じ順: 選んだ素材 → ID → 作品フォルダ → タグ → 直下
+    const chosen=rows.find(r=>r.id===map[name])||rows.find(r=>r.id===name);
+    const tagged=rows.find(r=>r.tags.split(";").includes(name));
+    const state=chosen?`${chosen.id} を使用`:ownFiles.has(name)?"この作品の画像を使用":tagged?`${tagged.id} を使用(タグ一致)`:rootFiles.has(name)?"共通の画像を使用":"";
+    if(state)d.append(el("span"," "+state,"ok"));else{d.append(el("span"," 未設定"));missing++}
+    d.append(el("div",lines[0]));
+    const sha=chosen?libFiles.get(chosen.file):ownFiles.get(name)||(tagged?libFiles.get(tagged.file):rootFiles.get(name));
+    if(sha)d.append(await thumb(sha));
     const mood=$("theme").value==="horror"?"和製ホラーの静かで不穏な雰囲気。怖いものは直接見せず、気配だけ。":`テーマは「${$("theme").value}」。`;
     const prompt=`16:9の横長の写真風の画像を1枚作ってください。${mood}\n人物の顔、文字、ロゴ、実在の店名は入れない。中央は字幕が入るので単純に。\n場面: ${name}\n${lines.slice(0,8).join("\n")}`;
     const copy=el("button","Gemini用の指示文をコピー");
     copy.onclick=()=>navigator.clipboard.writeText(prompt).then(()=>say(`${name} の指示文をコピーしました。`),()=>say(prompt));
-    const lab=el("label",`${name} の画像を選ぶ`),file=el("input");file.type="file";file.accept="image/*";
-    file.onchange=()=>guard(()=>upload(id,name,file.files[0]));lab.append(file);d.append(copy,lab);
+    const row=el("div","","row"),sel=el("button","既存から選ぶ"),neu=el("button","新しく貼る"),grid=el("div","","grid"),add=el("div");
+    add.hidden=true;row.append(sel,neu);
+    sel.onclick=()=>{add.hidden=true;guard(()=>choose(id,name,grid))};
+    neu.onclick=()=>{grid.replaceChildren();add.hidden=!add.hidden};
+    const field=(label,value="",type="text")=>{const l=el("label",label),i=el("input");i.type=type;if(type!=="file")i.value=value;l.append(i);add.append(l);return i};
+    const file=field("画像",undefined,"file"),nm=field("名称(必須。例: 森の小道)"),tg=field("タグ(任意。例: 森、昼)"),src=field("入手元","Geminiで生成"),lic=field("利用条件(確認した内容)");
+    file.accept="image/*";
+    const reg=el("button","台帳に登録して使う");
+    reg.onclick=()=>guard(async()=>{if(!file.files[0])throw new Error("画像を選んでください。");reg.disabled=true;
+      try{await register(id,name,file.files[0],nm.value.trim(),tg.value,src.value.trim(),lic.value.trim())}finally{reg.disabled=false}});
+    add.append(reg);d.append(row,grid,add,copy);
   }
+  box.append(el("p",missing?`足りない画像: ${missing}枚`:"すべて設定済みです"));
   $("make").disabled=missing>0;
-}
-async function upload(id,name,file){
-  if(!file)return;
-  if(/[\\\\/?#%]/.test(name)||name.startsWith("."))throw new Error("見出しに / ? # % は使えません。");
-  say(`${name} を送っています…`);
-  const bmp=await createImageBitmap(file),k=Math.min(1,1920/bmp.width),c=el("canvas");
-  c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
-  await put(`projects/${id}/images/${name}.jpg`,c.toDataURL("image/jpeg",0.9).split(",")[1]);
-  await images();say(`${name} を登録しました。`);
 }
 async function make(){
   if(snapshot()!==saved)throw new Error("入力が変わっています。先に「台本を保存」を押してください。");
