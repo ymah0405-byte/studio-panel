@@ -10,7 +10,7 @@ h1{font:600 22px serif;margin:4px 0}h2{font-size:17px;margin:0 0 8px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
 label{display:block;font-size:14px;color:var(--sub);margin-top:8px}
 input,select,textarea{box-sizing:border-box;width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px}
-textarea{min-height:200px}
+textarea{min-height:200px}pre{white-space:pre-wrap;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:8px;font:14px/1.6 system-ui}.ng{color:var(--ng)}
 button{font:inherit;width:100%;margin-top:10px;padding:12px;border:0;border-radius:8px;background:var(--act);color:var(--on)}
 button:disabled{opacity:.4}.img{border-top:1px solid var(--line);padding:10px 0}.ok{color:var(--act)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.grid figure{margin:0;font-size:13px;cursor:pointer}.row{display:flex;gap:8px}.row button{flex:1}
@@ -24,12 +24,16 @@ img{max-width:100%;border-radius:6px;display:block}
 <label>アクセストークン(この端末だけに保存)<input id="token" type="password" autocomplete="off"></label>
 <button id="connect">保存して接続</button><button id="forget">この端末から鍵を消す</button></section></details>
 <section><h2>1. 台本</h2>
-<label>作品ID(例 ep001)<input id="id" autocapitalize="off"></label>
-<button id="load">このIDを読み込む</button>
-<label>テーマ<select id="theme"><option>horror</option></select></label>
-<label>題名<input id="title"></label>
-<label>台本(空行か ## 見出しで場面が分かれます)<textarea id="script"></textarea></label>
-<button id="save">台本を保存して画像を確認</button></section>
+<label>ジャンル<select id="theme"><option>horror</option></select></label>
+<label>台本を貼り付け<textarea id="script"></textarea></label>
+<button id="check">確認する</button>
+<div id="result"></div>
+<div id="edit" hidden><p id="what"></p><pre id="pre"></pre>
+<label>仮の題名<input id="title"></label>
+<button id="retitle">題名を更新</button>
+<button id="save">この内容で保存</button></div>
+<details><summary>作成済みの作品を開く</summary><label>作品ID(例 ep001)<input id="id" autocapitalize="off"></label>
+<button id="load">このIDを読み込む</button></details></section>
 <section><h2>2. 画像とBGM</h2><div id="images">台本を保存すると、必要な画像が出ます。</div>
 <label>BGMを追加(任意)<input id="bgm" type="file" accept=".mp3,.wav,.m4a"></label></section>
 <section><h2>3. 動画</h2>
@@ -38,7 +42,7 @@ img{max-width:100%;border-radius:6px;display:block}
 <script>
 const $=i=>document.getElementById(i), NG={死骸:"○骸",自殺:"自○",殺害:"○害",他殺:"他○",殺意:"○意"};
 const COLS=["id","type","file","tags","source","license","used_in"];
-let cfg={}, timer, saved="", titleRules={}, autoTitle=false;
+let cfg={}, timer, saved="", titleRules={};
 const thumbs=new Map();
 const say=(t,ng)=>{$("msg").textContent=t;$("msg").className=ng?"ng":""};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
@@ -129,29 +133,88 @@ async function connect(){
   try{localStorage.setItem("studio",JSON.stringify(cfg))}catch(e){}
   $("set").open=false;say("接続しました。");
 }
+function show(what,body){$("what").textContent=what;$("pre").textContent=body;$("edit").hidden=false}
+// 整形: 本文は変えず、見出しと区切りだけ足す
+function format(text){
+  const lines=text.replace(/\r/g,"").split("\n").map(l=>l.trim());
+  if(lines.some(l=>l.startsWith("## ")))return lines.join("\n").trim()+"\n";
+  const out=[];let n=0,size=0,open=true,joined=false;
+  for(const l of lines){
+    if(!l){if(size&&!joined)open=true;continue}
+    const body=!l.startsWith("#")&&l!=="---"&&!scenesSkip(l);
+    if(body&&open){out.push(...(n?[""]:[]),"## img"+String(++n).padStart(2,"0"));open=false;size=0}
+    out.push(l);
+    if(body){size+=l.length;joined=l.endsWith("、");if(size>=220&&/[。」]$/.test(l))open=true}
+  }
+  return out.join("\n")+"\n";
+}
+const scenesSkip=l=>(l.match(/／/g)||[]).length>=3||l.startsWith("■")||["歴史的背景","ミステリー要素","作品概要","あらすじ"].includes(l);
+const bodyLines=t=>t.split("\n").map(l=>l.trim().replace(/^!/,"")).filter(l=>l&&!l.startsWith("#")&&l!=="---");
+function similarity(a,b){ // 2文字の並びの一致率(改行の違いは無視)
+  const grams=t=>{const x=bodyLines(t).join(""),m=new Map();for(let i=0;i<x.length-1;i++){const g=x.slice(i,i+2);m.set(g,(m.get(g)||0)+1)}return m};
+  const p=grams(a),q=grams(b);let hit=0,total=0;
+  for(const [g,n] of p){hit+=Math.min(n,q.get(g)||0);total+=n}
+  for(const n of q.values())total+=n;
+  return total?2*hit/total:0;
+}
+let target="";
+async function propose(id,isNew){
+  target=id;titleRules=await loadTitleRules($("theme").value);
+  const old=isNew?"":(await read(`projects/${id}/title.txt`)||"").trim();
+  $("title").value=old||titleFromScript($("script").value,titleRules);
+  show(`${id} を${isNew?"新規作成":"更新"}: 整形した台本(本文は変えません)`,format($("script").value));
+}
+async function check(){
+  const text=$("script").value;
+  if(!scenes(text).size)throw new Error("台本を貼り付けてください。");
+  $("edit").hidden=true;say("作成済みの台本と比べています…");
+  const ids=(await api("contents/projects")||[]).filter(f=>f.type==="dir").map(f=>f.name);
+  const all=await Promise.all(ids.map(async id=>[id,await read(`projects/${id}/script.txt`)||""]));
+  const [id,old,score]=all.map(([i,o])=>[i,o,similarity(o,text)]).sort((a,b)=>b[2]-a[2])[0]||["","",0];
+  const next="ep"+String(Math.max(0,...ids.map(i=>Number((i.match(/^ep(\d+)$/)||[])[1]||0)))+1).padStart(3,"0");
+  const box=$("result");box.replaceChildren();
+  const button=(label,pid,isNew)=>{const b=el("button",label);b.onclick=()=>guard(()=>propose(pid,isNew));box.append(b)};
+  if(score<0.5){box.append(el("p",`初めての台本です。新しいIDは ${next} です。`));button(`${next} を作る`,next,true)}
+  else{
+    box.append(el("p",`${id} と似ています(${Math.floor(score*100)}%)`));
+    const a=bodyLines(old),b=bodyLines(text),gone=a.filter(l=>!b.includes(l)),added=b.filter(l=>!a.includes(l));
+    for(const l of gone.slice(0,10))box.append(el("div","− "+l,"ng"));
+    for(const l of added.slice(0,10))box.append(el("div","＋ "+l,"ok"));
+    if(gone.length>10||added.length>10)box.append(el("div",`ほかにも違いがあります(削除${gone.length}行、追加${added.length}行)`));
+    if(!gone.length&&!added.length)box.append(el("div","本文は同じです。"));
+    button(`${id} を更新する`,id,false);button("別の新しい作品にする",next,true);
+  }
+  say("作り方を選んでください。");
+}
 async function load(){
   const id=workId(),[s,t,th]=await Promise.all(["script","title","theme"].map(n=>read(`projects/${id}/${n}.txt`)));
-  $("script").value=s||"";$("title").value=(t||"").trim();autoTitle=false;
+  $("result").replaceChildren();
+  if(s===null){$("edit").hidden=true;$("make").disabled=true;say(`${id} はまだありません。`);return}
+  $("script").value=s;target=id;
   if(th)$("theme").value=th.trim();
-  else if([...$("theme").options].some(option=>option.value==="horror"))$("theme").value="horror";
-  if(!$("title").value&&(s||"").trim()){titleRules=await loadTitleRules($("theme").value);$("title").value=titleFromScript(s,titleRules);autoTitle=true}
-  if(s===null){$("images").textContent="まだ台本がありません。";$("make").disabled=true;say(`${id} は新しい作品です。`);return}
-  saved=snapshot();await images();say(`${id} を読み込みました。`);
+  titleRules=await loadTitleRules($("theme").value);
+  $("title").value=(t||"").trim()||titleFromScript(s,titleRules);
+  show(`${id} の台本`,s);saved=snapshot();await images();say(`${id} を読み込みました。`);
 }
 const snapshot=()=>[$("id").value.trim(),$("theme").value,$("title").value,$("script").value].join("\u0000");
-let confirmed="";
 async function save(){
-  const id=workId(),script=$("script").value;
-  if(autoTitle||!$("title").value.trim()){titleRules=await loadTitleRules($("theme").value);$("title").value=titleFromScript(script,titleRules);autoTitle=true}
-  const title=$("title").value.trim();
-  if(!title||!scenes(script).size)throw new Error("題名と台本を入力してください。");
-  const before=await read(`projects/${id}/script.txt`);
-  if(before!==null&&before!==script&&confirmed!==snapshot()){confirmed=snapshot();say(`${id} には別の台本があります。上書きするなら、もう一度「保存」を押してください。`,true);return}
+  const script=$("pre").textContent,title=$("title").value.trim();
+  if(!target||!title)throw new Error("題名を入力してください。");
+  $("id").value=target;const id=workId();
   say("保存しています…");
   await put(`projects/${id}/script.txt`,enc(script));
   await put(`projects/${id}/title.txt`,enc(title+"\n"));
   await put(`projects/${id}/theme.txt`,enc($("theme").value+"\n"));
-  saved=snapshot();await images();say("台本を保存しました。");
+  $("script").value=script;$("result").replaceChildren();show(`${id} の台本`,script);
+  saved=snapshot();await images();say(`${id} を保存しました。下で画像を確認してください。`);
+}
+async function retitle(){
+  const title=$("title").value.trim();
+  if(!title)throw new Error("題名を入力してください。");
+  if(await read(`projects/${target}/script.txt`)===null){say("新しい作品は「この内容で保存」で題名も保存されます。");return}
+  await put(`projects/${target}/title.txt`,enc(title+"\n"));
+  if($("id").value.trim()===target&&$("script").value===$("pre").textContent)saved=snapshot();
+  say("題名を更新しました。");
 }
 // ---- 素材の台帳 ----
 function parseCsv(text){
@@ -237,7 +300,7 @@ async function images(){
     d.append(el("div",lines[0]));
     const sha=chosen?libFiles.get(chosen.file):ownFiles.get(name)||(tagged?libFiles.get(tagged.file):rootFiles.get(name));
     if(sha)d.append(await thumb(sha));
-    const mood=$("theme").value==="horror"?"和製ホラーの静かで不穏な雰囲気。怖いものは直接見せず、気配だけ。":`テーマは「${$("theme").value}」。`;
+    const mood=$("theme").value==="horror"?"和製ホラーの静かで不穏な雰囲気。怖いものは直接見せず、気配だけ。":`ジャンルは「${$("theme").value}」。`;
     const prompt=`16:9の横長の写真風の画像を1枚作ってください。${mood}\n人物の顔、文字、ロゴ、実在の店名は入れない。中央は字幕が入るので単純に。\n場面: ${name}\n${lines.slice(0,8).join("\n")}`;
     const copy=el("button","Gemini用の指示文をコピー");
     copy.onclick=()=>navigator.clipboard.writeText(prompt).then(()=>say(`${name} の指示文をコピーしました。`),()=>say(prompt));
@@ -289,9 +352,9 @@ async function guard(fn){try{await fn()}catch(e){say(e.message,true)}}
 $("connect").onclick=()=>guard(connect);
 $("forget").onclick=()=>{try{localStorage.removeItem("studio")}catch(e){}$("token").value="";cfg={};say("鍵を消しました。")};
 $("load").onclick=()=>guard(load);$("save").onclick=()=>guard(save);$("make").onclick=()=>guard(make);
-$("title").oninput=()=>{autoTitle=false};
-$("theme").onchange=()=>guard(async()=>{titleRules=await loadTitleRules($("theme").value);if(autoTitle)$("title").value=titleFromScript($("script").value,titleRules)});
-$("script").oninput=()=>{if(autoTitle)$("title").value=titleFromScript($("script").value,titleRules)};
+$("check").onclick=()=>guard(check);$("retitle").onclick=()=>guard(retitle);
+$("script").oninput=()=>{$("edit").hidden=true;$("result").replaceChildren();$("make").disabled=true};
+$("theme").onchange=()=>guard(async()=>{titleRules=await loadTitleRules($("theme").value)});
 $("bgm").onchange=()=>guard(async()=>{const f=$("bgm").files[0];if(!f)return;say("BGMを送っています…");
   const ext=f.name.split(".").pop().toLowerCase(),stem=f.name.slice(0,-ext.length-1).replace(/[^\p{L}\p{N}_-]/gu,"_")||"bgm";
   await put(`inbox/${encodeURIComponent(stem)}.${ext}`,b64(new Uint8Array(await f.arrayBuffer())));say("BGMを登録しました。次の動画作りで台帳に入ります。")});
