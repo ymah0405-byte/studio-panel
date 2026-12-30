@@ -1081,6 +1081,14 @@ async function cutout(file){
 async function blobSha(bytes){const h=utf8(`blob ${bytes.length}\0`),all=new Uint8Array(h.length+bytes.length);all.set(h);all.set(bytes,h.length);
   return[...new Uint8Array(await crypto.subtle.digest("SHA-1",all))].map(x=>x.toString(16).padStart(2,"0")).join("")}
 const suggestTags=(text,mood)=>[...new Set([...tagCounts(text).keys(),...(mood?[mood]:[])])];
+// サイトの規約を台帳に残す。登録済みのサイトは、確認日が空の時だけ書き足す
+async function keepSite(files,s){
+  if(!s.site||!s.commercial||!s.terms_url)return;
+  const t=await table("library/sites.csv",SITE_COLS),x=t.rows.find(y=>y.site===s.site);
+  if(x&&(x.checked||!s.checked))return;
+  if(x)x.checked=s.checked;else t.rows.push(Object.fromEntries(SITE_COLS.map(c=>[c,s[c]||""])));
+  files["library/sites.csv"]=toCsv(t);
+}
 views.asset=({id,type,scene}={})=>{
   const r0=id?lib.rows.find(r=>r.id===id):null;if(id&&!r0)return go("library",null,true);
   const s=scene&&D?D.r.scenes.find(x=>x.line===scene):null;
@@ -1140,7 +1148,7 @@ views.asset=({id,type,scene}={})=>{
         t.rows.push({...v,id:made,file:path,used_in:"",source:v.origin==="own"?"自分で撮影・制作":v.site,license:v.checked?`${v.commercial==="yes"?"収益化可":"収益化不可"}(${v.checked}確認)`:""});
       }
       files["library/assets.csv"]=toCsv(t);
-      if(v.site&&v.commercial&&v.terms_url){const x=await table("library/sites.csv",SITE_COLS);if(!x.rows.some(y=>y.site===v.site)){x.rows.push(Object.fromEntries(SITE_COLS.map(c=>[c,v[c]||""])));files["library/sites.csv"]=toCsv(x)}}
+      if(v.origin!=="own")await keepSite(files,v);
       return files;
     });
     await loadTables();if(s){setImage(s,manual(made));}history.back();say(known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。");
@@ -1202,7 +1210,7 @@ views.data=async()=>{
 views.bulk=()=>{
   const v={type:"bgm",site:sites.rows[0]?.site||"",url:"",tags:[]};let items=[];
   const f=input("","file");f.multiple=true;f.accept=".mp3,.wav,.m4a,audio/*";const form=el("div"),list=el("div");
-  const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",...(x||{})}};
+  const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",...(x||{}),...(x&&!x.checked?{checked:v.checked||""}:{})}};
   const full=i=>({...Object.fromEntries(LIB_COLS.map(c=>[c,""])),...shared(),type:v.type,name:i.name,author:i.author,url:i.url||v.url,tags:v.tags.join(";")});
   const rows=()=>{list.replaceChildren(...items.map(i=>{const n=input(i.name),a=input(i.author),u=input(i.url,"url"),lack=missing(full(i)),note=el("p",lack.length?"al":"s",lack.length?"未記入: "+lack.map(k=>LABEL[k]).join("、"):"出典はそろっています");
     n.onchange=()=>{i.name=n.value.trim();rows()};a.onchange=()=>{i.author=a.value.trim();rows()};u.onchange=()=>{i.url=u.value.trim();rows()};
@@ -1213,6 +1221,9 @@ views.bulk=()=>{
     F("site","サイト(登録済みなら、規約の記入はいりません)",select([...sites.rows.map(s=>[s.site,s.site]),["","＋ 新しいサイト"]],sites.rows.some(s=>s.site===v.site)?v.site:""));
     if(!sites.rows.some(s=>s.site===v.site)){F("site","サイト名",input(v.site));F("commercial","収益化",select([["","選んでください"],["yes","収益化に使える"],["no","使えない"]],v.commercial||""));F("credit_required","クレジット",select([["","選んでください"],["yes","必要"],["no","不要"]],v.credit_required||""));
       if(v.credit_required==="yes")F("credit","クレジットの文面",input(v.credit||""));F("terms_url","規約のURL",input(v.terms_url||"","url"));F("checked","規約を確認した日",input(v.checked||"","date"))}
+    const reg=sites.rows.find(s=>s.site===v.site);
+    if(reg&&!reg.checked){if(/^https?:\/\//.test(reg.terms_url)){const a=el("a","link","このサイトの規約を開く ›");a.href=reg.terms_url;a.target="_blank";a.rel="noopener";form.append(a)}
+      F("checked","規約を自分で読んだ日(次からは自動で入ります)",input(v.checked||"","date"));form.lastChild.className=v.checked?"":"need"}
     F("url","素材ページのURL(全部に入ります)",input(v.url,"url"));
     const q=el("div","chips");for(const t of v.type==="bgm"?MOODS:SOUNDS.map(x=>x[1]))q.append(btn(t,v.tags.includes(t)?"on":"",()=>{v.tags=v.tags.includes(t)?v.tags.filter(x=>x!==t):[...v.tags,t];draw();rows()}));form.append(el("p","s","タグ(全部に付きます。自動選びに使います)"),q)};
   f.onchange=()=>guard(async()=>{items=[];for(const file of f.files){if(!/\.(mp3|wav|m4a)$/i.test(file.name))throw new Error(`mp3・wav・m4a にしてください: ${file.name}`);if(file.size>3e7)throw new Error(`30MBを超えています: ${file.name}`);
@@ -1226,7 +1237,7 @@ views.bulk=()=>{
       let last=Math.max(0,...[...t.rows.map(x=>x.id),...[...tree.keys()].filter(p=>p.startsWith("library/")).map(p=>p.split("/").pop())].map(x=>Number((x.match(new RegExp(`^${pre}(\\d+)`))||[])[1]||0)));
       for(const d of data){if(done.has(d.sha))continue;done.add(d.sha);const r=full(d.i),id=pre+String(++last).padStart(3,"0");r.id=id;r.file=`${v.type}/${id}.${d.ext}`;r.source=r.site;r.license=r.checked?`${r.commercial==="yes"?"収益化可":"収益化不可"}(${r.checked}確認)`:"";t.rows.push(r);files["library/"+r.file]=d.bytes;added++}
       if(!added)return{};files["library/assets.csv"]=toCsv(t);
-      const s=shared();if(s.site&&s.commercial&&s.terms_url){const x=await table("library/sites.csv",SITE_COLS);if(!x.rows.some(y=>y.site===s.site)){x.rows.push(Object.fromEntries(SITE_COLS.map(c=>[c,s[c]||""])));files["library/sites.csv"]=toCsv(x)}}
+      await keepSite(files,shared());
       return files;
     });
     await loadTables();libType=v.type;go("library",null,true);say(`${added}件を登録しました。${items.length-added?`${items.length-added}件は登録済みでした。`:""}`);
