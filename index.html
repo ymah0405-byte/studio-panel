@@ -1432,6 +1432,15 @@ async function openDraft(d){
 }
 const draftCard=(d,redraw)=>el("div","card hd",btn("","v",()=>openDraft(d)),btn("消す","link nb",async()=>{if(!confirm("この下書きを消しますか？"))return;await draftDrop(d.key);redraw()}));
 const termsLink=(url,text)=>{if(!/^https?:\/\//.test(url||""))return null;const a=el("a","link",text);a.href=url;a.target="_blank";a.rel="noopener";return a};
+// 作者: 台帳にある名前から選ぶ。同じサイトの人、最近登録した人が先
+const authorsOf=(site,pic)=>{const l=lib.rows.filter(r=>!r.deleted&&r.author&&isPic(r)===pic).reverse();return[...new Set([...l.filter(r=>r.site===site),...l].map(r=>r.author))]};
+function authorField(now,site,pic,set){
+  const names=authorsOf(site,pic),t=input(now);t.onchange=()=>set(t.value.trim());if(!names.length)return field("作者",t);
+  const p=select([["","選んでください"],...names.map(n=>[n,n]),["+","＋ 新しく入力"]],!now?"":names.includes(now)?now:"+");
+  t.hidden=p.value!=="+";t.placeholder="作者の名前";t.setAttribute("aria-label","新しい作者の名前");
+  p.onchange=()=>{const add=p.value==="+";t.hidden=!add;t.value="";set(add?"":p.value);if(add)t.focus()};
+  const f=field("作者",p);f.append(t);return f;
+}
 views.asset=({id,type,scene,draft,want}={})=>{
   if(want&&!D)want=null;
   const r0=id?lib.rows.find(r=>r.id===id):null;if(id&&(!r0||r0.deleted))return go("library",null,true);
@@ -1463,7 +1472,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
       pick.onchange=()=>{const x=sites.rows.find(y=>y.site===pick.value);if(x)for(const c of SITE_COLS)v[c]=x[c]||v[c];else v.site="";draw();if(pick.value==="+")form.querySelector("[data-site]")?.focus()};
       if(gem)form.append(el("p","s","ツール: Gemini"));
       else{if(names.length)form.append(field("登録済みのサイトから選ぶ",pick));const site=input(v.site);site.dataset.site="1";site.placeholder="例: サイトの名前";F("site",site)}
-      if(v.origin==="site"){F("author",input(v.author));F("url",input(v.url,"url"))}
+      if(v.origin==="site"){const f=authorField(v.author,v.site,isPic(v),x=>{v.author=x;mark()});marks.push(["author",f]);form.append(f);F("url",input(v.url,"url"))}
       F("commercial",select([["yes","○ 収益化に使える"],["no","× 使えない"]],v.commercial));
       if(!gem)F("terms_url",input(v.terms_url,"url"));
       form.append(...[terms,gem&&termsLink("https://policies.google.com/terms/generative-ai/use-policy?hl=ja","生成AIで禁止されていることを開く ›")].filter(Boolean));
@@ -1607,10 +1616,10 @@ views.bulk=()=>{
   const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",rules:v.rules||"",...(x||{}),...(x&&!x.checked?{checked:v.checked||""}:{}),...(x&&!x.rules?{rules:v.rules||""}:{})}};
   const full=i=>({...Object.fromEntries(LIB_COLS.map(c=>[c,""])),...shared(),type:v.type,name:i.name,author:i.author,url:i.url||v.url,tags:v.tags.join(";")});
   let marks=[];const notes=()=>marks.forEach(f=>f()); // 印だけを付け直し、開いている欄は閉じない
-  const rows=()=>{marks=[];list.replaceChildren(...items.map(i=>{const n=input(i.name),a=input(i.author),u=input(i.url,"url"),note=el("p"),title=el("span"),sub=el("small");
+  const rows=()=>{marks=[];list.replaceChildren(...items.map(i=>{const n=input(i.name),a=authorField(i.author,v.site,false,x=>{i.author=x;mark()}),u=input(i.url,"url"),note=el("p"),title=el("span"),sub=el("small");
     const mark=()=>{const lack=missing(full(i));note.className=lack.length?"al":"s";note.textContent=lack.length?"未記入: "+lack.map(k=>LABEL[k]).join("、"):"出典はそろっています";title.textContent=i.name||i.file.name;sub.className=lack.length?"warn":"";sub.textContent=[i.author||"作者が未記入",`${Math.round(mb(i.file.size)*10)/10}MB`].join("・")};marks.push(mark);mark();
-    n.onchange=()=>{i.name=n.value.trim();mark()};a.onchange=()=>{i.author=a.value.trim();mark()};u.onchange=()=>{i.url=u.value.trim();mark()};
-    return el("details","card",el("summary","",title,sub),field("素材名",n),field("作者",a),field("この曲だけのページのURL(任意)",u),note)}));
+    n.onchange=()=>{i.name=n.value.trim();mark()};u.onchange=()=>{i.url=u.value.trim();mark()};
+    return el("details","card",el("summary","",title,sub),field("素材名",n),a,field("この曲だけのページのURL(任意)",u),note)}));
     foot(btn(items.length?`${items.length}件を登録`:"ファイルを選んでください","btn",saveBulk));$("foot").firstChild.disabled=!items.length};
   const draw=()=>{form.replaceChildren();const F=(k,label,i)=>{i.onchange=()=>{v[k]=i.value.trim();if(k==="site")draw();if(k==="checked"&&sites.rows.some(s=>s.site===v.site))i.parentNode.className=v.checked?"":"need";notes()};form.append(field(label,i))};
     form.append(chips([["bgm","BGM"],["se","効果音"]],v.type,t=>{v.type=t;v.tags=[];draw();rows()}));
