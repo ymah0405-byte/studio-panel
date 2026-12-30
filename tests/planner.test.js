@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -205,4 +205,13 @@ test("BGMのイメージ: 台本に多い場所で変わり、検索に渡せる
   const f=(t,g)=>{const r=X.decide({text:t});return X.bgmIdea(r.a,r.scenes,g||r.genre)};
   assert.match(f("聖堂に入った。\n聖堂は暗い。\n山は静かだ。").look,/オルガン/);assert.match(f("教室は暗い。").look,/ピアノ/);assert.match(f("何もない。").look,/不穏/);assert.match(f("教室は暗い。","entertainment").look,/明るく/);
   for(const t of ["聖堂に入った。","駅に着いた。","寺に着いた。"])assert.ok([...f(t).look].length<=100);
+});
+test("素材の削除: 使っている所だけを設計書から外す",()=>{
+  const v=value=>({value,by:"manual"}),p={scenes:[{line:1,name:"a",image:v("I1")},{line:2,name:"b",image:v("I2")}],bgm:v("B1"),sounds:[{line:1,asset:v("S1")}],tags:v(["x"])};
+  assert.equal(X.dropAsset(p,"I9"),null);assert.deepEqual(J(X.dropAsset(p,"I1").scenes),[{line:1,name:"a"},{line:2,name:"b",image:v("I2")}]);
+  assert.equal("bgm" in X.dropAsset(p,"B1"),false);assert.deepEqual(J(X.dropAsset(p,"S1").sounds),[]);assert.equal(p.bgm.value,"B1");
+});
+test("雰囲気の言い換え: 不気味や不穏のタグも、ホラーのBGMに選ぶ",()=>{
+  const pick=tags=>X.decide({text:"夜の道は暗い。",genre:"horror",rows:[{...ok,id:"B1",type:"bgm",tags}]}).plan.bgm?.value;
+  assert.equal(pick("不気味;不穏"),"B1");assert.equal(pick("明るい"),undefined);
 });
