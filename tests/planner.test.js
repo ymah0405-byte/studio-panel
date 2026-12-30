@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -231,4 +231,20 @@ test("チャンネルの画像: 合う物はそのまま、合わない物だけ
 test("チャンネルの並び順: 手で決めた順が先、残りは作品の多い順",()=>{
   const w=[{channel:"horror"},{channel:"horror"},{channel:"b"}],k=["b","entertainment","horror"];
   assert.deepEqual(J(X.channelOrder(k,null,w)),["horror","b","entertainment"]);assert.deepEqual(J(X.channelOrder(k,["entertainment","無い","entertainment"],w)),["entertainment","horror","b"]);
+});
+const beds=[["A1","激しい雨","雨;水音"],["A2","雨の音１","雨;水音","ループ対応"],["A3","カラスの声","鳥や虫"],["A4","秋の夜","鳥や虫"],["A5","波の音-01","波;水音"],["A6","水の音","水音"]].map(([id,name,tags,memo=""])=>({...ok,id,type:"se",name,tags,memo}));
+test("環境音: はっきり書かれた場面だけ、合う音を選ぶ",()=>{
+  const f=t=>{const x=X.ambienceFor(t,beds);return x&&[x[0],x[1]?.id]};
+  assert.deepEqual(J(f("外では雨が降っていた。")),["雨","A2"]);assert.deepEqual(J(f("土砂降りの中を走った。")),["雨","A1"]);assert.deepEqual(J(f("虫の声が聞こえる。")),["鳥や虫","A4"]);assert.deepEqual(J(f("波の音がした。")),["波","A5"]);
+  for(const t of ["雨は降っていない。","雨が止んだ。","大雨が上がった。","雨具を買った。","虫の声が止まった。","雨が降るように文句を言った。","晴れていた。"])assert.equal(f(t),null,t);
+  assert.equal(X.ambienceFor("雨が降っていた。",[])[1],undefined);
+});
+test("環境音: 自動で決め、人が決めた場面は残し、流さない場面には戻さない",()=>{
+  const text="1 夜\n雨が降っていた。\nザーッと水の音がした。\n2 朝\n晴れた。",d=(old,t=text)=>X.decide({text:t,old,rows:beds,genre:"horror"}).plan,p=d({}),man=value=>({value,by:"manual"});
+  assert.deepEqual(J(p.ambience),[{line:1,asset:{value:"A2",by:"auto"},level:"normal"}]);assert.deepEqual(J(p.sounds),[]); // 同じ種類の効果音は重ねない
+  assert.deepEqual(J(X.planCore(p).ambience),[[1,"A2","normal"]]);
+  const off=d({ambience:[{line:1,asset:man("")}]});assert.equal(off.ambience[0].asset.value,"");assert.equal("ambience" in X.planCore(off),false);assert.equal(off.sounds.length,1);
+  const mine=d({ambience:[{line:4,asset:man("A6"),level:"loud"}]});assert.deepEqual(J(X.planCore(mine).ambience),[[1,"A2","normal"],[4,"A6","loud"]]);
+  const moved=X.moveManual(text,"前置き。\n"+text,mine);assert.deepEqual(J(moved.ambience.map(x=>[x.line,x.asset.value])),[[5,"A6"]]);
+  assert.deepEqual(J(X.dropAsset(mine,"A6").ambience.map(x=>x.line)),[1]);assert.equal("ambience" in d({},"夜だった。"),false);
 });
