@@ -27,6 +27,7 @@ label{display:block;font-size:14px;color:var(--sub);margin-top:14px}input,select
 .chp{display:flex;gap:11px;align-items:center;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:9px}.chp span{flex:1;line-height:1.4}.chp img,.chp .ic{width:68px;height:46px;object-fit:cover;border-radius:9px;flex:none}.open{border-color:var(--act)}.open .chp{border:0;padding:0;margin:0}
 h2{font-size:18px;margin:26px 2px 0}.short{margin-top:8px}a.btn2{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--act)}.two>.btn,.two>.btn2{flex:1}.quote{border-left:3px solid var(--act);padding-left:10px;line-height:1.55}.song{padding:12px 14px;border-top:1px solid var(--line)}.song:first-child{border:0}.song.on{background:var(--soft)}.pick{display:block;width:100%;padding-left:34px;position:relative;min-height:44px}.hd .pill{margin:0}.pick::before{content:"";box-sizing:border-box;position:absolute;left:0;top:4px;width:20px;height:20px;border:2px solid var(--sub);border-radius:50%}.on>.pick::before{border:6px solid var(--act)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.fig{border:2px solid transparent;border-radius:14px;padding:3px;font-size:14px;line-height:1.35}.fig img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block;background:var(--line)}.fig.on{border-color:var(--act)}.big img{width:100%;border-radius:14px;max-height:300px;object-fit:contain}input::file-selector-button{font:inherit;font-size:14px;border:0;border-radius:9px;padding:6px 12px;margin-right:10px;background:var(--soft);color:var(--act)}audio{width:100%;margin-top:8px}
+.art{position:relative;margin:10px 0}.art img{display:block;width:100%;object-fit:cover;background:var(--line)}.art.icon img{width:140px;height:140px;border-radius:50%;margin:auto}.art.banner img{aspect-ratio:16/9;border-radius:10px}.safe{position:absolute;left:19.85%;top:35.33%;width:60.3%;height:29.34%;border:2px dashed #fff;outline:1px solid rgba(0,0,0,.45)}
 .pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}progress{width:100%;height:10px;accent-color:var(--act);margin:8px 0}.card.hd{display:flex}.card.hd .check{margin:0;flex:1}.del{color:var(--ng);margin-top:18px}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
 #bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -1px 0 var(--line),0 -6px 20px rgba(23,60,90,.06);padding-bottom:env(safe-area-inset-bottom)}#foot,#nav{display:flex;max-width:560px;margin:auto}#foot{gap:10px;padding:11px 16px}#foot:empty{display:none}#nav button{flex:1;text-align:center;padding:9px 4px 8px;color:var(--sub);font-size:12px;line-height:1.4}#nav svg{display:block;width:24px;height:24px;margin:0 auto 2px}#nav .on{color:var(--act);font-weight:600}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -425,6 +426,14 @@ function postBlockers(post,rows,speakers){
 const ytAnswers=(post,rows)=>({kids:"no",synthetic:post.assets.some(id=>rows.find(r=>r.id===id)?.origin==="ai")?"yes":"no"});
 // YouTubeに入れる動画。作りかけの物と冒頭30秒を除いて、一番新しい物
 const ytVideo=(list,id)=>list.filter(x=>x.name==="video"&&x.work===id&&x.size>=10240).sort((a,b)=>b.at.localeCompare(a.at))[0]||null;
+// YouTubeのチャンネル画像。そのまま使える時は null、使えない時は切り抜く所と大きさ
+const CHANNEL_ART={icon:{name:"アイコン",w:800,h:800,min:[98,98],most:4e6},banner:{name:"バナー",w:2560,h:1440,min:[2048,1152],most:6e6}};
+function artFit(kind,w,h,size,type){
+  const a=CHANNEL_ART[kind],want=a.w/a.h,shape=Math.abs(w/h/want-1)<0.01;
+  if(shape&&w>=a.min[0]&&h>=a.min[1]&&size<=a.most&&/^image\/(jpeg|png)$/.test(type))return null;
+  const cw=shape?w:Math.min(w,h*want),ch=shape?h:Math.min(h,w/want);
+  return{x:(w-cw)/2,y:(h-ch)/2,cw,ch,w:a.w,h:a.h,cut:!shape,grow:cw<a.min[0]};
+}
 // ---- Gemini用の指示文: 場面ごとに、場所・時間・物と、絵にできる文だけを抜き出す ----
 const INNER=new Set(["廊下","エレベーター","浴場","台所","食堂","駐車場","井戸"]),WEATHER=new Set(["雨","霧","雪"]);
 const SEEN=/光|灯|明か|暗|薄闇|影|窓|壁|床|天井|階段|畳|襖|障子|看板|古い|錆|埃|ホコリ|汚れ|赤い|白い|黒い|青い|並ん|並べ|置かれ|置いて|垂れ|建物|景色|空が|木々|草/;
@@ -1527,7 +1536,7 @@ views.settings=()=>{
     btn("この端末から鍵を消す","link",()=>{try{localStorage.removeItem("studio")}catch(e){}cfg={repo:cfg.repo,token:""};tree=new Map();D=null;show();say("鍵を消しました。")}));
   box.open=!tree.size;put(box);if(!tree.size)return;
   put(el("p","s","画面の明るさ"),chips([["light","明るい"],["dark","暗い"]],isDark()?"dark":"light",v=>{try{localStorage.setItem("look",v)}catch(e){}paint();show()}));
-  put(el("p","s","チャンネル"),el("div","list",Object.entries(chans).map(([k,c])=>row("",c.name,"",()=>go("channel",k),"対象: "+c.genres.map(genreName).join("、")))));
+  put(el("p","s","チャンネル"),el("div","list",Object.entries(chans).map(([k,c])=>row("",c.name,"",()=>go("channel",k),"対象: "+c.genres.map(genreName).join("、"))),row("","チャンネルの画像","",()=>go("art"),"アイコンとバナーを保存しておく所")));
   put(el("p","s","ジャンル"),el("div","list",Object.entries(themes).map(([k,t])=>row("",genreName(k),"",null,t.voice==="aquestalk"?"AquesTalk(鍵を登録するまでVOICEVOX)":"VOICEVOX"))));
   put(el("p","s","話者(掛け合い)"),el("div","list",Object.entries(speakers).map(([n,x])=>row("",n,"",()=>go("speaker",{name:n,x}),`声: ${x.voice}${x.checked?"":"・条件が未確認"}`))));
   put(el("p","s","その他"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
@@ -1591,6 +1600,37 @@ views.bulk=()=>{
     await loadTables();libType=v.type;go("library",null,true);say(`${added}件を登録しました。${items.length-added?`${items.length-added}件は登録済みでした。`:""}`);
   }
   put(topBar("音をまとめて追加","曲名と作者名は、ファイルに入っていれば自動で入ります"),field("ファイル(複数選べます)",f),form,list);draw();rows();
+};
+// チャンネルの画像: アイコンとバナーを、YouTubeにそのまま入れられる形で残す
+const artFile=(k,kind)=>["jpg","png"].map(e=>`channels/${k}/${kind}.${e}`).find(p=>tree.has(p))||"";
+async function artBytes(file,kind){
+  let bmp;try{bmp=await createImageBitmap(file)}catch(e){throw new Error("画像を読めませんでした。別の画像を選んでください。")}
+  const f=artFit(kind,bmp.width,bmp.height,file.size,file.type);
+  if(!f)return{bytes:new Uint8Array(await file.arrayBuffer()),ext:file.type==="image/png"?"png":"jpg",note:""};
+  const c=el("canvas"),x=c.getContext("2d");c.width=f.w;c.height=f.h;x.fillStyle="#fff";x.fillRect(0,0,f.w,f.h);x.imageSmoothingQuality="high";x.drawImage(bmp,f.x,f.y,f.cw,f.ch,0,0,f.w,f.h);
+  return{bytes:unb64(c.toDataURL("image/jpeg",0.92).split(",")[1]),ext:"jpg",note:[f.cut&&"はみ出す端を切りました。",f.grow&&"小さい画像なので引き伸ばしました。ぼやけていないか見てください。"].filter(Boolean).join("")||"大きさを合わせました。"};
+}
+views.art=()=>{
+  if(!Object.keys(chans).length)return go("settings",null,true);
+  put(topBar("チャンネルの画像","YouTubeに合う大きさに直して保存します"));
+  for(const [k,c] of Object.entries(chans)){
+    put(el("h2","",c.name));
+    for(const [kind,a] of Object.entries(CHANNEL_ART)){
+      const at=artFile(k,kind),f=input("","file"),box=el("div","card",el("b","",a.name));f.accept="image/*";
+      const again=()=>{const y=scrollY;show();scrollTo(0,y)};
+      if(at){const v=el("div","art "+kind);v.append(picture(at));if(kind==="banner")v.append(el("span","safe"));box.append(v)}
+      box.append(el("p","s",kind==="icon"?"丸く切り抜かれて表示されます。":at?"スマホで切れずに見えるのは、点線の中だけです。文字はこの中に入れます。":"スマホでは上下と左右が切れます。文字は真ん中に入れます。"));
+      if(at)box.append(el("div","two",btn("スマホに保存","btn2",async()=>{
+        const l=el("a");const u=URL.createObjectURL(new Blob([await bytesOf(at)],{type:at.endsWith("png")?"image/png":"image/jpeg"}));l.href=u;l.download=`${k}_${kind}.${at.split(".").pop()}`;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);say("スマホに保存しました。YouTubeで設定する時に選んでください。")})));
+      f.onchange=()=>guard(async()=>{const file=f.files[0];if(!file)return;const now=screen,n=await artBytes(file,kind);say("保存しています…");
+        await commit(`${c.name}の${a.name}を保存`,async()=>({[`channels/${k}/${kind}.${n.ext}`]:n.bytes,[`channels/${k}/${kind}.${n.ext==="jpg"?"png":"jpg"}`]:null}));if(now===screen)again();say(`${a.name}を保存しました。${n.note}`)});
+      box.append(field(at?"別の画像に変える":"画像を選ぶ",f));
+      if(at){let sure=false;const d=btn("この画像を削除","link del",async()=>{if(!sure){sure=true;d.textContent="本当に削除する";return}
+        await commit(`${c.name}の${a.name}を削除`,async()=>({[at]:null}));again();say(`${a.name}を削除しました。`)});box.append(d)}
+      put(box);
+    }
+  }
+  put(el("p","s","YouTubeへの設定は、YouTubeのアプリかYouTube Studioの「カスタマイズ」で行います。ここで変えても、YouTubeの表示は変わりません。"));
 };
 views.channel=k=>{
   const c=chans[k];if(!c)return go("settings",null,true);

@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -220,4 +220,11 @@ test("YouTube: 答えの案と、入れる動画の選び方",()=>{
   assert.deepEqual(J(X.ytAnswers({assets:["A","B"]},rows)),{kids:"no",synthetic:"yes"});assert.equal(X.ytAnswers({assets:["B"]},rows).synthetic,"no");
   const v=(run,name,work,size,at)=>({run,name,work,size,at}),list=[v(1,"video","ep001",9e6,"2026-12-01"),v(2,"video","ep001",9e6,"2026-12-03"),v(3,"preview","ep001",9e6,"2026-12-04"),v(4,"video","ep002",9e6,"2026-12-05"),v(5,"video","ep001",141,"2026-12-06")];
   assert.equal(X.ytVideo(list,"ep001").run,2);assert.equal(X.ytVideo(list,"ep003"),null);
+});
+test("チャンネルの画像: 合う物はそのまま、合わない物だけ切り抜いて大きさを直す",()=>{
+  const f=X.artFit,png="image/png";
+  assert.equal(f("icon",1024,1024,2e6,png),null);assert.equal(f("banner",2560,1440,5e6,"image/jpeg"),null);
+  assert.deepEqual(J(f("icon",1200,800,1e6,png)),{x:200,y:0,cw:800,ch:800,w:800,h:800,cut:true,grow:false});
+  const b=f("banner",1376,768,1e6,png);assert.equal(b.grow,true);assert.equal(b.w,2560);
+  assert(f("banner",2560,1440,7e6,png));assert(f("icon",1024,1024,1e6,"image/webp"));
 });
