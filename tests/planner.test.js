@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -291,4 +291,22 @@ test("見えない文字が混ざっても、制作メモの見出しを見落�
 test("守ること: 素材が空なら、サイト全体の決まりを出す",()=>{
   const sites=[{site:"S",rules:"配らない"}],r=(rules,o={})=>({id:"A",name:"a",site:"S",origin:"site",rules,...o}),f=x=>J(X.rulesOf({assets:["A"]},[x],sites)).map(y=>y.rules);
   assert.deepEqual(f(r("")),["配らない"]);assert.deepEqual(f(r("別の決まり")),["別の決まり"]);assert.deepEqual(f(r("",{origin:"own"})),[]);assert.equal(f(r("",{site:"Gemini",origin:"ai"})).length,1);
+});
+test("時間の流れ: 字幕の分け方は本体と同じで、画像・音・字幕の時間がつながる",()=>{
+  const text="■ 1. 夜の山\n新緑が目に染みる季節、私は友人のケンとハナを誘い、長い道を歩いて山の奥にある古い小屋を訪れた。\n扉がギィッと鳴った。その後ろで、誰かが笑った。\n■ 2. 朝\n帰った。",r=X.decide({text}),plan=J(r.plan);
+  const n=plan.scenes.map(s=>s.line);plan.sounds=[{line:3,word:"その後ろで",asset:{value:"SE1",by:"manual"}},{line:5,asset:{value:"SE2",by:"manual"}}];plan.ambience=n.map(line=>({line,asset:{value:"SE9",by:"auto"},level:"soft"}));plan.bgm={value:"BGM1",by:"auto"};
+  const f=X.timelineOf(r.a.lines,plan);
+  assert.deepEqual(J(f.clips[0].rows),["新緑が目に染みる季節、","私は友人のケンとハナを誘い、","長い道を歩いて山の奥にある古い小屋を訪れた。"]); // studio.parse の結果
+  assert.equal(f.clips[0].start,2);f.clips.slice(1).forEach((c,i)=>assert.equal(c.start,f.clips[i].end));
+  assert.deepEqual(J(f.scenes.map(s=>s.name)),["夜の山","朝"]);assert.equal(f.scenes[0].start,0);assert.equal(f.scenes[0].end,f.scenes[1].start);assert.equal(f.scenes[1].end,f.end);
+  assert.deepEqual(J(f.sounds.map(s=>s.id)),["SE1","SE2"]);assert.equal(f.sounds[1].start,f.scenes[1].start);assert.equal(f.beds.length,1);assert.equal(f.beds[0].end,f.end);
+  assert.equal(X.sceneAt(f,f.end-.1).name,"朝");assert.equal(X.clipAt(f,2.1),f.clips[0]);
+});
+test("時間の流れ: 掛け合いは、話す人が替わるごとに1画面",()=>{
+  const r=X.decide({text:Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：台詞${i}です。`).join("\n")}),f=X.timelineOf(r.a.lines,r.plan);
+  assert.equal(f.clips.length,8);assert.equal(f.clips[1].who,"花子");assert.equal(f.clips[1].text,"台詞1です。");assert.equal(f.clips[0].start,.3);
+});
+test("時間の流れ: 秒数の目安は、実際の動画の声と1割以内",()=>{ // 48文字を10.2秒、42文字を8.1秒で読んだ
+  const f=X.timelineOf(["あ".repeat(47)+"。","あ".repeat(41)+"。"],{version:1,form:"narration",roles:{},scenes:[{line:1,name:"a"}],sounds:[]});
+  assert.ok(Math.abs((f.end-2)-(10.2+8.1+1.8))<2);
 });
