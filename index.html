@@ -1494,13 +1494,19 @@ function toned(img,v,w,h){
   g.putImageData(d,0,0);return c;
 }
 const loaded=async path=>{const i=new Image();i.src=await fileUrl(path);await i.decode();return i},rgb=c=>c?`rgb(${c.join()})`:"#fff",clip01=x=>Math.max(0,Math.min(1,x));
+// 絵の、透明でない範囲 [左, 上, 幅, 高さ]
+function inkBox(im){
+  const c=el("canvas"),w=c.width=im.naturalWidth,h=c.height=im.naturalHeight,g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0);const p=g.getImageData(0,0,w,h).data;let a=w,b=h,r=-1,e=-1;
+  for(let y=0,i=3;y<h;y++)for(let x=0;x<w;x++,i+=4)if(p[i]){if(x<a)a=x;if(x>r)r=x;if(y<b)b=y;e=y}
+  return r<0?[0,0,w,h]:[a,b,r-a+1,e-b+1];
+}
 // 1枚の画面を描く。大きさ・位置・出方は本体に合わせ、霧などの細かい効果は省く
 function flowPainter(f,canvas,redraw){
-  const v=themeOf(D.genre).visual||{},tall=f.talk&&D.plan.orientation?.value==="portrait",[W,H]=f.talk?tall?[1080,1920]:[1920,1080]:[1280,720],w=tall?360:640,h=w*H/W,g=canvas.getContext("2d"),bgs=new Map(),figs=new Map(),now=screen;canvas.width=w;canvas.height=h;
+  const v=themeOf(D.genre).visual||{},tall=f.talk&&D.plan.orientation?.value==="portrait",[W,H]=f.talk?tall?[1080,1920]:[1920,1080]:[1280,720],w=tall?360:640,h=w*H/W,g=canvas.getContext("2d"),bgs=new Map(),figs=new Map(),boxes=new Map(),now=screen;canvas.width=w;canvas.height=h;
   const states=f.scenes.map(sceneState);
   states.forEach(s=>{if(s.path&&!bgs.has(s.path)){bgs.set(s.path,null);loaded(s.path).then(i=>{if(now!==screen)return;bgs.set(s.path,toned(i,v,w,h));redraw()}).catch(()=>0)}});
   const cast=f.talk?castOf(D.plan):{},people=Object.keys(cast);
-  for(const n of people)for(const face of new Set([PLAIN,...f.clips.filter(c=>c.who===n).map(c=>c.face)]))for(const k of ["chara","chara_open"]){const r=lib.rows.find(r=>r.id===faceOf(cast[n],face)[k]);if(r&&onDisk(r))loaded("library/"+r.file).then(i=>{if(now!==screen)return;figs.set(n+face+k,i);redraw()}).catch(()=>0)}
+  for(const n of people)for(const face of new Set([PLAIN,...f.clips.filter(c=>c.who===n).map(c=>c.face)]))for(const k of ["chara","chara_open"]){const r=lib.rows.find(r=>r.id===faceOf(cast[n],face)[k]);if(r&&onDisk(r))loaded("library/"+r.file).then(i=>{if(now!==screen)return;figs.set(n+face+k,i);boxes.set(i,inkBox(i));redraw()}).catch(()=>0)}
   const shade=el("canvas");
   if(!f.talk){shade.width=w;shade.height=h;const s=shade.getContext("2d"),d=s.createImageData(w,h),vs=v.vignette_strength??.5,bs=v.subtitle_band_strength??.45,bw=v.subtitle_band_width||40;
     for(let y=0,i=3;y<h;y++){const Y=y*H/h,band=1-clip01((150-Math.abs(Y-360))/bw)*bs;for(let x=0;x<w;x++,i+=4){const X=x*W/w,e=((X-W/2)/(W*.62))**2+((Y-H/2)/(H*.7))**2;d.data[i]=255*(1-Math.min(1,Math.max(.15,1.15-vs*e))*band)}}s.putImageData(d,0,0)}
@@ -1521,9 +1527,9 @@ function flowPainter(f,canvas,redraw){
       g.globalAlpha=1-clip01((t-s.start)/.6)*clip01((s.end-t)/.4);g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=1;return;
     }
     backdrop(st);const c=t>=f.head&&t<f.end?clipAt(f,t):null,per=tall?11:26,big=title.length<=per?[title]:wrapTalk(title,Math.min(title.length-1,Math.ceil(title.length/2)+2)),ts=Math.min(tall?84:56,(tall?960:1500)/Math.max(1,...big.map(x=>x.length)));
-    big.forEach((r,k)=>text(r,W/2,(tall?270:70)+(k-(big.length-1)/2)*ts*1.25,ts,"white",{line:18}));
+    const ty=Math.max(tall?270:70,ts*.6+(big.length-1)/2*ts*1.25);big.forEach((r,k)=>text(r,W/2,ty+(k-(big.length-1)/2)*ts*1.25,ts,"white",{line:18}));
     people.forEach((n,k)=>{const on=c?.who===n,open=on&&moving&&t<c.talkEnd&&Math.floor(t*8)%2===0,x=W*(2*k+1)/(2*people.length),look=n+(on?c.face:PLAIN),im=open&&figs.get(look+"chara_open")||figs.get(look+"chara")||figs.get(n+PLAIN+"chara"),dim=c&&!on;
-      if(cast[n].chara){if(!im)return;const z=Math.min((W/Math.max(2,people.length)-20)/im.naturalWidth,(tall?900:640)/im.naturalHeight),iw=im.naturalWidth*z,ih=im.naturalHeight*z;g.filter=dim?"brightness(.62)":"none";g.drawImage(im,x-iw/2,H-ih+14,iw,ih);g.filter="none";return}
+      if(cast[n].chara){if(!im)return;const base=figs.get(n+PLAIN+"chara"),[bx,by,bw,bh]=boxes.get(base?.naturalWidth===im.naturalWidth&&base.naturalHeight===im.naturalHeight?base:im),z=Math.min((W/Math.max(2,people.length)-20)/bw,(!tall&&bh>=bw*1.8?1300:900)/bh),iw=bw*z,ih=bh*z;g.filter=dim?"brightness(.62)":"none";const y=Math.max(H-ih+14,tall?-H:190),show=c&&!tall?Math.min(1,(840-y)/ih):1;g.drawImage(im,bx,by,bw,bh*show,x-iw/2,y,iw,ih*show);g.filter="none";return}
       const y=H-(!tall?330:420)-186;g.globalAlpha=dim?.6:1;g.fillStyle=cast[n].color||"#7ac";g.strokeStyle="#fff";g.lineWidth=12;g.beginPath();g.arc(x,y,190,0,7);g.fill();g.stroke();g.fillStyle="#222";for(const e of [-65,65]){g.beginPath();g.ellipse(x+e,y-25,19,25,0,0,7);g.fill()}g.beginPath();if(open){g.fillStyle="#7a2020";g.ellipse(x,y+80,40,40,0,0,7);g.fill()}else{g.lineWidth=9;g.strokeStyle="#222";g.arc(x,y+45,50,.4,2.74);g.stroke()}g.globalAlpha=1});
     if(!c)return;const [L,T,R]=tall?[50,500,1030]:[150,770,1770],fs=tall?66:62,step=Math.round(fs*1.3),bottom=T+70+step*c.rows.length,color=cast[c.who]?.color||"#7ac",k=people.indexOf(c.who);
     g.fillStyle=c.hit?"#fff2b0":"#fff";g.strokeStyle=color;g.lineWidth=9;g.beginPath();g.roundRect(L,T,R-L,bottom-T,34);g.fill();g.stroke();
