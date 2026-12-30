@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut})",{});
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -53,4 +53,24 @@ test("話者名は、似ているかの比較に使わない",()=>{
 test("伏せ字と出典の決まり",()=>{
   assert.equal(X.mask("自殺と殺害"),"自○と○害");assert.deepEqual(J(X.missing({})),["origin"]);
   assert.ok(X.missing({origin:"site",name:"a"}).includes("author"));assert.ok(!X.missing({origin:"ai",name:"a"}).includes("author"));
+});
+test("掛け合い: 全部の本文に話者を割り当て、背景は1枚、短ければ縦長",()=>{
+  const r=X.decide({text:Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：\n台詞${i}です。\n続きです。`).join("\n\n")});
+  assert.equal(r.scenes.length,1);assert.equal(r.plan.orientation.value,"portrait");
+  assert.equal(r.plan.speech[1],"太郎");assert.equal(r.plan.speech[3],"太郎");assert.equal(r.plan.speech[6],"花子");
+  for(const s of r.scenes)for(const n of s.body)assert.ok(r.plan.speech[n]);
+  const long=X.decide({text:Array.from({length:120},(_,i)=>`${i%2?"花子":"太郎"}：とても長い台詞がここに入ります。`).join("\n")});assert.equal(long.plan.orientation.value,"landscape");
+});
+test("話の分割: 文を変えずに切り出し、前置きと今後の展開は入れない",()=>{
+  const talk=k=>Array.from({length:4},(_,i)=>`${i%2?"花子":"太郎"}： ${k}の${i}`).join("\n");
+  const list=J(X.episodes(`### 【掛け合い】旅\n### 登場人物\n* 太郎：元気\n### 第1話「出発」\n${talk("朝")}\n### 第2話「到着」\n${talk("夜")}\n### 今後のシリーズ展開\n続編です`));
+  assert.deepEqual(list.map(e=>[e.no,e.name]),[["第1話","出発"],["第2話","到着"]]);assert.equal(list[1].text,`### 第2話「到着」\n${talk("夜")}\n`);
+  const r=X.decide({text:list[0].text,old:{series:"旅"},known:"第1話 出発"});assert.equal(r.titles[0],"【掛け合い】第1話 出発｜旅");
+});
+test("話者: 知っている名前だけ同じ声にし、ほかは重ならない声と色にする",()=>{
+  assert.equal(X.newSpeaker("めたん",[]).voice,"四国めたん");
+  const a=X.newSpeaker("太郎",[]),b=X.newSpeaker("治郎",[a]);assert.equal(a.voice,"玄野武宏");assert.notEqual(a.voice,b.voice);assert.notEqual(a.color,b.color);assert.equal(a.checked,"");
+});
+test("題名: VOICEVOXの間は「ゆっくり」を付けない",()=>{
+  const r=X.decide({text:"【ゆっくり掛け合い】旅行\n"+Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：台詞${i}`).join("\n")});assert.equal(r.titles[0],"【掛け合い】旅行");
 });
