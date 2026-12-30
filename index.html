@@ -216,25 +216,42 @@ function keyWord(text,rules={}){
   const score=x=>x.n*2+(x.like?4:0)+(x.phrase?2:0);
   return [...counts].sort(([,a],[,b])=>score(b)-score(a)||a.order-b.order)[0]?.[0]||"";
 }
+// ホラーの題名は、掲示板の怖い話のような口調にする。何が出たか、どう終わったかは書かない
+const SPOT=/([一-龯々ヶァ-ヺー]{0,4}(?:旅館|民宿|宿|廊下|エレベーター|病院|病室|学校|教室|校舎|山|山道|山奥|川|沢|渓流|海|浜辺|森|林道|橋|交差点|トンネル|小屋|神社|鳥居|祠|寺|墓地|風呂|浴場|駅|駐車場|台所|厨房|コンビニ|集落|村|井戸|教会|聖堂|礼拝堂|アパート|マンション|食堂|団地|公園|踏切|屋敷|空き家|地下室|禁足地)|[0-9０-９]{1,4}号室)(?![一-龯々ヶァ-ヺー])/gu;
+const HORROR_END="｜怪談朗読";
+function spotWord(text){
+  const counts=new Map();let order=0;
+  for(const [,v] of text.matchAll(SPOT)){if(v.length>6||Object.keys(NG).some(w=>v.includes(w)))continue;const x=counts.get(v)||{n:0,order:order++};x.n++;counts.set(v,x)}
+  // 「山」だけより「山小屋」、「廊下」より「305号室」のような、絵の浮かぶ言葉を優先する
+  const score=([v,x])=>x.n*(/号室$/.test(v)?6:v.length>1?1.5:1);
+  return[...counts].sort((a,b)=>score(b)-score(a)||a[1].order-b[1].order)[0]?.[0]||"";
+}
+function horrorTitles(text,key){
+  const spot=spotWord(text),w=spot||(key.length<=8?key:"");if(!w)return[];
+  const at=spot?[`${w}であったこと、話していいか`,`${w}で変なもの見たやついる？`,`あの${w}、何だったんだ`]:[`${w}の話、していいか`,`${w}って聞いたことある？`,`あの${w}、何だったんだ`];
+  const k=[...w].reduce((n,c)=>n+c.codePointAt(0),0)%at.length; // 作品ごとに口調を変える。同じ台本ならいつも同じ
+  return[...at.slice(k),...at.slice(0,k)].map(x=>x+HORROR_END);
+}
 const CONNECT=/^(しかも|そして|つまり|でも|だから|それに|ちなみに|あと|じゃあ|いや|違う)/;
 function titles(a,roles,genre,rules){
   const said=a.lines.map((l,i)=>[i+1,l]).filter(([n])=>isBody(a.lines,roles,n)),body=said.map(x=>speechText(x[1])),text=body.join("\n");
   const lead=a.speakers.some(x=>x[0]==="ずんだもん")?"ずんだもん":a.speakers[0]?.[0],by=a.form==="dialogue"?speechOf(a,roles):null;
-  const head=genre==="entertainment"&&a.speakers[0]?(a.speakers.some(x=>x[0]==="ずんだもん")?"【ずんだもん】":"【掛け合い】"):"【怪談】",key=keyWord(a.lines.filter((_,i)=>isBody(a.lines,roles,i+1)).map(l=>speechText(l)).join("\n"),rules);
-  const out=[];if(a.title)out.push(/^【/.test(a.title)?a.title:head+a.title);
+  const head=genre==="entertainment"&&a.speakers[0]?(a.speakers.some(x=>x[0]==="ずんだもん")?"【ずんだもん】":"【掛け合い】"):"",tail=genre==="entertainment"?"":HORROR_END,key=keyWord(a.lines.filter((_,i)=>isBody(a.lines,roles,i+1)).map(l=>speechText(l)).join("\n"),rules);
+  const out=[];if(a.title)out.push(/^【/.test(a.title)?a.title:head+a.title+tail);
+  if(genre!=="entertainment")out.push(...horrorTitles(text,key));
   if(genre==="entertainment"){
     const lead_said=new Set(said.filter(([n])=>!by||by[n]===lead).map(x=>speechText(x[1])));
     if(key)for(const l of body)if(l.includes(key)&&l.length>=key.length+4&&l.length<=36&&!CONNECT.test(l)&&(!by||lead_said.has(l)))out.push(head+l.replace(/。$/,""));
   }else for(const m of text.matchAll(/「([^「」]{4,14})」/g)){
-    if(/[一-龯]/.test(m[1])&&!/[。、…！？!?]|(です|ます|した|ない|から|ね|よ|か|た|て|ぞ|ろ|い|る|う)$/.test(m[1]))out.push(head+m[1]);
-    else if(/[を][^。、…！？]+る$/.test(m[1])&&/[一-龯]/.test(m[1]))out.push(head+m[1]);
+    if(/[一-龯]/.test(m[1])&&!/[。、…！？!?]|(です|ます|した|ない|から|ね|よ|か|た|て|ぞ|ろ|い|る|う)$/.test(m[1]))out.push(head+m[1]+tail);
+    else if(/[を][^。、…！？]+る$/.test(m[1])&&/[一-龯]/.test(m[1]))out.push(head+m[1]+tail);
   }
-  if(key)out.push(head+key);
+  if(key)out.push(head+key+tail);
   // 「ゆっくり」はAquesTalkの声を指す言葉なので、VOICEVOXの間は題名に使わない
   const plain=t=>genre==="entertainment"?t.replace(/【ゆっくり】/,"【掛け合い】").replace(/ゆっくり(?=掛け合い|解説|実況|茶番)/g,""):t;
   return{list:[...new Set(out.map(plain))].slice(0,5),key};
 }
-const shortTitle=t=>t.replace(/^【[^】]*】/,"").trim().slice(0,20)||"無題";
+const shortTitle=t=>t.replace(/^【[^】]*】/,"").replace(HORROR_END,"").trim().slice(0,20)||"無題";
 // ---- 似た台本 ----
 const spoken=t=>{const a=analyze(t);return a.lines.map((l,i)=>isBody(a.lines,a.roles,i+1)?speechText(l).replace(/^!/,""):"").filter(Boolean)};
 function similarity(a,b){
@@ -263,7 +280,10 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
     if(got){s.image=auto(got.id);busy.set(got.id,(busy.get(got.id)||0)+1);if(got.generic)generic.push(s.name)}
   }
   const t=titles(a,flat,genre,rules);
-  if(known&&genre==="horror")t.list=[...new Set(["【怪談】"+known,...t.list])]; // 既存の作品は今の題名を優先
+  if(known&&genre==="horror"){ // 既存の作品は今の題名を優先。ただし「高架橋」のような単語だけの名前は、口調のある題名の後ろに置く
+    const now=t.list.find(x=>shortTitle(x)===known)||known+HORROR_END,word=/^[一-龯々ヶァ-ヺー]+$/.test(known);
+    t.list=[...new Set(word?[...t.list.slice(0,3),now,...t.list.slice(3)]:[now,...t.list])];
+  }
   else if(known&&old.series)t.list=[...new Set([`【${a.speakers.some(x=>x[0]==="ずんだもん")?"ずんだもん":"掛け合い"}】${known}｜${old.series}`.slice(0,100),...t.list])];
   const counts=[...tagCounts(all)].filter(x=>x[1]>=2).sort((x,y)=>y[1]-x[1]).slice(0,6).map(x=>x[0]);
   const plan={version:1,form:a.form,roles,scenes:scenes.map(({line,name,image})=>image?{line,name,image}:{line,name})};

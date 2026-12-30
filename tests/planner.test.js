@@ -149,3 +149,15 @@ test("目次の名前: 手で変えた名前を使い、伏せ字にし、台本
   const post={chapters:[{at:0,name:"はじまり",line:1},{at:20,name:"元の名前",line:3}],voices:[],assets:[],opening:""};
   assert.ok(X.postText({post,plan,title:"庭",theme:{tags:[]},rows:[]}).description.includes("0:00 はじまり\n0:20 自○の夜"));
 });
+test("ホラーの題名: 掲示板の怖い話の口調にし、出たものや結末は書かない",()=>{
+  const text="夜の廃校舎に入った。\n廃校舎の奥で、赤い人形が笑った。\n廃校舎から逃げて助かった。",r=X.decide({text}),t=r.titles;
+  assert.equal(r.genre,"horror");assert.match(t[0],/廃校舎.*｜怪談朗読$/);assert.ok(t.slice(0,3).every(x=>!/【|人形|助かった|実話|2ch/.test(x)));
+  assert.equal(new Set(t.slice(0,3)).size,3);assert.deepEqual(J(X.decide({text}).titles),J(t));
+  // 単語だけの作品名は後ろへ。文になっている名前は、そのまま先頭で、重ねて付けない
+  assert.match(X.decide({text,known:"廃校舎"}).titles[0],/廃校舎(で|、)/);
+  assert.equal(X.decide({text,known:"あの廃校舎、何だったんだ"}).titles[0],"あの廃校舎、何だったんだ｜怪談朗読");
+  assert.equal(X.decide({text:"【怪談】私の付けた題名\n"+text}).titles[0],"【怪談】私の付けた題名");
+  assert.equal(X.decide({text:"【怪談】私の付けた題名\n"+text,known:"私の付けた題名"}).titles.filter(x=>/私の付けた題名/.test(x)).length,1);
+  assert.match(X.decide({text:"廊下を歩いた。\n廊下は暗い。\n204号室の前で止まった。"}).titles[0],/204号室/);
+  assert.ok(X.decide({text:"静かだった。\n赤い人形が笑った。"}).titles.every(x=>/｜怪談朗読$/.test(x)));
+});
