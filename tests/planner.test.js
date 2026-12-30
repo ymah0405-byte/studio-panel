@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -191,4 +191,18 @@ test("出典: クレジットの要否は求めず、規約の確認は求める
   const post={assets:["I1","I2"],chapters:[],voices:[],opening:""},rows=[r,{...r,id:"I2",name:"扉"},{...r,id:"I3",rules:"別の決まり"}];
   assert.deepEqual(J(X.rulesOf(post,rows)),[{rules:X.GEMINI.rules,names:["廊下","扉"]}]);
   assert.match(X.postText({post,plan:{tags:{value:[]}},title:"題",theme:{tags:[]},rows}).description,/廊下 \/ Gemini/);
+});
+test("効果音: 音がする文を見つけ、長い行ではその言葉の所を覚える。音が無い文では鳴らさない",()=>{
+  const text="塔に入った。\nカタンッ。\n静かな道を歩いた。遠くから囁き声が聞こえた。\n扉は音もなく閉まっていた。囁き声も、霧も消えた。\n重い扉を開けた。",r=X.decide({text});
+  assert.deepEqual(J(r.cues.map(c=>[c.line,c.tag,c.word,c.strong])),[[2,"物音","",true],[3,"ささやき","囁き声が聞こえた。",true],[5,"扉","扉を開けた。",false]]);
+  const rows=[{...ok,id:"S1",type:"se",tags:"物音"},{...ok,id:"S2",type:"se",tags:"ささやき"},{...ok,id:"S3",type:"se",tags:"扉"}],p=X.decide({text,rows}).plan;
+  assert.deepEqual(J(p.sounds),[{line:2,asset:{value:"S1",by:"auto"}},{line:3,word:"囁き声が聞こえた。",asset:{value:"S2",by:"auto"}}]);
+  const memo={bgm:"静かな曲",cues:[{line:2,off:true},{line:5,word:"扉を開けた。",use:true},{line:1,tag:"風",added:true,note:"弱い風"}]},q=X.decide({text,rows,old:{...p,sounds:[],sound_memo:memo}});
+  assert.deepEqual(J(q.plan.sounds.map(s=>[s.line,s.asset.value])),[[3,"S2"],[5,"S3"]]);assert.equal(q.cues[0].look,"弱い風");assert.deepEqual(J(q.plan.sound_memo),memo);
+  assert.deepEqual(J(X.moveManual(text,"夜。\n"+text,q.plan).sound_memo.cues.map(c=>c.line)),[3,6,2]);
+});
+test("BGMのイメージ: 台本に多い場所で変わり、検索に渡せる長さ",()=>{
+  const f=(t,g)=>{const r=X.decide({text:t});return X.bgmIdea(r.a,r.scenes,g||r.genre)};
+  assert.match(f("聖堂に入った。\n聖堂は暗い。\n山は静かだ。").look,/オルガン/);assert.match(f("教室は暗い。").look,/ピアノ/);assert.match(f("何もない。").look,/不穏/);assert.match(f("教室は暗い。","entertainment").look,/明るく/);
+  for(const t of ["聖堂に入った。","駅に着いた。","寺に着いた。"])assert.ok([...f(t).look].length<=100);
 });
