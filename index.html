@@ -1369,7 +1369,7 @@ let libType="all",libQuery="",libMiss=false;
 const TYPE={image:"画像",chara:"立ち絵",bgm:"BGM",se:"効果音"};
 views.library=async()=>{
   const now=screen,saved=tree.size?draftList().catch(()=>[]):[],first=await Promise.race([saved,new Promise(f=>setTimeout(f,400))]);if(now!==screen)return;
-  put(el("div","hd",el("h1","","素材"),btn("＋ 追加","link",()=>go("asset",{type:"image"}))));
+  put(el("div","hd",el("h1","","素材"),btn("＋ 追加","link",()=>go("asset",{type:libType==="all"?"image":libType}))));
   if(tree.size)put(btn("BGM・効果音をまとめて追加 ›","link",()=>go("bulk")));
   if(!tree.size){put(el("p","s","設定で接続してください。"));return}
   const drafts=el("div");put(drafts);const fill=l=>drafts.replaceChildren(...(l.length?[el("p","s",`下書き ${l.length}件(この端末だけ)`)]:[]),...l.map(d=>{const c=draftCard(d,drawDrafts);c.firstChild.append(el("b","",d.v.name||"名前なし"),el("small","",[TYPE[d.v.type],d.file?"ファイルあり":"ファイルなし",d.sceneName&&`「${mask(d.sceneName)}」用`].filter(Boolean).join("・")));return c})),drawDrafts=()=>draftList().then(fill).catch(()=>0);first?fill(first):saved.then(fill);
@@ -1611,7 +1611,7 @@ views.data=async()=>{
 };
 // ---- 画面: 音の素材をまとめて追加 ----
 views.bulk=()=>{
-  const v={type:"bgm",site:sites.rows.find(s=>s.site!=="Gemini")?.site||"",commercial:"yes",url:"",tags:[]};let items=[];
+  const v={type:libType==="se"?"se":"bgm",site:sites.rows.find(s=>s.site!=="Gemini")?.site||"",commercial:"yes",url:"",tags:[]};let items=[];
   const f=input("","file");f.multiple=true;f.accept=".mp3,.wav,.m4a,audio/*";const form=el("div"),list=el("div");
   const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",rules:v.rules||"",...(x||{}),...(x&&!x.checked?{checked:v.checked||""}:{}),...(x&&!x.rules?{rules:v.rules||""}:{})}};
   const full=i=>({...Object.fromEntries(LIB_COLS.map(c=>[c,""])),...shared(),type:v.type,name:i.name,author:i.author,url:i.url||v.url,tags:v.tags.join(";")});
