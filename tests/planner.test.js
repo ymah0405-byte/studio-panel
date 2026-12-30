@@ -1,0 +1,56 @@
+// 判定部分のテスト: node --test
+const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut})",{});
+const J=x=>JSON.parse(JSON.stringify(x));
+const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
+
+test("掛け合い: 名前の行と台詞が別でも、同じ行でも判別する",()=>{
+  for(const sep of ["\n"," "]){
+    const t=["【二人】お昼の相談",...Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：${sep}台詞${i}です。`)].join("\n\n"),r=X.decide({text:t});
+    assert.equal(r.plan.form,"dialogue");assert.equal(r.genre,"entertainment");assert.deepEqual(J(r.a.speakers),[["太郎",4],["花子",4]]);
+    assert.equal(r.plan.post_title.value,"【二人】お昼の相談");assert.equal(r.flat[1],"skip");
+  }
+});
+test("掛け合い: 前置き、人物紹介、URLは読まない",()=>{
+  const talk=Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}： やあ${i}`),r=X.decide({text:["今回は台本にしてみます。","### 登場人物","* 太郎：元気","### 第1話「出発」",...talk,"### 今後のシリーズ展開","![x](https://example.com/a)","続編です"].join("\n")});
+  assert.deepEqual(J(r.scenes.map(s=>[s.name,s.body.length])),[["出発",8]]);assert.equal(r.flat[14],"skip");
+});
+test("語り: 記号と番号の見出し、メモ、題名の行を見分ける",()=>{
+  let r=X.decide({text:"【怪談】赤い扉（10分版）\n■ 1. 扉の前\n扉が開いた。\n■ 2. 夜の庭\n誰もいない。"});
+  assert.equal(r.plan.post_title.value,"【怪談】赤い扉");assert.deepEqual(J(r.scenes.map(s=>s.name)),["扉の前","夜の庭"]);
+  r=X.decide({text:"嫌な余韻のトーンを残した構成。\n1 導入\n山へ行った。\n2 怪異\n影が出た。"});
+  assert.deepEqual(J(r.a.guessed),[1]);assert.deepEqual(J(r.scenes.map(s=>s.name)),["導入","怪異"]);
+});
+test("「参考」の下に本文がある時は、本文を消さない",()=>{
+  const r=X.decide({text:"■参考■\n承知いたしました。物語を作成します。\n"+"夜の道を歩いた。\n".repeat(20)});
+  assert.equal(r.flat[2],"skip");assert.equal(r.scenes[0].body.length,20);
+});
+test("行番号は本体(Pythonのsplitlines)と同じ数え方",()=>{
+  assert.equal(X.splitLines("a\r\nb\rc\u2028d\n").length,4);assert.equal(X.splitLines("a\n\n").length,2);
+});
+test("場面名に、ファイル検索で危険な文字を残さない",()=>{
+  const r=X.decide({text:"## ../a*b[c]\n本文。"});assert.doesNotMatch(r.scenes[0].name,/[\/\\*?\[\]]/);
+});
+test("画像: 言葉が合い使用の少ないものを選び、未記入・不可・雰囲気違いは選ばない",()=>{
+  const text="■ 旅館\n旅館の廊下は暗い。",pick=rows=>X.decide({text,rows}).plan.scenes[0].image?.value;
+  const a={...ok,id:"A",tags:"旅館;怖い",used_in:"ep1;ep2"},b={...ok,id:"B",tags:"宿;怖い"};
+  assert.equal(pick([a,b]),"B");
+  assert.equal(pick([{...b,origin:""},{...b,id:"C",commercial:"no"},{...b,id:"D",tags:"旅館;楽しい"}]),undefined);
+  const r=X.decide({text,rows:[{...ok,id:"G",tags:"汎用;怖い"}]});assert.equal(r.plan.scenes[0].image.value,"G");assert.equal(r.generic.length,1);
+});
+test("手で変えた項目は、自動で上書きしない",()=>{
+  const text="■ 旅館\n旅館に着いた。\n静かだ。",rows=[{...ok,id:"A",tags:"旅館;怖い"}],m=value=>({value,by:"manual"});
+  const old={roles:{3:m("skip")},scenes:[{line:1,name:"旅館",image:m("Z")}],post_title:m("私の題名"),tags:m(["x"]),bgm:m("")},r=X.decide({text,rows,old});
+  assert.equal(r.plan.scenes[0].image.value,"Z");assert.equal(r.plan.post_title.value,"私の題名");assert.equal(r.plan.bgm.value,"");assert.equal(r.plan.roles[3].value,"skip");
+  assert.equal(X.moveManual(text,"追加の行。\n"+text,old).roles[4].value,"skip");
+});
+test("話者名は、似ているかの比較に使わない",()=>{
+  const make=w=>Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：\n${w[i]}`).join("\n\n");
+  const a=make([..."あいうえおかきく"].map(c=>c.repeat(9))),b=make([..."さしすせそたちつ"].map(c=>c.repeat(9)));
+  assert.equal(X.similarity(X.spoken(a),X.spoken(b)),0);assert.equal(X.similarity(X.spoken(a),X.spoken(a)),1);
+});
+test("伏せ字と出典の決まり",()=>{
+  assert.equal(X.mask("自殺と殺害"),"自○と○害");assert.deepEqual(J(X.missing({})),["origin"]);
+  assert.ok(X.missing({origin:"site",name:"a"}).includes("author"));assert.ok(!X.missing({origin:"ai",name:"a"}).includes("author"));
+});
