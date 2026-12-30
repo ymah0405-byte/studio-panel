@@ -33,7 +33,7 @@ img{max-width:100%;border-radius:6px;display:block}
 @media(prefers-color-scheme:dark){#sec2{--card:#1a1a1a;--fg:#eee;--sub:#bbb;--line:#333;--act:#7ab648;--on:#10201f;color:var(--fg)}
 #images .card{background:var(--card)}}
 </style></head><body>
-<h1>動画の作業台</h1><small>画面の版: 見本デザイン v3</small>
+<h1>動画の作業台</h1><small>画面の版: 見本デザイン v4</small>
 <details id="set"><summary>接続設定</summary><section>
 <label>リポジトリ<input id="repo" value="ymah0405-byte/auto-monetize-system"></label>
 <label>アクセストークン(この端末だけに保存)<input id="token" type="password" autocomplete="off"></label>
@@ -50,12 +50,19 @@ img{max-width:100%;border-radius:6px;display:block}
 <details><summary>作成済みの作品を開く</summary><label>作品ID(例 ep001)<input id="id" autocapitalize="off"></label>
 <button id="load">このIDを読み込む</button></details></section>
 <section id="sec2"><h2>2. 画像とBGM</h2><button id="import">今ある画像を一覧に入れる</button><div id="images">台本を保存すると、必要な画像が出ます。</div>
-<label>BGMを追加(任意)<input id="bgm" type="file" accept=".mp3,.wav,.m4a"></label></section>
+<label>BGMを追加(任意。使うには台本に「# BGM: 名前」の行が必要)<input id="bgm" type="file" accept=".mp3,.wav,.m4a"></label></section>
 <section><h2>3. 動画</h2>
 <button id="make" disabled>動画を作る</button><div id="run"></div></section>
 <div id="msg">接続設定から始めてください。</div>
 <script>
-const $=i=>document.getElementById(i), NG={死骸:"○骸",自殺:"自○",殺害:"○害",他殺:"他○",殺意:"○意"};
+const $=i=>document.getElementById(i), NG={死骸:"○骸",自殺:"自○",殺害:"○害",他殺:"他○",殺意:"○意",死:"○",殺:"○"};
+let allow=[], imagePrompt=[];
+// 本体(studio.py)と同じ伏せ字。1字の「死」「殺」は許可語(brain/ng_allow.txt)の中では伏せない
+function mask(t){
+  const safe=new Set();
+  for(const ok of allow)for(let i=t.indexOf(ok);i>=0;i=t.indexOf(ok,i+1))for(let k=0;k<ok.length;k++)safe.add(i+k);
+  return t.replace(/死骸|自殺|殺害|他殺|殺意|死|殺/g,(w,i)=>w.length===1&&safe.has(i)?w:NG[w]);
+}
 const COLS=["id","type","file","tags","source","license","used_in"];
 let cfg={}, timer, saved="", titleRules={};
 const thumbs=new Map();
@@ -92,6 +99,7 @@ async function loadTitleRules(theme){
       ||[...(rules.exclude_terms||[]),...(rules.preferred_terms||[])].some(term=>typeof term!=="string"||!term)){
     throw new Error(`題名ルールが不正です: ${theme}`);
   }
+  imagePrompt=Array.isArray(config.image_prompt)?config.image_prompt:[];
   return rules;
 }
 function titleFromScript(text,rules=titleRules){
@@ -112,8 +120,9 @@ function titleFromScript(text,rules=titleRules){
     const line=raw.trim();
     if(!line||line.startsWith("#")||line.startsWith("■")||ignored.has(line)||headings.has(line))continue;
     lines.push(line);
-    for(const match of line.matchAll(phrase))add(match[0],true);
-    for(const match of line.matchAll(word))add(match[0],false);
+    const masked=mask(line);
+    for(const match of masked.matchAll(phrase))add(match[0],true);
+    for(const match of masked.matchAll(word))add(match[0],false);
   }
   if(counts.size){
     return [...counts].sort(([a,x],[b,y])=>{
@@ -121,7 +130,7 @@ function titleFromScript(text,rules=titleRules){
       return score(b,y)-score(a,x)||y.count-x.count||Number(y.phrase)-Number(x.phrase)||x.order-y.order||b.length-a.length;
     })[0][0];
   }
-  return lines.length?Object.entries(NG).reduce((value,[word,[shown]])=>value.replaceAll(word,shown),lines[0]).slice(0,12):"無題";
+  return lines.length?mask(lines[0]).slice(0,12):"無題";
 }
 function scenes(text){
   const lines=text.split("\n").map(l=>l.trim()), auto=!lines.some(l=>l.startsWith("## "));
@@ -134,7 +143,7 @@ function scenes(text){
     if(!l||l.startsWith("#")||l==="---")continue;
     if(gap){name="img"+String(++n).padStart(2,"0");gap=false}
     if(!out.has(name))out.set(name,[]);
-    out.get(name).push(l.replace(/^!/,"").replace(/死骸|自殺|殺害|他殺|殺意/g,w=>NG[w]));
+    out.get(name).push(mask(l.replace(/^!/,"")));
   }
   return out;
 }
@@ -144,6 +153,7 @@ async function connect(){
   const dirs=await api("contents/themes");
   if(dirs){$("theme").replaceChildren(...dirs.filter(d=>d.type==="dir").map(d=>el("option",d.name)))}
   else if(!await api("contents/studio.py"))throw new Error("リポジトリが読めません。名前と鍵を確認してください。");
+  allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);
   titleRules=await loadTitleRules($("theme").value);
   try{localStorage.setItem("studio",JSON.stringify(cfg))}catch(e){}
   $("set").open=false;say("接続しました。");
@@ -280,6 +290,7 @@ async function blobSha(bytes){
 async function register(id,scene,file,name,tags,source,license){
   if(!file)return;
   if(!name)throw new Error("名称を入力してください。");
+  if(!source||!license)throw new Error("入手元と利用条件を入力してください。");
   say("画像を登録しています…");
   const bmp=await createImageBitmap(file),k=Math.min(1,1920/bmp.width),c=el("canvas");
   c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
@@ -329,7 +340,7 @@ async function importImages(){
     listed.add("image/"+file);count++;
   }
   if(count)await api("contents/library/assets.csv",{method:"PUT",body:JSON.stringify({message:`操作ページ: 画像${count}件を取り込み`,content:enc(text),branch:"main",...(old?{sha:old.sha}:{})})});
-  say(count?`${count}件を一覧に入れました。`:"新しく入れる画像はありませんでした。");
+  say(count?`${count}件を一覧に入れました。入手元と利用条件は library/assets.csv に記入してください。`:"新しく入れる画像はありませんでした。");
 }
 async function images(){
   const id=workId(),[own,root,rows,map]=await Promise.all([api(`contents/projects/${id}/images`),api("contents/images"),library(),pickedMap(id)]);
@@ -347,16 +358,15 @@ async function images(){
     d.append(el("div",lines[0],"sub"));
     const sha=chosen?libFiles.get(chosen.file):ownFiles.get(name)||(tagged?libFiles.get(tagged.file):rootFiles.get(name));
     if(sha)d.append(await thumb(sha));
-    const mood=$("theme").value==="horror"?"和製ホラーの静かで不穏な雰囲気。怖いものは直接見せず、気配だけ。":`ジャンルは「${$("theme").value}」。`;
-    const prompt=`16:9の横長の写真風の画像を1枚作ってください。${mood}\n人物の顔、文字、ロゴ、実在の店名は入れない。中央は字幕が入るので単純に。\n場面: ${name}\n${lines.slice(0,8).join("\n")}`;
+    const prompt=()=>[...imagePrompt,`場面の名前: ${name}`,"この場面の文章(絵の参考):",...lines.slice(0,8)].join("\n");
     const copy=el("button","Gemini用の指示文をコピー");
-    copy.onclick=()=>navigator.clipboard.writeText(prompt).then(()=>say(`${name} の指示文をコピーしました。`),()=>say(prompt));
+    copy.onclick=()=>navigator.clipboard.writeText(prompt()).then(()=>say(`${name} の指示文をコピーしました。`),()=>say(prompt()));
     const row=el("div","","row"),sel=el("button","既存から選ぶ"),neu=el("button","新しく貼る"),grid=el("div","","grid"),add=el("div");
     add.hidden=true;row.append(sel,neu);
     sel.onclick=()=>{add.hidden=true;guard(()=>choose(id,name,grid))};
     neu.onclick=()=>{grid.replaceChildren();add.hidden=!add.hidden};
     const field=(label,value="",type="text")=>{const l=el("label",label),i=el("input");i.type=type;if(type!=="file")i.value=value;l.append(i);add.append(l);return i};
-    const file=field("画像",undefined,"file"),nm=field("名称(必須。例: 森の小道)"),tg=field("タグ(任意。例: 森、昼)"),src=field("入手元","Geminiで生成"),lic=field("利用条件(確認した内容)");
+    const file=field("画像",undefined,"file"),nm=field("名称(必須。例: 森の小道)"),tg=field("タグ(任意。例: 森、昼)"),src=field("入手元(必須。例: Geminiで生成)"),lic=field("利用条件(必須。確認した内容)");
     file.accept="image/*";
     const reg=el("button","台帳に登録して使う");
     reg.onclick=()=>guard(async()=>{if(!file.files[0])throw new Error("画像を選んでください。");reg.disabled=true;
@@ -373,16 +383,17 @@ async function make(){
   const list=(yml.match(/options:\s*\[([^\]]*)\]/)||[])[1]?.split(",")||[...((yml.match(/options:\s*\n((?:\s+-\s.*\n)+)/)||[])[1]||"").matchAll(/-\s+(.*)/g)].map(m=>m[1]);
   const mode=list.map(s=>s.trim().replace(/["']/g,"")).find(s=>/make|動画/.test(s));
   const inputs={id:workId()};if(mode)inputs.mode=mode;
+  const prev=(await latestRun())?.id||0;
   $("make").disabled=true;
   try{await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs})})}
   catch(e){$("make").disabled=false;throw e}
   say("開始しました。20分ほどかかることがあります。");
-  const since=Date.now()-60000;clearInterval(timer);timer=setInterval(()=>guard(()=>watch(since)),15000);
+  clearInterval(timer);timer=setInterval(()=>guard(()=>watch(prev)),15000);
 }
-async function watch(since){
-  const data=await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1");
-  const r=data?.workflow_runs?.[0];
-  if(!r||Date.parse(r.created_at)<since)return;
+const latestRun=async()=>(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1"))?.workflow_runs?.[0];
+async function watch(prev){
+  const r=await latestRun();
+  if(!r||r.id<=prev)return;
   const a=el("a","結果の画面を開く(動画はここから保存)");a.href=r.html_url;a.target="_blank";a.rel="noopener";
   let state="実行中です…";
   if(r.status==="completed"){
@@ -405,7 +416,8 @@ $("script").oninput=()=>{$("edit").hidden=true;$("result").replaceChildren();$("
 $("theme").onchange=()=>guard(async()=>{titleRules=await loadTitleRules($("theme").value)});
 $("bgm").onchange=()=>guard(async()=>{const f=$("bgm").files[0];if(!f)return;say("BGMを送っています…");
   const ext=f.name.split(".").pop().toLowerCase(),stem=f.name.slice(0,-ext.length-1).replace(/[^\p{L}\p{N}_-]/gu,"_")||"bgm";
-  await put(`inbox/${encodeURIComponent(stem)}.${ext}`,b64(new Uint8Array(await f.arrayBuffer())));say("BGMを登録しました。次の動画作りで台帳に入ります。")});
+  await put(`inbox/${encodeURIComponent(stem)}.${ext}`,b64(new Uint8Array(await f.arrayBuffer())));const words=stem.split(/[_; ]+/).filter(Boolean),se=words[0]==="se",tag=words[se?1:0];
+  say(`送りました。次の動画作りで台帳に入ります。${tag?`使うには台本に「# ${se?"SE":"BGM"}: ${tag}」の行を入れてください。`:""}入手元と利用条件は library/assets.csv に記入してください。`)});
 try{const s=JSON.parse(localStorage.getItem("studio"));if(s){$("repo").value=s.repo;$("token").value=s.token}}catch(e){}
 if($("token").value)guard(connect);else $("set").open=true;
 </script></body></html>
