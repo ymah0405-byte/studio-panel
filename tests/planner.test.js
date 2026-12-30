@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -227,4 +227,8 @@ test("チャンネルの画像: 合う物はそのまま、合わない物だけ
   assert.deepEqual(J(f("icon",1200,800,1e6,png)),{x:200,y:0,cw:800,ch:800,w:800,h:800,cut:true,grow:false});
   const b=f("banner",1376,768,1e6,png);assert.equal(b.grow,true);assert.equal(b.w,2560);
   assert(f("banner",2560,1440,7e6,png));assert(f("icon",1024,1024,1e6,"image/webp"));
+});
+test("チャンネルの並び順: 手で決めた順が先、残りは作品の多い順",()=>{
+  const w=[{channel:"horror"},{channel:"horror"},{channel:"b"}],k=["b","entertainment","horror"];
+  assert.deepEqual(J(X.channelOrder(k,null,w)),["horror","b","entertainment"]);assert.deepEqual(J(X.channelOrder(k,["entertainment","無い","entertainment"],w)),["entertainment","horror","b"]);
 });
