@@ -1,2 +1,9 @@
 # studio-panel
-Browser-based studio connection panel
+動画メーカーの操作画面です。`index.html` だけで動き、GitHub API で `auto-monetize-system` の台本・設計書・台帳を読み書きします。
+
+- 台本を貼ると、新規か作成済みかを調べ、題名・場面・画像・タグなどを自動で決めます。直した項目は「変更済み」になり、自動では上書きしません。
+- 台本は書き換えません。決めた内容は `projects/<ID>/plan.json` に保存します。
+- 投稿は手動です。
+- アクセストークンは、使う端末だけに保存されます。
+
+判定のテスト: `node --test`
