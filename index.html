@@ -21,12 +21,12 @@ label{display:block;font-size:14px;color:var(--sub);margin-top:10px}input,select
 .ln{display:flex;gap:10px;align-items:flex-start;width:100%;padding:10px;border-left:4px solid var(--line);background:var(--card);margin-top:6px;border-radius:0 8px 8px 0}.ln em{width:62px;flex:none;color:var(--sub)}.ln.no{border:0;border-left:4px solid var(--warn);color:var(--sub)}.ln.no span{text-decoration:line-through}.ln.he{border-color:var(--act);font-weight:bold}.ln.he em{color:var(--act)}
 .chp{display:flex;gap:10px;align-items:center;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:8px}.chp span{flex:1;line-height:1.35}.chp img,.chp .ic{width:64px;height:42px;object-fit:cover;border-radius:6px;flex:none}.open{border-color:var(--act)}.open .chp{border:0;padding:0;margin:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.fig{border:2px solid transparent;border-radius:10px;padding:3px;font-size:14px;line-height:1.35}.fig img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;display:block;background:var(--line)}.fig.on{border-color:var(--act)}.big img{width:100%;border-radius:10px;max-height:300px;object-fit:contain}audio{width:100%;margin-top:8px}
-.pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}.link:disabled{color:var(--sub);opacity:.5}
+.pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
 #bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}#foot,#nav{display:flex;max-width:560px;margin:auto}#foot{gap:9px;padding:10px 14px}#foot:empty{display:none}#nav button{flex:1;text-align:center;padding:14px;color:var(--sub)}#nav .on{color:var(--act);font-weight:bold}
 #msg{max-width:560px;margin:auto;padding:9px 14px;font-size:14px;border-bottom:1px solid var(--line);white-space:pre-wrap}#msg.ng{color:var(--ng)}summary{min-height:32px}
 </style></head><body>
 <main id="view"></main>
-<div id="bar"><div id="msg" role="status" hidden></div><div id="foot"></div><nav id="nav"><button data-v="home">ホーム</button><button data-v="library">素材</button><button data-v="settings">設定</button></nav></div>
+<div id="bar"><div id="msg" role="status" hidden></div><div id="foot"></div><nav id="nav"><button data-v="home">ホーム</button><button data-v="library">素材</button><button data-v="stats">分析</button><button data-v="settings">設定</button></nav></div>
 <script>
 // ==== 判定(画面に触れない部分。tests/planner.test.js で検査) ====
 const NG={死骸:"○骸",自殺:"自○",殺害:"○害",他殺:"他○",殺意:"○意",死:"○",殺:"○"};
@@ -323,6 +323,57 @@ function postBlockers(post,rows,speakers){
   for(const [n,v] of Object.entries(post.speakers))if(speakers[n]?.voice!==v)out.push(`動画を作った後に、声が変わっています: ${n}`);else if(!speakers[n].checked)out.push(`声の利用条件が未確認です: ${n}(VOICEVOX:${v})`);
   return out;
 }
+// ---- 分析: 台本と題名の特徴を、決まった規則だけで数える ----
+const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const STRANGE=/怪|霊|呪|奇妙|不気味|気味が?悪|違和感|存在しな|消え|誰もいな|知らない|見知らぬ|いるはず|ないはず|おかしい|謎|噂/;
+const STRONG=/[！!？?]|…|悲鳴|叫|血|怖|恐|震え|逃げ|まさか|突然|その時|その瞬間/g;
+const ASK=/[？?]|(でしょうか|だろうか|ますか|ですか)[。…]?$/;
+function traitsOf({text,plan,seconds:real,title="",tags=[]}){
+  const a=analyze(text),flat=plan?plan.roles||{}:a.roles,talk=plan?Object.keys(plan.speech||{}).length>0:a.form==="dialogue";
+  const nums=a.lines.map((_,i)=>i+1).filter(n=>isBody(a.lines,flat,n)),body=nums.map(n=>speechText(a.lines[n-1]));
+  let at=0;const spans=body.map(t=>{const s=at;at+=[...t].length/6+(talk?0.5:0.75);return{t,s,e:at}}),seconds=real||Math.round(at); // できた動画の長さがあれば使う
+  const first=spans.filter(x=>x.s<30).map(x=>x.t),lead=first.slice(0,3),sentences=body.flatMap(t=>t.split(/(?<=[。！？!?])/)).map(t=>t.trim()).filter(Boolean);
+  // 山場: 強い言葉や記号が一番集まる所(全体の5分の1の幅で見る)
+  const hits=spans.map(x=>({m:(x.s+x.e)/2,n:(x.t.match(STRONG)||[]).length})),total=hits.reduce((n,h)=>n+h.n,0);let best=0,peak="";
+  if(total>=3)for(const c of hits){const w=at/10,n=hits.filter(h=>Math.abs(h.m-c.m)<=w).reduce((k,h)=>k+h.n,0);if(n>best){best=n;const r=c.m/at;peak=r<1/3?"前半":r<2/3?"中盤":"終盤"}}
+  const chars=t=>[...t].length,quoted=body.join("").match(/「[^」]*」/g)||[],count={};
+  if(talk&&plan)for(const n of Object.values(plan.speech))count[n]=(count[n]||0)+1;else for(const [n,k] of a.speakers)count[n]=k;
+  const most=Object.values(count),kind=(title.match(/^【([^】]+)】/)||[])[1],heads=Object.values(flat).filter(r=>r==="heading").length;
+  return{
+    kinds:{opening:!body.length?"":!talk&&/^[「『]/.test(body[0])?"台詞で始まる":lead.some(t=>ASK.test(t))?"問いかけがある":"状況の説明から",
+      strange:body.length?first.some(t=>STRANGE.test(t))?"ある":"ない":"",peak,titleKind:kind?`【${kind}】`:"記号なし",titleNumber:/[0-9０-９]/.test(title)?"ある":"ない",titleAsk:/[？?]/.test(title)?"ある":"ない"},
+    sizes:{seconds,sentence:sentences.length?Math.round(sentences.reduce((n,t)=>n+chars(t),0)/sentences.length*10)/10:0,heads,
+      lines:talk?null:Math.round(quoted.reduce((n,t)=>n+chars(t),0)/Math.max(1,chars(body.join("")))*100),
+      share:talk&&most.length?Math.round(Math.max(...most)/most.reduce((n,x)=>n+x,0)*100):null,titleLength:chars(title)},
+    tags:[...new Set(tags)],opening:first.join(" ")};
+}
+// 特徴の名前と、関係する数字。題名は押される前に見られるのでCTR、台本は見始めた後なので視聴維持率と比べる
+const TRAITS={opening:["冒頭","script"],strange:["冒頭30秒に、謎や違和感の言葉","script"],peak:["山場(強い言葉が集まる所)","script"],titleKind:["題名の先頭","title"],titleNumber:["題名に数字","title"],titleAsk:["題名に問いかけ","title"],
+  seconds:["長さ","script",clock],sentence:["一文の平均の長さ","script",v=>`${v}文字`],heads:["見出しの数","script",v=>`${v}個`],lines:["台詞の割合","script",v=>`${v}%`],share:["一番話す人の割合","script",v=>`${v}%`],titleLength:["題名の長さ","title",v=>`${v}文字`]};
+const fits=(part,metric)=>metric==="views"||part===(metric==="ctr"?"title":"script");
+// 2つの組の差が偶然でも起きる割合(順位和検定の近似)。小さいほど偶然とは考えにくい
+function chance(a,b){
+  const all=[...a.map(v=>[v,0]),...b.map(v=>[v,1])].sort((x,y)=>x[0]-y[0]),n=all.length;let sum=0,ties=0;
+  for(let i=0;i<n;){let j=i;while(j<n&&all[j][0]===all[i][0])j++;const t=j-i;ties+=t**3-t;for(let k=i;k<j;k++)if(!all[k][1])sum+=(i+j+1)/2;i=j}
+  const u=sum-a.length*(a.length+1)/2,mid=a.length*b.length/2,sd=Math.sqrt(a.length*b.length/12*(n+1-ties/(n*(n-1))));if(!sd)return 1;
+  const z=Math.max(0,Math.abs(u-mid)-0.5)/sd,t=1/(1+0.3275911*z/Math.SQRT2);
+  return Math.min(1,(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-z*z/2));
+}
+const LEAST=3,ENOUGH=20; // 比べるのは各3本から。20本までは参考
+function compare(items,metric){ // items: [{traits,value}]
+  const out=[],add=(label,pick,rest)=>{
+    if(pick.length<LEAST||rest.length<LEAST)return;const a=pick.map(x=>x.value),b=rest.map(x=>x.value),p=chance(a,b);
+    out.push({label,a:median(a),b:median(b),na:a.length,nb:b.length,p,clear:items.length>=ENOUGH&&a.length>=5&&b.length>=5&&p<0.01})};
+  for(const [k,[name,part,show]] of Object.entries(TRAITS)){
+    if(!fits(part,metric))continue;
+    if(show){const has=items.filter(x=>x.traits.sizes[k]!==null);if(!has.length)continue;const m=median(has.map(x=>x.traits.sizes[k]));
+      add(`${name}: ${show(k==="seconds"?Math.round(m):m)}より多い`.replace(/(長さ.*)より多い/,"$1より長い"),has.filter(x=>x.traits.sizes[k]>m),has.filter(x=>x.traits.sizes[k]<=m));continue}
+    const has=items.filter(x=>x.traits.kinds[k]),kinds=[...new Set(has.map(x=>x.traits.kinds[k]))],mid=v=>median(has.filter(x=>x.traits.kinds[k]===v).map(x=>x.value)); // 2種類だけなら、値の高い方を見出しにする
+    for(const v of kinds.length===2?kinds.sort((x,y)=>(x==="ない")-(y==="ない")||mid(y)-mid(x)).slice(0,1):kinds)add(`${name}: ${v}`,has.filter(x=>x.traits.kinds[k]===v),has.filter(x=>x.traits.kinds[k]!==v));
+  }
+  for(const t of new Set(items.flatMap(x=>x.traits.tags)))add(`タグ: ${t}`,items.filter(x=>x.traits.tags.includes(t)),items.filter(x=>!x.traits.tags.includes(t)));
+  return out.sort((x,y)=>y.clear-x.clear||x.p-y.p);
+}
 // ==== 判定ここまで ====
 const $=i=>document.getElementById(i);
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids.flat())if(k!==null&&k!==undefined&&k!==false&&k!==0)e.append(k);return e};
@@ -413,12 +464,12 @@ const channelFor=genre=>Object.keys(chans).find(k=>chans[k].genres.includes(genr
 const GENRE={horror:"ホラー",entertainment:"エンタメ"},genreName=g=>GENRE[g]||g||"未設定";
 const minutes=s=>s<90?`約${Math.round(s/5)*5}秒`:s<600?`約${Math.floor(Math.round(s/30)/2)}分${Math.round(s/30)%2?"半":""}`:`約${Math.round(s/60)}分`;
 // ---- 画面の移動(端末の戻るボタンに対応) ----
-const views={};
+const views={};let screen=0; // 読み込み中に画面が替わったら、前の画面の続きを出さない
 function go(name,arg,replace){history[replace?"replaceState":"pushState"]({name,arg},"");show()}
 function show(){
   const {name="home",arg}=history.state||{};
-  $("view").replaceChildren();$("foot").replaceChildren();
-  const tab={home:"home",library:"library",settings:"settings"}[name];
+  screen++;$("view").replaceChildren();$("foot").replaceChildren();
+  const tab={home:"home",library:"library",stats:"stats",settings:"settings"}[name];
   $("nav").hidden=!tab;for(const b of $("nav").children)b.className=b.dataset.v===tab?"on":"";
   scrollTo(0,0);guard(()=>views[name](arg));
 }
@@ -650,6 +701,7 @@ views.work=async()=>{
   put(topBar(mask(D.title),[D.isNew?"新規":D.status,genreName(D.genre),talk?"掛け合い":"",D.plan.orientation?.value==="portrait"?"縦長":"横長",minutes(D.r.seconds)].filter(Boolean).join("・")),runCard(D.id||"-"));
   if(!D.isNew){D.status=works.rows.find(r=>r.id===D.id)?.status||D.status;
     if(tree.has(`projects/${D.id}/post.json`)||D.posted){const b=btn("","card w",()=>go("post"));b.append(el("div","",el("b","",D.posted?"投稿の記録と数字 ›":"投稿の準備 ›"),el("small","",D.posted?`${D.posted} に投稿`:"題名・説明文・タグをコピーできます")));put(b)}}
+  if(!D.isNew)put(btn("台本の特徴 ›","link",()=>go("trait")));
   if(D.similar)put(el("div","card",el("b","",`「${mask(D.similar.title)}」と似ています(${Math.min(99,Math.floor(D.similar.score*100))}%)`),el("p","s","新しい作品として用意しました。過去の作品は変わりません。"),btn("この作品の更新に変える","link",becomeUpdate)));
   const list=notices(),stop=list.some(x=>x[2]);
   if(list.length)put(el("div","card "+(stop?"warnb":""),el("b","",stop?"作る前に必要なこと":`確認 ${list.length}件`),!stop&&el("p","s","作成はできます。気になる時だけ直してください"),list.sort((a,b)=>!!b[2]-!!a[2]).map(([t,v])=>v?btn("! "+t+" ›","al",()=>go(v)):el("p","al","! "+t))));
@@ -701,9 +753,60 @@ views.speaker=({name,x}={})=>{
     await commit(`話者 ${name} の登録を変更`,async()=>{const all=JSON.parse(await read("library/speakers.json")||"{}");all[name]=v;return{"library/speakers.json":JSON.stringify(all,null,1)+"\n"}});
     speakers[name]=v;history.back();say("保存しました。")}));
 };
+// ---- 画面: 分析 ----
+const METRIC={retention:["視聴維持率",v=>`${Math.round(v*10)/10}%`],ctr:["CTR",v=>`${Math.round(v*10)/10}%`],views:["再生数",v=>`${Math.round(v).toLocaleString("ja-JP")}回`]};
+const look={group:"",days:"7",metric:"retention"};
+// 投稿した時の台本・題名・タグで調べる。後から直した内容は混ぜない
+async function postedWork(w){
+  const p=`projects/${w.id}/`,text=await read(p+"posted/script.txt");if(text===null)return null;
+  const post=JSON.parse(await read(p+"posted/post.json")||await read(p+"post.json")||"null"),made=(await read(p+"posted/post.txt")||"").trimEnd().split("\n");
+  const plan=post?.plan,title=made[0]||w.title,wide=plan?plan.orientation!=="portrait":decide({text}).plan.orientation.value!=="portrait";
+  return{w,text,title,wide,group:w.genre+(wide?"・横長":"・縦長"),traits:traitsOf({text,plan,seconds:post?.seconds,title,tags:made.length>1?made.at(-1).split(",").map(t=>t.trim()).filter(t=>t&&t!==mask(w.title)):[]})};
+}
+const groupName=g=>{const [k,o]=g.split("・");return`${genreName(k)}・${o}`};
+const traitRows=t=>[...Object.entries(t.kinds),...Object.entries(t.sizes)].filter(([,v])=>v!==""&&v!==null).map(([k,v])=>[TRAITS[k][0],TRAITS[k][2]?TRAITS[k][2](v):v]);
+views.stats=async()=>{
+  put(el("h1","","分析"));
+  if(!cfg.token||!tree.size){put(el("p","s","はじめに、設定で接続してください。"),btn("設定を開く","btn",()=>go("settings")));return}
+  const rows=works.rows.filter(w=>w.posted),all=[],now=screen,wait=el("p","s","投稿した時の台本を読んでいます…");put(wait);
+  for(let i=0;i<rows.length;i+=8)all.push(...(await Promise.all(rows.slice(i,i+8).map(postedWork))).filter(Boolean));
+  if(now!==screen)return;wait.remove();
+  if(!all.length){put(el("div","card",el("b","","投稿した作品がまだありません"),el("p","s","投稿済みにして、7日後と28日後の数字を記入すると、伸びた台本の特徴をここで比べられます。1本ごとの特徴は、作品の「台本の特徴」で今すぐ見られます。")));return}
+  const groups=[...new Set(all.map(x=>x.group))].sort((a,b)=>all.filter(x=>x.group===b).length-all.filter(x=>x.group===a).length);
+  if(!groups.includes(look.group))look.group=groups[0];
+  const set=k=>v=>{look[k]=v;show()},[name,fmt]=METRIC[look.metric];
+  put(chips(groups.map(g=>[g,groupName(g)]),look.group,set("group")),chips(Object.entries(METRIC).map(([k,x])=>[k,x[0]]),look.metric,set("metric")),chips([["7","7日後"],["28","28日後"]],look.days,set("days")));
+  const mine=all.filter(x=>x.group===look.group),items=mine.map(x=>({...x,raw:statOf(x.w.id,look.days)?.[look.metric]||""})).filter(x=>x.raw!=="").map(x=>({...x,value:Number(x.raw)})).sort((a,b)=>b.value-a.value);
+  put(el("div","card",el("div","hd",el("b","",`${name}の真ん中の値`),el("b","",items.length?fmt(median(items.map(x=>x.value))):"-")),
+    el("p","s",`数字があるのは${mine.length}本中${items.length}本。`+(items.length<ENOUGH?`${ENOUGH}本までは偶然の差が大きいので、参考だけにしてください。`:"「はっきりした差」も、原因とは限りません。"))));
+  if(!items.length)return;
+  const found=compare(items,look.metric);
+  put(el("p","s",look.metric==="ctr"?"題名とタグの特徴で比べています":look.metric==="retention"?"台本とタグの特徴で比べています":"題名・台本・タグの特徴で比べています"));
+  if(!found.length)put(el("div","card",el("p","","まだ比べられません。同じ特徴の作品と、違う作品が、それぞれ3本以上必要です。")));
+  const line=f=>el("div","card",el("div","hd",el("b","",mask(f.label)),el("em",f.clear?"go nb":"au nb",f.clear?"はっきりした差":"偶然の範囲")),el("p","",`${fmt(f.a)}(${f.na}本) ／ それ以外 ${fmt(f.b)}(${f.nb}本)`));
+  put(found.slice(0,6).map(line));
+  if(found.length>6)put(el("details","card",el("summary","",`ほかの${found.length-6}件`),found.slice(6).map(line)));
+  put(el("p","s",`${name}が高い順`));const one=x=>row("",mask(x.title),"",()=>go("trait",{id:x.w.id}),`${fmt(x.value)}・${x.w.posted}`);
+  put(el("div","list",items.slice(0,10).map(one)));if(items.length>10)put(el("details","card",el("summary","",`ほかの${items.length-10}本`),el("div","list",items.slice(10).map(one))));
+  const ask=btn("AIに相談する指示文をコピー","btn2",()=>copy(statsAsk(items,mine),ask));put(el("div","two",ask),el("p","s","台本の一部と数字が入ります。貼り付けた先のAIサービスに送られます。"));
+};
+const statsAsk=(items,mine)=>{
+  const [name]=METRIC[look.metric],pick=items.length<=4?items:[...items.slice(0,2),...items.slice(-2)],num=(x,d)=>{const s=statOf(x.w.id,d);return s?`${d}日後 再生${s.views||"-"} CTR${s.ctr||"-"}% 維持率${s.retention||"-"}%`:""};
+  return["YouTubeの動画の成績と台本を比べ、伸びた作品と伸びなかった作品の違いを分析してください。",`種類: ${groupName(look.group)}。数字のある作品は${items.length}本です。`,"条件:","- 本数が少ない時は、偶然の可能性があるとはっきり書く","- 数字や台本から確かめられることと、推測を分けて書く","- 台本の案や書き直しは作らない。次の台本を人が書く時に確かめる点を3つ挙げる","- 「○」で伏せた言葉は、元に戻さない","",`作品と特徴(${name}が高い順):`,
+    ...items.map((x,i)=>`${i+1}. ${mask(x.title)} / ${[num(x,7),num(x,28)].filter(Boolean).join(" / ")} / ${traitRows(x.traits).map(r=>r.join("=")).join("、")}${x.traits.tags.length?` / タグ=${x.traits.tags.map(mask).join("、")}`:""}`),
+    "",`台本の一部(${items.length<=4?"全作品":"上位2本と下位2本"}。各1500文字まで):`,...pick.flatMap(x=>["",`■ ${mask(x.title)}`,mask([...spoken(x.text).join("\n")].slice(0,1500).join(""))])].join("\n")};
+views.trait=async({id}={})=>{
+  let t,title;const now=screen;
+  if(id){const x=await postedWork(works.rows.find(w=>w.id===id)||{id});if(now!==screen)return;if(!x)return go("stats",null,true);t=x.traits;title=x.title}
+  else{if(!D)return go("home",null,true);title=D.plan.post_title?.value||D.title;t=traitsOf({text:D.text,plan:planCore(D.plan),title,tags:D.plan.tags?.value||[]})}
+  put(topBar("台本の特徴",mask(title)),el("p","s","決まった規則で数えた目安です。良し悪しの点数ではありません。"),el("div","list",traitRows(t).map(([k,v])=>el("div","row",el("span","v",k),el("b","",mask(v))))));
+  if(t.tags.length)put(el("p","s","タグ: "+t.tags.map(mask).join("、")));
+  put(el("p","s","冒頭30秒"),el("div","card",mask(t.opening)||"本文がありません"));
+  if(id){const box=el("div","list",[7,28].map(d=>{const s=statOf(id,d);return el("div","row",el("span","v",`${d}日後`),el("span","",s?Object.entries(METRIC).filter(([k])=>s[k]).map(([k,m])=>`${m[0]} ${m[1](Number(s[k]))}`).join("・"):"未記入"))}));put(el("p","s","投稿後の数字"),box,btn("この作品を開く ›","link",async()=>{await openWork(id);go("work")}))}
+};
 views.post=async()=>{
   if(!D||D.isNew)return go("home",null,true);
-  const post=await postOf(D.id),w=works.rows.find(r=>r.id===D.id)||{};
+  const now=screen,post=await postOf(D.id);if(now!==screen||!D)return;const w=works.rows.find(r=>r.id===D.id)||{};
   put(topBar(D.posted?"投稿の記録":"投稿の準備",mask(D.title)));
   if(!post&&!D.posted){put(el("p","s","動画を作ると、ここに投稿文が用意されます。"));return}
   let bad=[],t=null;const texts=el("div");put(texts);
@@ -732,7 +835,7 @@ views.post=async()=>{
       const tb=await table("brain/works.csv",WORK_COLS),x=tb.rows.find(r=>r.id===D.id);if(!x)throw new Error("台帳にこの作品がありません。");
       Object.assign(x,{posted:day.value,url:v,status:"投稿済み"});
       // 投稿した時の台本と投稿文は、後で直しても残す
-      const p=`projects/${D.id}/posted/`,old=first&&!tree.has(p+"script.txt")?{[p+"script.txt"]:D.text,[p+"post.txt"]:`${t.title}\n\n${t.description}\n\n${t.tags}\n`}:{};
+      const p=`projects/${D.id}/posted/`,old=first&&!tree.has(p+"script.txt")?{[p+"script.txt"]:D.text,[p+"post.json"]:JSON.stringify(post,null,1)+"\n",[p+"post.txt"]:`${t.title}\n\n${t.description}\n\n${t.tags}\n`}:{};
       return{"brain/works.csv":toCsv(tb),...old};
     });
     await loadTables();D.posted=day.value;D.status="投稿済み";show();say(first?"投稿済みにしました。7日後と28日後に、数字を記入してください。":"記録を直しました。")});

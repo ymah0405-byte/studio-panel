@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock})",{});
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -90,4 +90,23 @@ test("動画を作った後の変更: 題名やタグは数えず、画像や行
   const p=X.decide({text:"■ 旅館\n着いた。\n静かだ。"}).plan,a=X.planCore(p);
   assert.ok(X.sameCore(J(a),X.planCore({...p,tags:{value:["x"]},post_title:{value:"y"}})));
   assert.ok(!X.sameCore(a,X.planCore({...p,scenes:[{...p.scenes[0],image:{value:"Z"}}]})));assert.ok(!X.sameCore(a,X.planCore({...p,roles:{...p.roles,3:{value:"skip"}}})));
+});
+test("分析: 台本の特徴を数え、設計書で読まない行は除く",()=>{
+  const text="前置きの行。\n■ 夜\nこの音を知っていますか。\n"+"道を歩いた。\n".repeat(20)+"突然、影が動いた！\n「誰だ？」\n逃げた…。\n";
+  const t=X.traitsOf({text,plan:{roles:{1:"skip",2:"heading"}},title:"【怪談】3つの扉？",tags:["扉"]});
+  assert.deepEqual(J(t.kinds),{opening:"問いかけがある",strange:"ない",peak:"終盤",titleKind:"【怪談】",titleNumber:"ある",titleAsk:"ある"});
+  assert.equal(t.sizes.heads,1);assert.equal(t.sizes.share,null);assert.ok(!t.opening.includes("前置き"));
+  assert.equal(X.traitsOf({text,seconds:99}).sizes.seconds,99);
+  const d=X.traitsOf({text:Array.from({length:8},(_,i)=>`${i%4?"太郎":"花子"}：台詞${i}です。`).join("\n")});assert.equal(d.sizes.share,75);assert.equal(d.sizes.lines,null);
+  assert.equal(X.traitsOf({text:""}).kinds.opening,"");
+});
+test("分析: 各3本から比べ、20本までは「はっきりした差」と言わない",()=>{
+  const item=(ask,value)=>({value,traits:X.traitsOf({text:ask?"知っていますか。":"歩いた。",title:"題"})}),make=n=>Array.from({length:n},(_,i)=>item(i%2,i%2?50+i/10:30+i/10));
+  assert.equal(X.compare(make(5),"retention").length,0);
+  const few=X.compare(make(10),"retention")[0];assert.equal(few.label,"冒頭: 問いかけがある");assert.equal(few.clear,false);
+  const many=X.compare(make(20),"retention")[0];assert.equal(many.clear,true);assert.ok(many.a>many.b);
+  assert.equal(X.compare(make(20),"ctr").length,0); // 台本の特徴はCTRと比べない
+});
+test("分析: 偶然の割合は、順位和検定の値に近い",()=>{
+  assert.equal(X.chance([1,1,1],[1,1,1]),1);assert.ok(Math.abs(X.chance([1,2,3,4,5],[6,7,8,9,10])-0.0122)<0.0005);assert.ok(X.chance([1,3,5,7],[2,4,6,8])>0.6);
 });
