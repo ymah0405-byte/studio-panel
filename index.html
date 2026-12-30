@@ -33,22 +33,21 @@ img{max-width:100%;border-radius:6px;display:block}
 @media(prefers-color-scheme:dark){#sec2{--card:#1a1a1a;--fg:#eee;--sub:#bbb;--line:#333;--act:#7ab648;--on:#10201f;color:var(--fg)}
 #images .card{background:var(--card)}}
 </style></head><body>
-<h1>動画の作業台</h1><small>画面の版: 見本デザイン v4</small>
+<h1>動画の作業台</h1><small>画面の版: 見本デザイン v5</small>
 <details id="set"><summary>接続設定</summary><section>
 <label>リポジトリ<input id="repo" value="ymah0405-byte/auto-monetize-system"></label>
 <label>アクセストークン(この端末だけに保存)<input id="token" type="password" autocomplete="off"></label>
 <button id="connect">保存して接続</button><button id="forget">この端末から鍵を消す</button></section></details>
 <section><h2>1. 台本</h2>
 <label>ジャンル<select id="theme"><option>horror</option></select></label>
-<label>台本を貼り付け<textarea id="script"></textarea></label>
-<button id="check">確認する</button>
+<label>台本を貼り付け(貼ると新規か作成済みかを自動で調べます)<textarea id="script"></textarea></label>
+<button id="check">もう一度確認する</button><input id="id" type="hidden">
 <div id="result"></div>
 <div id="edit" hidden><p id="what"></p><pre id="pre"></pre>
 <label>仮の題名<input id="title"></label>
 <button id="retitle">題名を更新</button>
 <button id="save">この内容で保存</button></div>
-<details><summary>作成済みの作品を開く</summary><label>作品ID(例 ep001)<input id="id" autocapitalize="off"></label>
-<button id="load">このIDを読み込む</button></details></section>
+</section>
 <section id="sec2"><h2>2. 画像とBGM</h2><button id="import">今ある画像を一覧に入れる</button><div id="images">台本を保存すると、必要な画像が出ます。</div>
 <label>BGMを追加(任意。使うには台本に「# BGM: 名前」の行が必要)<input id="bgm" type="file" accept=".mp3,.wav,.m4a"></label></section>
 <section><h2>3. 動画</h2>
@@ -189,37 +188,63 @@ async function propose(id,isNew){
   $("title").value=old||titleFromScript($("script").value,titleRules);
   show(`${id} を${isNew?"新規作成":"更新"}: 整形した台本(本文は変えません)`,format($("script").value));
 }
+// 同じ長い行が多ければ、書き足しや一部だけの貼り付けでも同じ作品とみなす
+function sharedLines(a,b){
+  const long=t=>new Set(bodyLines(t).filter(l=>l.length>=10));
+  const p=long(a),q=long(b),hit=[...p].filter(l=>q.has(l)).length;
+  return hit>=3?hit/Math.min(p.size,q.size):0;
+}
+// 作品管理表(brain/works.csv)から、動画を作ったか・投稿したかを出す
+async function madeState(id){
+  const rows=parseCsv((await read("brain/works.csv")||"").replace(/^\ufeff/,""));
+  const col=(rows[0]||[]).indexOf("status"),row=rows.slice(1).find(r=>r[0]===id);
+  return row&&row[col]||"台本を保存済み・動画は未出力";
+}
 async function check(){
   const text=$("script").value;
+  if(!cfg.token)throw new Error("接続設定から始めてください。");
   if(!scenes(text).size)throw new Error("台本を貼り付けてください。");
-  $("edit").hidden=true;say("作成済みの台本と比べています…");
+  $("edit").hidden=true;$("result").replaceChildren();say("作成済みの台本と比べています…");
   const ids=(await api("contents/projects")||[]).filter(f=>f.type==="dir").map(f=>f.name);
-  const all=await Promise.all(ids.map(async id=>[id,await read(`projects/${id}/script.txt`)||""]));
-  const [id,old,score]=all.map(([i,o])=>[i,o,similarity(o,text)]).sort((a,b)=>b[2]-a[2])[0]||["","",0];
+  const all=await Promise.all(ids.map(async id=>{
+    const old=await read(`projects/${id}/script.txt`)||"",same=bodyLines(old).join("")===bodyLines(text).join("");
+    return {id,old,same,score:same?1:Math.max(similarity(old,text),sharedLines(old,text))};
+  }));
+  const best=all.sort((a,b)=>b.same-a.same||b.score-a.score)[0];
   const next="ep"+String(Math.max(0,...ids.map(i=>Number((i.match(/^ep(\d+)$/)||[])[1]||0)))+1).padStart(3,"0");
+  const found=best&&best.score>=0.5;
+  const [title,state]=found?await Promise.all([read(`projects/${best.id}/title.txt`),madeState(best.id)]):["",""];
+  if($("script").value!==text)return; // 調べている間に台本が変わった
   const box=$("result");box.replaceChildren();
-  const button=(label,pid,isNew)=>{const b=el("button",label);b.onclick=()=>guard(()=>propose(pid,isNew));box.append(b)};
-  if(score<0.5){box.append(el("p",`初めての台本です。新しいIDは ${next} です。`));button(`${next} を作る`,next,true)}
-  else{
-    box.append(el("p",`${id} と似ています(${Math.floor(score*100)}%)`));
-    const a=bodyLines(old),b=bodyLines(text),gone=a.filter(l=>!b.includes(l)),added=b.filter(l=>!a.includes(l));
-    for(const l of gone.slice(0,10))box.append(el("div","− "+l,"ng"));
-    for(const l of added.slice(0,10))box.append(el("div","＋ "+l,"ok"));
-    if(gone.length>10||added.length>10)box.append(el("div",`ほかにも違いがあります(削除${gone.length}行、追加${added.length}行)`));
-    if(!gone.length&&!added.length)box.append(el("div","本文は同じです。"));
-    button(`${id} を更新する`,id,false);button("別の新しい作品にする",next,true);
+  const button=(label,run)=>{const b=el("button",label);b.onclick=()=>guard(run);box.append(b)};
+  if(!found){
+    box.append(el("p","新規の台本です。似た作品はありません。"));
+    button("新しい作品にする",()=>propose(next,true));
+  }else{
+    const name=`「${(title||"").trim()||"無題"}」(${best.id})`;
+    box.append(el("p",best.same?`作成済みです: ${name} と本文が同じです。`:`作成済みの可能性があります: ${name} と似ています(${Math.min(99,Math.floor(best.score*100))}%)`));
+    box.append(el("p",`状態: ${state}`,"sub"));
+    if(best.same)button("この作品を開く",()=>load(best.id));
+    else{
+      const a=bodyLines(best.old),b=bodyLines(text),gone=a.filter(l=>!b.includes(l)),added=b.filter(l=>!a.includes(l));
+      for(const l of gone.slice(0,10))box.append(el("div","− "+l,"ng"));
+      for(const l of added.slice(0,10))box.append(el("div","＋ "+l,"ok"));
+      if(gone.length>10||added.length>10)box.append(el("div",`ほかにも違いがあります(削除${gone.length}行、追加${added.length}行)`));
+      button("この作品を更新する",()=>propose(best.id,false));
+    }
+    button("別の新しい作品にする",()=>propose(next,true));
   }
-  say("作り方を選んでください。");
+  say(found?"作成済みの作品が見つかりました。":"新規の台本です。");
 }
-async function load(){
-  const id=workId(),[s,t,th]=await Promise.all(["script","title","theme"].map(n=>read(`projects/${id}/${n}.txt`)));
+async function load(id){
+  const [s,t,th]=await Promise.all(["script","title","theme"].map(n=>read(`projects/${id}/${n}.txt`)));
+  if(s===null)throw new Error("台本が読めません。もう一度確認してください。");
   $("result").replaceChildren();
-  if(s===null){$("edit").hidden=true;$("make").disabled=true;say(`${id} はまだありません。`);return}
-  $("script").value=s;target=id;
+  $("id").value=target=id;$("script").value=s;
   if(th)$("theme").value=th.trim();
   titleRules=await loadTitleRules($("theme").value);
   $("title").value=(t||"").trim()||titleFromScript(s,titleRules);
-  show(`${id} の台本`,s);saved=snapshot();await images();say(`${id} を読み込みました。`);
+  show(`${id} の台本`,s);saved=snapshot();await images();say(`${id} を開きました。`);
 }
 const snapshot=()=>[$("id").value.trim(),$("theme").value,$("title").value,$("script").value].join("\u0000");
 async function save(){
@@ -409,8 +434,9 @@ async function watch(prev){
 async function guard(fn){try{await fn()}catch(e){say(e.message,true)}}
 $("connect").onclick=()=>guard(connect);
 $("forget").onclick=()=>{try{localStorage.removeItem("studio")}catch(e){}$("token").value="";cfg={};say("鍵を消しました。")};
-$("load").onclick=()=>guard(load);$("save").onclick=()=>guard(save);$("make").onclick=()=>guard(make);
+$("save").onclick=()=>guard(save);$("make").onclick=()=>guard(make);
 $("check").onclick=()=>guard(check);
+$("script").onpaste=()=>setTimeout(()=>guard(check));
 $("import").onclick=()=>guard(async()=>{$("import").disabled=true;try{await importImages()}finally{$("import").disabled=false}});$("retitle").onclick=()=>guard(retitle);
 $("script").oninput=()=>{$("edit").hidden=true;$("result").replaceChildren();$("make").disabled=true};
 $("theme").onchange=()=>guard(async()=>{titleRules=await loadTitleRules($("theme").value)});
