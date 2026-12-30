@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -309,4 +309,14 @@ test("時間の流れ: 掛け合いは、話す人が替わるごとに1画面",
 test("時間の流れ: 秒数の目安は、実際の動画の声と1割以内",()=>{ // 48文字を10.2秒、42文字を8.1秒で読んだ
   const f=X.timelineOf(["あ".repeat(47)+"。","あ".repeat(41)+"。"],{version:1,form:"narration",roles:{},scenes:[{line:1,name:"a"}],sounds:[]});
   assert.ok(Math.abs((f.end-2)-(10.2+8.1+1.8))<2);
+});
+test("曲を軽くする: ファイルの区切りと長さが正しい",()=>{
+  const head=Uint8Array.from([..."OpusHead"].map(c=>c.charCodeAt(0)).concat([1,2,56,1,128,187,0,0,0,0,0])),packets=Array.from({length:120},(_,i)=>new Uint8Array(i%7===0?600:200)),b=X.oggOpus(packets,114000,head),v=new DataView(b.buffer);
+  let at=0,n=0,data=0,end=0,flag=0;while(at<b.length){assert.equal(String.fromCharCode(...b.subarray(at,at+4)),"OggS");assert.equal(v.getUint32(at+18,true),n++);const k=b[at+26],size=b.subarray(at+27,at+27+k).reduce((x,y)=>x+y,0);end=v.getUint32(at+6,true);flag=b[at+5];if(n>2)data+=size;at+=27+k+size}
+  assert.equal(at,b.length);assert.equal(data,packets.reduce((x,p)=>x+p.length,0));assert.equal(end,114000+312);assert.equal(flag,4);
+});
+test("曲を軽くする: 小さくならなければ元のまま。同じ曲は曲名と作者で見分ける",()=>{
+  assert.equal(X.worthIt(100,84),true);assert.equal(X.worthIt(100,90),false);assert.equal(X.worthIt(100,0),false);
+  const rows=[{id:"BGM001",type:"bgm",name:"夜",author:"A",site:"S"},{id:"BGM002",type:"bgm",name:"朝",author:"A",site:"S",deleted:"2026-01-01"}],f=o=>X.sameSong(rows,{type:"bgm",author:"A",site:"S",...o})?.id;
+  assert.equal(f({name:"夜"}),"BGM001");assert.equal(f({name:"朝"}),undefined);assert.equal(f({name:"夜",author:""}),undefined);assert.equal(f({name:"夜",author:"B"}),undefined);
 });

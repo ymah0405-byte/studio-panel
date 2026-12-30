@@ -556,6 +556,24 @@ function timelineOf(lines,plan,{words,veil,rate,tail=5}={}){
   return{talk,head,clips,scenes,beds,sounds:clips.filter(c=>c.se&&(c.se.id||c.se.name)).map(c=>({...c.se,start:c.shown,end:c.end})),bgm:plan.bgm?.value||bgm,end:t,total:t+(talk?0.8:tail)};
 }
 const clipAt=(tl,t)=>tl.clips.find(c=>t<c.end)||tl.clips.at(-1),sceneAt=(tl,t)=>tl.scenes.findLast(s=>s.start<=t)||tl.scenes[0];
+// ---- 音を軽くする: 圧縮した音(Opus)を、1つのファイル(Ogg)にまとめる ----
+const OGG_CRC=Uint32Array.from({length:256},(_,i)=>{let r=i<<24;for(let k=0;k<8;k++)r=r<0?r<<1^0x04c11db7:r<<1;return r>>>0});
+// packets: 圧縮した20ミリ秒ずつのデータ。samples: 元の長さ(1秒=48000)。head: OpusHead(先頭の捨てる長さを含む)
+function oggOpus(packets,samples,head){
+  const skip=head[10]|head[11]<<8,ascii=t=>Uint8Array.from(t,c=>c.charCodeAt(0)),pages=[];let no=0;
+  const page=(list,at,flag)=>{const lace=[];for(const p of list){let n=p.length;for(;n>=255;n-=255)lace.push(255);lace.push(n)}
+    const b=new Uint8Array(27+lace.length+list.reduce((n,p)=>n+p.length,0)),v=new DataView(b.buffer);b.set(ascii("OggS"));b[5]=flag;v.setUint32(6,at%2**32,true);v.setUint32(10,Math.floor(at/2**32),true);v.setUint32(14,1,true);v.setUint32(18,no++,true);b[26]=lace.length;b.set(lace,27);
+    let o=27+lace.length;for(const p of list){b.set(p,o);o+=p.length}let c=0;for(const x of b)c=(c<<8^OGG_CRC[c>>>24^x])>>>0;v.setUint32(22,c,true);pages.push(b)};
+  page([head],0,2);page([ascii("OpusTags\x0c\0\0\0studio-panel\0\0\0\0")],0,0);
+  let list=[],lace=0,at=0;
+  packets.forEach((p,i)=>{list.push(p);lace+=Math.floor(p.length/255)+1;at+=960;const last=i===packets.length-1;
+    if(last||list.length>=50||lace+Math.floor((packets[i+1].length)/255)+1>255){page(list,last?Math.min(at,samples+skip):at,last?4:0);list=[];lace=0}});
+  const out=new Uint8Array(pages.reduce((n,p)=>n+p.length,0));let o=0;for(const p of pages){out.set(p,o);o+=p.length}return out;
+}
+// 軽くした物を使うのは、1割5分より小さくなった時だけ
+const worthIt=(before,after)=>after>0&&after<before*0.85;
+// 同じ曲が登録済みか(軽くすると中身の番号が変わるので、曲名と作者でも見る)
+const sameSong=(rows,r)=>r.type==="bgm"&&r.name&&r.author?rows.find(x=>!x.deleted&&x.type==="bgm"&&x.name===r.name&&x.author===r.author&&x.site===r.site)||null:null;
 const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(([,v])=>v.value!=="body").map(([k,v])=>[k,v.value])),
   scenes:p.scenes.map(s=>[s.line,s.name,s.image?.value||""]),sounds:(p.sounds||[]).map(s=>[s.line,s.asset.value,...(s.word?[s.word]:[])]),
   ...(p.ambience?.some(x=>x.asset.value)?{ambience:p.ambience.filter(x=>x.asset.value).map(x=>[x.line,x.asset.value,x.level||"normal"])}:{}),
@@ -1312,7 +1330,7 @@ function flowPainter(f,canvas,redraw){
 }
 // 声のほかの音を鳴らす。大きさは目安
 function flowSound(f){
-  const all=new Map(),get=(x,type)=>{const r=rowOf({...x,type});if(!r||!onDisk(r))return null;if(!all.has(r.id)){const a=new Audio();a.preload="auto";all.set(r.id,{a,url:fileUrl("library/"+r.file,/\.wav$/.test(r.file)?"audio/wav":/\.m4a$/.test(r.file)?"audio/mp4":"audio/mpeg").then(u=>{a.src=u},()=>0)})}return all.get(r.id)};
+  const all=new Map(),get=(x,type)=>{const r=rowOf({...x,type});if(!r||!onDisk(r))return null;if(!all.has(r.id)){const a=new Audio();a.preload="auto";all.set(r.id,{a,url:fileUrl("library/"+r.file,soundType(r.file)).then(u=>{a.src=u},()=>0)})}return all.get(r.id)};
   let on=false,bed=null,se=null;const play=(x,vol,loop,at)=>{if(!x)return;const {a,url}=x;a.volume=vol;a.loop=loop;url.then(()=>{if(!on||!a.src||(!loop&&se!==x))return;const go=()=>{a.currentTime=loop&&a.duration?at()%a.duration:at();a.play().catch(()=>0)};a.readyState?go():a.addEventListener("loadedmetadata",()=>on&&(loop||se===x)&&go(),{once:true})})};
   const LEVEL={soft:.06,normal:.12,loud:.24};let time=0,last=null;
   return{
@@ -1660,7 +1678,8 @@ views.images=()=>{
   });
   done();
 };
-const audio=r=>{const a=el("audio");a.controls=true;a.preload="none";fileUrl("library/"+r.file,/\.wav$/.test(r.file)?"audio/wav":/\.m4a$/.test(r.file)?"audio/mp4":"audio/mpeg").then(u=>a.src=u,()=>0);return a};
+const soundType=f=>({wav:"audio/wav",m4a:"audio/mp4",ogg:"audio/ogg"})[f.split(".").pop()]||"audio/mpeg";
+const audio=r=>{const a=el("audio");a.controls=true;a.preload="none";fileUrl("library/"+r.file,soundType(r.file)).then(u=>a.src=u,()=>0);return a};
 // 曲や効果音を探すサイト。イメージの文をそのまま検索に渡す
 const searchUrl=(kind,text)=>`https://opentracks.com/bgm/ai-search?target=${kind}&query=${encodeURIComponent(mask(text).slice(0,100))}`;
 // 効果音だけのサイト。音の種類ごとに、合う音が並ぶ所を開く(合う物が無い種類は出さない)
@@ -1805,6 +1824,28 @@ async function shrink(file,most=1920){
   c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   return unb64(c.toDataURL("image/jpeg",0.9).split(",")[1]);
 }
+// 曲を登録する時に、端末の中で軽くする(96kbpsのOpus)。できない端末や、小さくならない曲は、元のまま返す
+async function lighten(bytes,type,ext,name){
+  const same={bytes,ext};if(type!=="bgm"&&ext!=="wav"||typeof AudioEncoder==="undefined"||ext!=="wav"&&bytes.length>2e7)return same;
+  const conf={codec:"opus",sampleRate:48000,numberOfChannels:2,bitrate:96000};let enc=null;
+  try{
+    if(!(await AudioEncoder.isConfigSupported(conf)).supported)return same;
+    say(`「${name}」を軽くしています…`);
+    const pcm=await new OfflineAudioContext(2,1,48000).decodeAudioData(bytes.slice().buffer),L=pcm.getChannelData(0),R=pcm.getChannelData(pcm.numberOfChannels>1?1:0),total=pcm.length;if(!total)return same;
+    const packets=[];let head=null,bad=null;
+    enc=new AudioEncoder({output:(c,m)=>{const b=new Uint8Array(c.byteLength);c.copyTo(b);packets.push(b);const d=m?.decoderConfig?.description;if(d&&!head){const u=ArrayBuffer.isView(d)?new Uint8Array(d.buffer,d.byteOffset,d.byteLength):new Uint8Array(d);head=u.slice()}},error:e=>bad=e});enc.configure(conf);
+    for(let at=0,k=0;at<total+960&&!bad;at+=48000,k++){ // 先頭に入る余白の分だけ、終わりに無音を足す
+      const size=Math.min(48000,Math.ceil((total+960-at)/960)*960),d=new Float32Array(size*2);d.set(L.subarray(at,at+size));d.set(R.subarray(at,at+size),size);
+      const a=new AudioData({format:"f32-planar",sampleRate:48000,numberOfFrames:size,numberOfChannels:2,timestamp:at/48000*1e6,data:d});enc.encode(a);a.close();
+      if(k%15===14){while(enc.encodeQueueSize>10&&!bad)await new Promise(r=>setTimeout(r,20));say(`「${name}」を軽くしています… ${Math.min(99,Math.floor(at/total*100))}%`)}}
+    if(!bad)await enc.flush();if(bad||!head||String.fromCharCode(...head.subarray(0,8))!=="OpusHead")return same;
+    const out=oggOpus(packets,total,head);if(!worthIt(bytes.length,out.length))return same;
+    const again=await new OfflineAudioContext(2,1,48000).decodeAudioData(out.slice().buffer); // 読み直せて、長さが同じことを確かめる
+    return Math.abs(again.length-total)<4800?{bytes:out,ext:"ogg"}:same;
+  }catch(e){console.warn("軽くできませんでした",e);return same}
+  finally{try{if(enc&&enc.state!=="closed")enc.close()}catch(e){}}
+}
+const saved=(a,b)=>b<a?`${Math.round(mb(a)*10)/10}MBから${Math.round(mb(b)*10)/10}MBに軽くしました。`:"";
 // 立ち絵は背景が透明なまま保存する
 async function cutout(file){
   const bmp=await createImageBitmap(file),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=el("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
@@ -1910,8 +1951,8 @@ views.asset=({id,type,scene,draft,want}={})=>{
     if(!v.name)v.name=tempName();
     for(const k of["url","terms_url"])if(v[k]&&!/^https?:\/\/\S+$/.test(v[k]))throw new Error(`${LABEL[k]}は https:// から入力してください。`);
     if(v.origin==="own")for(const k of["site","url","commercial","credit_required","credit","terms_url","checked","rules"])v[k]="";
-    say("保存しています…");let bytes=null,ext="jpg",made=r0?.id;
-    if(!r0){if(v.type==="image")bytes=await shrink(file);else if(v.type==="chara"){bytes=await cutout(file);ext="png"}else{ext=(file.name.match(/\.(mp3|wav|m4a)$/i)||[])[1]?.toLowerCase();if(!ext)throw new Error("音は mp3・wav・m4a にしてください。");if(file.size>3e7)throw new Error("音のファイルは30MBまでです。");bytes=new Uint8Array(await file.arrayBuffer())}}
+    say("保存しています…");let bytes=null,ext="jpg",made=r0?.id,lightNote="";
+    if(!r0){if(v.type==="image")bytes=await shrink(file);else if(v.type==="chara"){bytes=await cutout(file);ext="png"}else{ext=(file.name.match(/\.(mp3|wav|m4a)$/i)||[])[1]?.toLowerCase();if(!ext)throw new Error("音は mp3・wav・m4a にしてください。");if(file.size>3e7)throw new Error("音のファイルは30MBまでです。");bytes=new Uint8Array(await file.arrayBuffer());const was=bytes.length,sha0=await blobSha(bytes);if(![...tree].some(([p,x])=>x===sha0&&p.startsWith(`library/${v.type}/`))&&!sameSong(lib.rows.filter(onDisk),v)){({bytes,ext}=await lighten(bytes,v.type,ext,v.name));lightNote=saved(was,bytes.length);say("保存しています…")}}}
     const sha=bytes&&await blobSha(bytes);let known=null;
     await commit(r0?`${r0.id} の出典を記入`:`素材「${v.name}」を登録`,async()=>{
       const t=await table("library/assets.csv",LIB_COLS),files={};known=null;
@@ -1919,7 +1960,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
         const {used_in,file:_,id:__,source,license,...mine}=v;Object.assign(r,mine);
         if(batch)for(const o of t.rows)if(!o.deleted&&o.id!==r.id&&o.type===r.type&&missing(o).length&&o.source&&o.source===r0.source){for(const k of["origin","site","commercial","credit_required","credit","terms_url","checked","rules"])o[k]=v[k];if(!o.name)o.name=o.tags.split(";")[0]}
       }else{
-        const at=[...tree].find(([p,x])=>x===sha&&p.startsWith(`library/${v.type}/`))?.[0];known=at&&t.rows.find(x=>"library/"+x.file===at);
+        const at=[...tree].find(([p,x])=>x===sha&&p.startsWith(`library/${v.type}/`))?.[0];known=at&&t.rows.find(x=>"library/"+x.file===at)||sameSong(t.rows.filter(onDisk),v);
         if(known){made=known.id;return{}}
         const pre={image:"IMG",chara:"CHR",bgm:"BGM",se:"SE"}[v.type],nums=[...t.rows.map(x=>x.id),...[...tree.keys()].filter(p=>p.startsWith("library/")).map(p=>p.split("/").pop())].map(x=>Number((x.match(new RegExp(`^${pre}(\\d+)`))||[])[1]||0));
         made=pre+String(Math.max(0,...nums)+1).padStart(3,"0");const path=`${v.type}/${made}.${ext}`;files["library/"+path]=bytes;
@@ -1930,7 +1971,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
       return files;
     });
     if(draft)await draftDrop(draft.key).catch(()=>0);
-    await loadTables();if(s){setImage(s,manual(made));}else if(want?.kind==="bgm"){D.plan.bgm=manual(made);touch()}else if(want)setSound(want,made);history.back();say(known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。");
+    await loadTables();if(s){setImage(s,manual(made));}else if(want?.kind==="bgm"){D.plan.bgm=manual(made);touch()}else if(want)setSound(want,made);history.back();say(known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。"+lightNote);
   }));
 };
 // 素材を消す: ファイルを消し、まだ投稿していない作品からも外す。台帳の行は、番号とクレジットのために残す
@@ -2042,17 +2083,20 @@ views.bulk=()=>{
     const m=id3(new Uint8Array(await file.slice(0,400000).arrayBuffer()));items.push({file,name:m.name||file.name.replace(/\.[^.]+$/,""),author:m.author,url:""})}rows()});
   async function saveBulk(){
     for(const u of[v.url,shared().terms_url,...items.map(i=>i.url)])if(u&&!/^https?:\/\/\S+$/.test(u))throw new Error("URLは https:// から入力してください。");
-    say("保存しています…");const data=[];for(const i of items){const bytes=new Uint8Array(await i.file.arrayBuffer());data.push({i,bytes,sha:await blobSha(bytes),ext:i.file.name.split(".").pop().toLowerCase()})}
+    say("保存しています…");const data=[];let before=0,after=0;
+    for(const i of items){let bytes=new Uint8Array(await i.file.arrayBuffer()),ext=i.file.name.split(".").pop().toLowerCase();const sha0=await blobSha(bytes),was=bytes.length,twin=[...tree].some(([p,x])=>x===sha0&&p.startsWith(`library/${v.type}/`))||sameSong(lib.rows.filter(onDisk),full(i));
+      if(!twin){({bytes,ext}=await lighten(bytes,v.type,ext,i.name));before+=was;after+=bytes.length}data.push({i,bytes,sha0,sha:await blobSha(bytes),ext})}
+    say("保存しています…");
     let added=0;
     await commit(`音の素材を${items.length}件登録`,async()=>{
       const t=await table("library/assets.csv",LIB_COLS),files={},done=new Set([...tree].filter(([p])=>p.startsWith(`library/${v.type}/`)&&t.rows.some(r=>"library/"+r.file===p)).map(x=>x[1])),pre=v.type==="bgm"?"BGM":"SE";added=0;
       let last=Math.max(0,...[...t.rows.map(x=>x.id),...[...tree.keys()].filter(p=>p.startsWith("library/")).map(p=>p.split("/").pop())].map(x=>Number((x.match(new RegExp(`^${pre}(\\d+)`))||[])[1]||0)));
-      for(const d of data){if(done.has(d.sha))continue;done.add(d.sha);const r=full(d.i),id=pre+String(++last).padStart(3,"0");r.id=id;r.file=`${v.type}/${id}.${d.ext}`;r.source=r.site;r.license=r.checked?`${r.commercial==="yes"?"収益化可":"収益化不可"}(${r.checked}確認)`:"";t.rows.push(r);files["library/"+r.file]=d.bytes;added++}
+      for(const d of data){const r=full(d.i);if(done.has(d.sha)||done.has(d.sha0)||sameSong(t.rows.filter(x=>onDisk(x)||files["library/"+x.file]),r))continue;done.add(d.sha).add(d.sha0);const id=pre+String(++last).padStart(3,"0");r.id=id;r.file=`${v.type}/${id}.${d.ext}`;r.source=r.site;r.license=r.checked?`${r.commercial==="yes"?"収益化可":"収益化不可"}(${r.checked}確認)`:"";t.rows.push(r);files["library/"+r.file]=d.bytes;added++}
       if(!added)return{};files["library/assets.csv"]=toCsv(t);
       await keepSite(files,shared());
       return files;
     });
-    await loadTables();libType=v.type;go("library",null,true);say(`${added}件を登録しました。${items.length-added?`${items.length-added}件は登録済みでした。`:""}`);
+    await loadTables();libType=v.type;go("library",null,true);say(`${added}件を登録しました。${items.length-added?`${items.length-added}件は登録済みでした。`:""}${saved(before,after)}`);
   }
   put(topBar("音をまとめて追加","曲名と作者名は、ファイルに入っていれば自動で入ります"),field("ファイル(複数選べます)",f),form,list);draw();rows();
 };
