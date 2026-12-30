@@ -514,6 +514,16 @@ function tidyPrompt({source,mode,narrator="",minutes=10,horror=true}){
       ...MARK_RULES.slice(0,3),"「# 語り手: 男」か「# 語り手: 女」と、題名の次の行に書く",no,"実在の地名、店名、人の名前は使わない","メモに無い大事な出来事を勝手に足さない。つなぎの描写は足してよい"].map(x=>"・"+x),
     ...out,"","【メモ】",source.trim()].join("\n");
 }
+// 掛け合いの台本。cast は [[台本での名前, キャラ設定]]。edit は、出来ている台本をキャラ設定に合わせて直す時
+function talkPrompt({source,edit=false,minutes=3,cast}){
+  const names=cast.map(x=>x[0]),rules=[
+    ...(edit?["話の流れ、出来事、オチ、数字は変えない。変えるのは、言い方と掛け合いの間だけ","長さは、元の台本と同じくらいにする","「## 」や【 】の行、{ } の行は、そのまま残す"]
+      :[`長さは、読み上げて約${minutes}分(${(minutes*300).toLocaleString("ja-JP")}字くらい)`,"初めの2つのセリフで、続きが気になるようにする","一番上に「【題名】」の形で題名を1行",...(minutes>3?["話題が変わる所に「## 場面の名前」の行を入れる"]:[]),"メモにセリフがある時は、その流れを生かす。メモに無い事実や数字を、本当の事のように足さない"]),
+    `セリフは1行に1つ。行の頭に${names.map(n=>`「${n}：」`).join("か")}を付ける。この名前だけを使う`,"1つのセリフは40字くらいまで。同じ人が3回以上続けて話さない","ト書き、動作や表情の説明、( )の補足は書かない","それぞれの性格、話し方、役割を、下のキャラ設定に合わせる。設定の内容を、セリフで説明しない",
+    "死、殺 の字と、その字を使う言葉は書かない","実在の人、店、会社の名前は出さない。特定の人や、病気、障害、国、性別などを笑いものにしない"];
+  return[edit?"次の台本を、キャラ設定に合う言い方に直してください。":`次のメモから、${names.join("と")}の掛け合い動画の台本を作ってください。`,"",...rules.map(x=>"・"+x),"返事は、できあがった台本だけにしてください。前置き、説明、感想、``` の記号は書かないでください。",
+    ...cast.flatMap(([n,p])=>["",`【キャラ設定 ${n}】`,p.trim()||"(設定なし。元の話し方のまま)"]),"",edit?"【台本】":"【メモ】",source.trim()].join("\n");
+}
 // 印を付けただけの返事か。印・改行・空白・見出しの記号を除いて比べる
 const sameWords=(a,b)=>{const f=t=>splitLines(cleanReply(t)).map(tidy).filter(l=>!TELLER.test(l)).map(l=>l.replace(VOICE_MARK,"")).join("").replace(/\s/g,"");return f(a)===f(b)};
 // ---- 立ち絵: 1色の背景を透明にする。px は RGBA の並び(書き換える)。外とつながる背景と、腕や髪のすき間を消す ----
@@ -1360,29 +1370,34 @@ let T=null;try{T=JSON.parse(localStorage.getItem("studio-tidy"))}catch(e){}
 const keepT=()=>{try{T?localStorage.setItem("studio-tidy",JSON.stringify(T)):localStorage.removeItem("studio-tidy")}catch(e){}};
 views.tidy=()=>{
   if(!T)return go("paste",null,true);
-  const mark=T.mode==="mark",src=el("textarea","short"),out=el("textarea","tall"),ask=el("pre","pre"),set=(k,v)=>{T[k]=v;keepT();show()};
+  const mark=T.mode==="mark",edit=T.mode==="edit",known=Object.entries(speakers).filter(([,x])=>x.persona).map(([n,x])=>[n,x.persona]),talk=edit||!mark&&T.form==="talk"&&known.length>1,src=el("textarea","short"),out=el("textarea","tall"),ask=el("pre","pre"),set=(k,v)=>{T[k]=v;keepT();show()};
   src.value=T.source;out.value=T.reply||"";out.placeholder="Geminiの返事を、ここに貼り付け";src.placeholder="思いついた事、場面、入れたい言葉など";
-  const prompt=()=>tidyPrompt({source:src.value,mode:T.mode,narrator:T.who||"",minutes:T.len||10,horror:(T.genre||"horror")==="horror"}),draw=()=>{ask.textContent=prompt()};
+  const cast=()=>edit?analyze(T.source).speakers.map(([n])=>[n,speakers[n]?.persona||""]):known;
+  const prompt=()=>talk?talkPrompt({source:src.value,edit,minutes:T.len||3,cast:cast()}):tidyPrompt({source:src.value,mode:T.mode,narrator:T.who||"",minutes:T.len||10,horror:(T.genre||"horror")==="horror"}),draw=()=>{ask.textContent=prompt()};
   src.oninput=()=>{T.source=src.value;keepT();draw()};out.oninput=()=>{T.reply=out.value;keepT()};draw();
-  put(topBar(mark?"男女の声を分ける":"メモから台本を作る","Gemini(無料)に1回貼るだけです"),
-    el("p","s",mark?"台本の文は変えずに、セリフの行へ男女の印を付けてもらいます。":"メモを、語りの台本にしてもらいます。元のメモも残します。"),
-    !mark&&field("メモ",src),
-    el("p","s","語り手"),chips([["","おまかせ"],["男","男性"],["女","女性"]],T.who||"",v=>set("who",v)),
-    !mark&&[el("p","s","長さ"),chips([[3,"約3分"],[5,"約5分"],[10,"約10分"],[15,"約15分"]],T.len||10,v=>set("len",v)),el("p","s","ジャンル"),chips([["horror","ホラー"],["entertainment","エンタメ"]],T.genre||"horror",v=>set("genre",v))],
+  put(topBar(edit?"キャラ設定に合わせる":mark?"男女の声を分ける":"メモから台本を作る","Gemini(無料)に1回貼るだけです"),
+    el("p","s",edit?"話の流れは変えずに、言い方をキャラ設定に合わせてもらいます。元の台本も残します。":mark?"台本の文は変えずに、セリフの行へ男女の印を付けてもらいます。":talk?"メモを、掛け合いの台本にしてもらいます。元のメモも残します。":"メモを、語りの台本にしてもらいます。元のメモも残します。"),
+    !mark&&!edit&&field("メモ",src),
+    !mark&&!edit&&known.length>1&&[el("p","s","形"),chips([["","語り"],["talk","掛け合い"]],T.form||"",v=>set("form",v))],
+    talk&&[el("p","s","キャラ設定(指示文に入ります)"),el("div","list",cast().map(([n,p])=>row("",mask(n),"",()=>go("speaker",{name:n,x:speakers[n]}),p?mask(p.match(/【性格】(.+)/)?.[1]||p).slice(0,40)+"…":"設定がまだありません")))],
+    !talk&&[el("p","s","語り手"),chips([["","おまかせ"],["男","男性"],["女","女性"]],T.who||"",v=>set("who",v))],
+    !mark&&!edit&&[el("p","s","長さ"),chips([[3,"約3分"],[5,"約5分"],[10,"約10分"],[15,"約15分"]],T.len||(talk?3:10),v=>set("len",v)),!talk&&[el("p","s","ジャンル"),chips([["horror","ホラー"],["entertainment","エンタメ"]],T.genre||"horror",v=>set("genre",v))]],
     el("h2","","1. Geminiに貼る"),btn("指示文をコピー","btn",()=>{if(!src.value.trim())throw new Error("メモを入力してください。");return copy(prompt(),ask)}),el("details","card",el("summary","","指示文を見る"),ask),
     el("h2","","2. 返事を貼り戻す"),out);
   const use=async()=>{
     const v=cleanReply(out.value);if(!v.trim())throw new Error("Geminiの返事を貼り付けてください。");
-    if(v.trim()===prompt().trim()||v.startsWith("次のメモから")||v.startsWith("次の台本に"))throw new Error("指示文が貼られています。Geminiの返事を貼り付けてください。");
-    if(mark){
+    if(v.trim()===prompt().trim()||v.startsWith("次のメモから")||/^次の台本[にを]/.test(v))throw new Error("指示文が貼られています。Geminiの返事を貼り付けてください。");
+    if(talk&&analyze(v).form!=="dialogue")throw new Error("「名前：セリフ」の形の行が見つかりません。Geminiの返事を、全部貼り付けてください。");
+    if(mark||edit){
       if(T.id&&D?.id!==T.id)await openWork(T.id);
-      if(!D||(D.id||"")!==(T.id||"")||D.text!==T.source)throw new Error("元の台本が変わっています。作品の「声」から、もう一度始めてください。");
+      if(!D||(D.id||"")!==(T.id||"")||D.text!==T.source)throw new Error("元の台本が変わっています。もう一度始めてください。");
+      if(edit){D.memo=D.memo||T.source;changeText(v);T=null;keepT();go("work",null,true);say("キャラ設定に合わせた台本に変えました。元の文は「台本を直す」で見られます。");return}
       if(!sameWords(T.source,v)&&!confirm("Geminiが、台本の文も少し変えたようです。この文で進めますか？\n(元の台本は残ります)"))return;
       D.memo=D.memo||T.source;changeText(v);T=null;keepT();go("voices",null,true);say("声の印を反映しました。違う所は、行を押して直せます。");return}
     await startFrom(v,false,src.value);
   };
-  foot(btn(mark?"この印で声を分ける":"この台本で進める","btn",use));
-  if(!mark&&src.value.trim())put(btn("整えずに、このまま台本にする","link",()=>startFrom(src.value,true)));
+  foot(btn(edit?"この台本に変える":mark?"この印で声を分ける":"この台本で進める","btn",use));
+  if(!mark&&!edit&&src.value.trim())put(btn("整えずに、このまま台本にする","link",()=>startFrom(src.value,true)));
   put(btn("やめる","link del",()=>{T=null;keepT();history.back()}));
 };
 // ---- 画面: 声(語りの台本) ----
@@ -1693,12 +1708,13 @@ views.speaker=({name,x}={})=>{
   const pics=lib.rows.filter(r=>r.type==="chara"&&r.commercial!=="no"&&onDisk(r)).map(r=>[r.id,`${r.name||r.id}${missing(r).length?"(出典が未記入)":""}`]);
   const voice=select([...new Set([x.voice,...VOICES])].map(v=>[v,v]),x.voice),color=input(x.color,"color"),a=select([["","なし(簡単な顔)"],...pics],x.chara||""),b=select([["","なし"],...pics],x.chara_open||""),day=input(x.checked||"","date");
   const link=el("a","","VOICEVOXの公式サイトで条件を見る");link.href="https://voicevox.hiroshiba.jp/";link.target="_blank";link.rel="noopener";
+  const persona=el("textarea","short");persona.value=x.persona||"";persona.placeholder="性格、話し方、役割など";
   voice.onchange=()=>{if(voice.value!==x.voice)day.value=""}; // 声を変えたら、条件も確認し直す
   put(topBar(mask(name),"話者"),field("声(VOICEVOX)",voice),field("字幕の枠の色",color),field("立ち絵",a),field("口を開けた絵(任意。同じ大きさの画像)",b),btn("＋ 立ち絵を追加","btn2",()=>go("figadd",{name:speakers[name]?name:""})),
-    field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
+    field("キャラ設定(任意。台本を作る・直す時の、Geminiの指示文に入ります)",persona),field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
   foot(btn("保存","btn",async()=>{
     if(b.value&&!a.value)throw new Error("口を開けた絵だけでは使えません。立ち絵も選んでください。");
-    const v={...x,voice:voice.value,color:color.value,chara:a.value,chara_open:b.value,checked:day.value};say("保存しています…");
+    const v={...x,voice:voice.value,color:color.value,chara:a.value,chara_open:b.value,checked:day.value,persona:persona.value.trim()||undefined};say("保存しています…");
     await commit(`話者 ${name} の登録を変更`,async()=>{const all=JSON.parse(await read("library/speakers.json")||"{}");all[name]=v;return{"library/speakers.json":JSON.stringify(all,null,1)+"\n"}});
     speakers[name]=v;history.back();say("保存しました。")}));
 };
@@ -2051,6 +2067,7 @@ views.script=()=>{
     const lost=changeText(v);return`台本を直しました。${lost?`文が無くなった所の音を${lost}つ外しました。`:""}`};
   put(el("p","s","直した後も、画像や音など手で変えた所は引き継ぎます。伏せ字とピー音は、動画を作る時に自動で付きます。"+(themeOf(D.genre).hide_places&&places.length?"市区町村や都道府県の名前は、動画では「N市」のように伏せます。":"")),count,t,
     D.typing!==undefined&&btn("直す前に戻す","link",()=>{delete D.typing;show()}));
+  if(isTalk())put(btn("キャラ設定に合わせて直してもらう(Gemini) ›","link",async()=>{if(D.typing!==undefined)throw new Error("直しかけの台本があります。先に反映してください。");if(D.isNew||D.dirty)await save();T={mode:"edit",source:D.text,id:D.id||""};keepT();go("tidy")}));
   if(D.memo)put(el("details","card",el("summary","","整える前の文を見る"),el("pre","pre",mask(D.memo))));
   foot(btn("下書き保存","btn2",async()=>{const m=apply();await save();show();say(m+"保存しました。続きはいつでも開けます。")}),
     btn("これでよい","btn",()=>{const m=apply();history.back();if(m)setTimeout(()=>say(m+"動画には、次に作る時から入ります。"),300)}));

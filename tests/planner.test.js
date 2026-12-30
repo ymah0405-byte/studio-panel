@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -344,6 +344,12 @@ test("台本を整える: メモだけを見分け、指示文を作り、文が
   assert.equal(X.isRough("山／古い聖堂／謎の扉／地下室\n歴史\n教団／失踪／司祭／記録"),true);assert.equal(X.isRough("山へ行った。\n影が出た。\n逃げた。"),false);
   const p=X.tidyPrompt({source:"山／聖堂",mode:"write",narrator:"女",minutes:5});assert.match(p,/約5分\(1,250字/);assert.match(p,/語り手は女にする/);assert.match(p,/【メモ】\n山／聖堂$/);assert.match(X.tidyPrompt({source:"夜。",mode:"mark"}),/一字も変えない/);
   assert.equal(X.sameWords("夜。「誰だ」と聞いた。","# 語り手: 男\n夜。\n男：「誰だ」\nと聞いた。"),true);assert.equal(X.sameWords("夜。","朝。"),false);assert.equal(X.cleanReply("```\n**夜**。\n```"),"夜。\n");
+});
+
+test("掛け合いの指示文: キャラ設定と名前を入れ、直す時は話の流れを変えさせない",()=>{
+  const cast=[["太郎","のんびり"],["花子",""]],p=X.talkPrompt({source:"お昼",cast}),q=X.talkPrompt({source:"太郎：やあ。",cast,edit:true});
+  assert.match(p,/約3分\(900字/);assert.match(p,/「太郎：」か「花子：」/);assert.match(p,/【キャラ設定 太郎】\nのんびり\n/);assert.match(p,/【メモ】\nお昼$/);
+  assert.match(q,/話の流れ、出来事、オチ、数字は変えない/);assert.match(q,/設定なし/);assert.match(q,/【台本】\n太郎：やあ。$/);assert.ok(!/約3分/.test(q));
 });
 
 test("立ち絵: 1色の背景とすき間だけを透明にし、押した所を足し、模様の背景は断る",()=>{
