@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({soften,softHits,softError,isRough,tidyPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -319,4 +319,29 @@ test("曲を軽くする: 小さくならなければ元のまま。同じ曲は
   assert.equal(X.worthIt(100,84),true);assert.equal(X.worthIt(100,90),false);assert.equal(X.worthIt(100,0),false);
   const rows=[{id:"BGM001",type:"bgm",name:"夜",author:"A",site:"S"},{id:"BGM002",type:"bgm",name:"朝",author:"A",site:"S",deleted:"2026-01-01"}],f=o=>X.sameSong(rows,{type:"bgm",author:"A",site:"S",...o})?.id;
   assert.equal(f({name:"夜"}),"BGM001");assert.equal(f({name:"朝"}),undefined);assert.equal(f({name:"夜",author:""}),undefined);assert.equal(f({name:"夜",author:"B"}),undefined);
+});
+
+const SOFT=[{from:"死んだ",to:"亡くなった"},{from:"必死",to:"懸命"},{from:"死骸",to:"亡骸"},{from:"死んだふり",to:"気を失ったふり"}];
+test("声の印: 掛け合いにせず、印は読まずに声だけ分ける",()=>{
+  const t="【鏡】\n# 語り手: 男\n## 門\n夜だった。\n男：「誰だ」\n女性：「私よ」\n語り：声は消えた。\n男：\n「待て」\n終わり。",r=X.decide({text:t}),c=X.screensOf(r.a.lines,r.plan).screens.flatMap(s=>s.clips);
+  assert.equal(r.plan.form,"narration");assert.equal(r.plan.narrator.value,"男");assert.deepEqual(J(c.map(x=>[x.voice,x.text])),[["語り","夜だった。"],["男","「誰だ」"],["女","「私よ」"],["語り","声は消えた。"],["男","「待て」"],["語り","終わり。"]]);
+  assert.deepEqual(J(X.rolesUsed(r.a.lines,r.plan)),["語り(男)","男のセリフ","女のセリフ"]);assert.deepEqual(J(r.scenes.map(s=>s.name)),["門"]);
+  assert.equal(X.decide({text:Array.from({length:8},(_,i)=>`${i%2?"女":"男"}：やあ${i}。`).join("\n")}).plan.form,"dialogue");
+});
+test("声の見分け: はっきり分かる行だけ決め、手で変えた行は台本を直しても残る",()=>{
+  const t="俺は山にいた。\n「誰かいるのか」\n祖父が低い声で言った。\n「帰りたい」\n母が、\n「戻りなさい」\nと言った。\n「うん」\n俺は答えた。",r=X.decide({text:t});
+  assert.equal(r.plan.narrator.value,"男");assert.deepEqual(J(Object.entries(r.plan.voices).map(([n,v])=>[n,v.value,v.by])),[["2","男","auto"],["6","女","auto"]]);
+  assert.equal(X.decide({text:"私は山にいた。\n「集団失踪」という言葉があった。"}).plan.voices,undefined);
+  r.plan.voices[4]={value:"女",by:"manual"};const n="はじめに。\n"+t,m=X.decide({text:n,old:X.moveManual(t,n,r.plan)});assert.deepEqual(J(m.plan.voices[5]),{value:"女",by:"manual"});assert.equal(m.plan.voices[3].value,"男");
+  assert.equal(X.sameCore(X.planCore(r.plan),X.planCore({...r.plan,voices:{}})),false);
+});
+test("NGの言い換え: 長い言い方を先に直し、表に無い言葉は伏せ字のまま",()=>{
+  assert.equal(X.soften("死んだふりをした。必死に逃げ、死骸と死神を見た。",SOFT),"気を失ったふりをした。懸命に逃げ、亡骸と死神を見た。");assert.equal(X.mask("死神"),"○神");
+  assert.equal(X.soften("人が死んだ。必死だ",SOFT,["死んだ"]),"人が死んだ。懸命だ");assert.deepEqual(J(X.softHits("死んだ。死んだ。",SOFT)),[["死んだ","亡くなった",2]]);
+  assert.equal(X.softError("死んだ","亡くなった"),"");assert.match(X.softError("死んだ","死去した"),/残っています/);assert.match(X.softError("山","川"),/伏せ字にならない/);
+});
+test("台本を整える: メモだけを見分け、指示文を作り、文が変わった返事に気づく",()=>{
+  assert.equal(X.isRough("山／古い聖堂／謎の扉／地下室\n歴史\n教団／失踪／司祭／記録"),true);assert.equal(X.isRough("山へ行った。\n影が出た。\n逃げた。"),false);
+  const p=X.tidyPrompt({source:"山／聖堂",mode:"write",narrator:"女",minutes:5});assert.match(p,/約5分\(1,250字/);assert.match(p,/語り手は女にする/);assert.match(p,/【メモ】\n山／聖堂$/);assert.match(X.tidyPrompt({source:"夜。",mode:"mark"}),/一字も変えない/);
+  assert.equal(X.sameWords("夜。「誰だ」と聞いた。","# 語り手: 男\n夜。\n男：「誰だ」\nと聞いた。"),true);assert.equal(X.sameWords("夜。","朝。"),false);assert.equal(X.cleanReply("```\n**夜**。\n```"),"夜。\n");
 });

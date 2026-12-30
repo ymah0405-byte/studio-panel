@@ -65,8 +65,11 @@ const EPISODE=/^第[0-9０-９一二三四五六七八九十]+[話章部]/;
 const SIDE_SECTION=/(登場人物|参考|今後の|シリーズ展開|あとがき|補足|制作メモ)/;
 const META=/(承知|要素を盛り込|構成(です|。|に|した)|台本(です|にし|を作)|トーン|ブラッシュアップ|作成しま|してみます|以下は)/;
 const TAIL=/(シリーズ化|いかがでしょうか|ご希望|必要であれば|調整でき|修正でき|作成でき)/;
+// 台本に付ける声の印。「男：「誰だ」」のように書く。字幕には出さず、読まない(本体の VOICE_MARK と同じ)
+const VOICE_MARK=/^(?:(語り手?|ナレーション)|(男)性?|(女)性?)[0-9A-Z０-９]?\s*[：:]\s*/,TELLER=/^#\s*語り手?\s*[：:]\s*(男|女)?/;
+const markOf=l=>{const m=l.match(VOICE_MARK);return m?m[1]?"語り":m[2]||m[3]:""};
 const isMemo=l=>(l.match(/／/g)||[]).length>=3;
-const isCommand=l=>/^#\s*(BGM|SE):/.test(l);
+const isCommand=l=>/^#\s*(BGM|SE):/.test(l)||TELLER.test(l);
 function headName(l){
   let s=l.replace(/^[■#\s]+/,"").replace(/■+$/,"").split("|")[0].trim();
   s=s.replace(/^(第[0-9０-９一二三四五六七八九十]+[話章部]|[0-9０-９]+(?=[\s.．、:：)）]))[\s.．、:：)）]*/,"")||s;
@@ -76,7 +79,14 @@ function headName(l){
 const cleanTitle=l=>l.replace(/^[#\s]+/,"").replace(/（[^）]*）\s*$|\([^)]*\)\s*$/,"").trim();
 // 行ごとの役割(body / heading / skip)と、台本の形を決める
 // コピーした文に混ざる、幅の無い見えない文字は除く(本体の tidy と同じ)
-const tidy=l=>l.replace(/[\u200b\u200c\u2060\ufeff\u00ad]/g,"").trim();
+const tidy=l=>l.replace(/[\u200b\u200c\u2060\ufeff\u00ad]|\*\*/g,"").trim();
+// 伏せる語を含む言い方を、自然な言い方に直す(brain/ng_fix.csv)。本体(studio.py)の soften_rule と同じ決まり
+const softRule=(()=>{let was="",rule=null,from=null;return(list,off=[])=>{const key=off.join("\n");if(rule&&from===list&&was===key+allow)return rule;from=list;was=key+allow;const words=new Map(list.filter(r=>r.from&&r.to&&!off.includes(r.from)&&mask(r.from)!==r.from).map(r=>[r.from,r.to])),
+  re=words.size?new RegExp([...words.keys()].sort((a,b)=>b.length-a.length).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"g"):null;return rule={words,re}}})();
+const soften=(text,list,off)=>{const r=softRule(list,off);return r.re?text.replace(r.re,m=>r.words.get(m)):text};
+// 台本の中で言い換える言葉 [元, 直した後, 回数]
+const softHits=(text,list)=>{const r=softRule(list),n=new Map();if(r.re)for(const m of text.matchAll(r.re))n.set(m[0],(n.get(m[0])||0)+1);return[...n].map(([w,k])=>[w,r.words.get(w),k])};
+const softError=(from,to)=>!from||!to?"「元の言い方=直した言い方」の形で入力してください。":mask(from)===from?`「${from}」は伏せ字にならないので、言い換えはいりません。`:mask(to)!==to?`「${mask(to)}」にも伏せ字になる言葉が残っています。`:"";
 // 実在の地名を「N市」のように伏せる。本体(studio.py)の hide_places と同じ決まり
 const placeRule=(()=>{let was=null,rule=null;return list=>{if(list!==was){was=list;const names=new Map(list.map(r=>[r.place,r.shown])),
   parts=[...names.keys()].sort((a,b)=>b.length-a.length).map(n=>(n.length<3?"(?:(?<![一-龥])|(?<=[都道府県郡]))":"")+n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
@@ -90,14 +100,16 @@ function analyze(text,keepSide=false){
   // ほとんどの行が「名前：」なら、短い台本でも掛け合いとみなす
   const total=[...names.values()].reduce((n,x)=>n+x,0),dense=total>=filled.length*0.6;
   const speakers=[...names].filter(([,n])=>n>=(dense?2:3)).sort((a,b)=>b[1]-a[1]),talk=speakers.reduce((n,s)=>n+s[1],0);
-  const dialogue=speakers.length>=2&&talk>=(dense?4:6)&&talk>=filled.length*0.3,who=new Set(speakers.map(s=>s[0]));
+  // 「男：」「女：」は声の印。語り手の指定か、印の無い語りの行が多ければ、掛け合いではなく語りの台本と見る
+  const marked=speakers.length>0&&speakers.every(s=>markOf(s[0]+"："))&&(!dense||lines.some(l=>TELLER.test(l))||speakers.some(s=>markOf(s[0]+"：")==="語り"));
+  const dialogue=!marked&&speakers.length>=2&&talk>=(dense?4:6)&&talk>=filled.length*0.3,who=new Set(speakers.map(s=>s[0]));
   const nums=lines.map((l,i)=>NUM_HEAD.test(l)?i:-1).filter(i=>i>=0);
   const numbered=new Set(nums.length>=2&&/^[1１](?![0-9０-９])/.test(lines[nums[0]])?nums:[]);
   const isHead=i=>{const l=lines[i];return !isCommand(l)&&(/^■/.test(l)||/^#{1,6}\s/.test(l)||EPISODE.test(l)&&l.length<=30||numbered.has(i)||KNOWN_HEADS.includes(l))};
   const roles={},guessed=[];let title="",titleLine=-1;
   for(const i of filled.slice(0,10)){
     const l=lines[i];
-    if(/^(#+\s*)?【/.test(l)&&!SPEECH.test(l)){title=cleanTitle(l);titleLine=i;break}
+    if(/^(#+\s*)?【/.test(l)&&!SPEECH.test(l)){title=cleanTitle(l).replace(/^【([^】]+)】$/,"$1");titleLine=i;break}
   }
   const f=filled[0];
   if(titleLine<0&&f!==undefined&&!dialogue&&filled.length>3&&lines[f].length<=30&&!/[。、…」：:]/.test(lines[f])&&!isHead(f)&&!isMemo(lines[f])&&lines[f+1]===""){title=cleanTitle(lines[f]);titleLine=f}
@@ -125,6 +137,33 @@ function analyze(text,keepSide=false){
 }
 const isBody=(lines,roles,n)=>{const l=lines[n-1];return !!l&&(roles[n]||"body")==="body"&&!isCommand(l)&&l!=="---"&&!l.startsWith("## ")};
 const speechText=l=>{const m=l.match(SPEECH);return m?m[2]:l};
+// ---- 語りの台本で、行ごとに読む声(語り・男・女)と、語り手が男か女か ----
+const WOMAN="(?:お?母|お?ばあ(?:ちゃん)?|祖母|叔母|伯母|おば|妻|嫁|姉|妹|娘|老婆|彼女|女将|女性|少女|女)",MAN="(?:お?父|お?じい(?:ちゃん)?|祖父|叔父|伯父|おじ|夫|旦那|兄|弟|息子|老人|住職|男性|少年|男|彼)";
+const SAY="[^。]{0,14}(?:言|云|聞|叫|呟|つぶや|答|話|怒鳴|囁|ささや|笑|声)",who=w=>new RegExp(`(?<![一-龥])${w}(?:さん|の子|の人)?(?:が|は|も|の声)${SAY}`);
+const SHE=who(WOMAN),HE=who(MAN),SHE_ENDS=/(?:わよ|だわ|のよ|かしら|わね)[。！？!?…」]|あたし/,HE_ENDS=/俺|僕|オレ|ボク|だぜ|だぞ|じゃねえ|かよ[。！？!?…」]|(?:だろ|んだ|ろ)よ[。！？!?…」]/;
+const isQuote=l=>/^「[^」]+」$/.test(l);
+// はっきり分かる行だけ決める。分からない行は語りの声のまま
+function voicesOf(a,flat){
+  const body=a.lines.map((l,i)=>[i+1,l]).filter(([n])=>isBody(a.lines,flat,n)),out={},told=a.lines.map(l=>l.match(TELLER)).find(Boolean);
+  let held=""; // 「男：」だけの行は、次の行に効く
+  body.forEach(([n,l],k)=>{
+    const mark=markOf(l);if(mark){out[n]=mark;held=l.replace(VOICE_MARK,"")?"":mark;return}
+    if(held){out[n]=held;held="";return}if(!isQuote(l))return;
+    const next=body[k+1]?.[1]||"",last=body[k-1]?.[1]||"",after=next.startsWith("「")?"":next.split("。")[0],free=isQuote(last)||isQuote(body[k-2]?.[1]||"")&&!last.endsWith("、")?"":last.split("。").filter(Boolean).at(-1)||"", // 前のセリフを説明した文は使わない
+      near=free.endsWith("、")?[free+after,after]:[after,free];
+    const mine=x=>/^(?:と、?)?(?:私|俺|僕)(?:は|が|も)/.test(x);
+    for(const x of near){if(mine(x)&&(x!==free||new RegExp(SAY).test(x)))return;const f=SHE.test(x),m=HE.test(x);if(f!==m){out[n]=f?"女":"男";return}}
+    const f=SHE_ENDS.test(l),m=HE_ENDS.test(l);if(f!==m)out[n]=f?"女":"男"});
+  const tell=body.filter(([,l])=>!markOf(l)||markOf(l)==="語り").map(([,l])=>l.replace(/「[^」]*」/g,"")).join("\n"),n=re=>(tell.match(re)||[]).length;
+  const he=n(/俺|僕|オレ|ボク/g)+n(/私の(?:妻|嫁|家内)/g)*2,she=n(/あたし/g)+n(/(?:私|うち)の(?:夫|旦那|主人)/g)*2;
+  return{voices:out,narrator:told?told[1]||"":he&&he>she&&he*3>=n(/私/g)?"男":she&&she>he?"女":""};
+}
+// その行を読む役(library/voices.json の名前)。空なら、ジャンルの声で読む
+const voiceRole=(voice,narrator)=>voice==="男"||voice==="女"?voice+"のセリフ":narrator?`語り(${narrator})`:"";
+function rolesUsed(lines,plan){
+  if(plan.form!=="narration")return[];const flat=Object.fromEntries(Object.entries(plan.roles||{}).map(([n,r])=>[n,r.value]));
+  return[...new Set(lines.map((_,i)=>isBody(lines,flat,i+1)?voiceRole(plan.voices?.[i+1]?.value,plan.narrator?.value):""))].filter(Boolean);
+}
 // 見出しごとに1場面。見出しが無ければ長さで分ける。extra は手で足した切れ目
 function buildScenes(lines,roles,extra=[],single=false){
   const starts=[];const heads=lines.some((_,i)=>roles[i+1]==="heading");
@@ -398,6 +437,9 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   if(isManual(old.channel))plan.channel=old.channel;else if(channel)plan.channel=auto(channel);
   if(old.series)plan.series=old.series;
   if(isManual(old.intro))plan.intro=old.intro;
+  if(!talk){const v=voicesOf(a,flat),mine=Object.entries(old.voices||{}).filter(([n,x])=>isManual(x)&&isBody(a.lines,flat,Number(n))),all=Object.fromEntries([...Object.entries(v.voices).map(([n,x])=>[n,auto(x)]),...mine]);
+    if(Object.keys(all).length)plan.voices=all;const n=isManual(old.narrator)?old.narrator:auto(v.narrator);if(n.value||isManual(n))plan.narrator=n}
+  if(old.soften_off?.length)plan.soften_off=old.soften_off;
   if(old.thumb)plan.thumb=old.thumb;
   const names=Object.entries(old.chapters||{}).filter(([n])=>plan.scenes.some(s=>s.line===Number(n)));if(names.length)plan.chapters=Object.fromEntries(names);
   const written=a.lines.some(l=>/^#\s*BGM:/.test(l)),mood=MOOD[genre];
@@ -446,11 +488,31 @@ function moveManual(oldText,newText,plan){
   // 見出しの言葉を直した場面は、選んだ画像も新しい名前へ移す
   const scenes=(plan.scenes||[]).map(s=>{const n=to(s.line),was=headName(a[s.line-1]||"");return n&&was&&s.name===was&&headName(b[n-1])?{...s,name:headName(b[n-1])}:s});
   const roles={};for(const [n,r] of Object.entries(plan.roles||{}))if(isManual(r)&&a[n-1]&&to(n))roles[to(n)]=r;
+  const voices={};for(const [n,r] of Object.entries(plan.voices||{}))if(isManual(r)&&a[n-1]&&to(n))voices[to(n)]=r;
   const chapters=Object.fromEntries(Object.entries(plan.chapters||{}).filter(([n])=>a[n-1]&&to(n)).map(([n,v])=>[to(n),v]));
   const memo=plan.sound_memo&&{...plan.sound_memo,cues:(plan.sound_memo.cues||[]).filter(c=>a[c.line-1]&&to(c.line)&&has(c)).map(c=>({...c,line:to(c.line)}))};
   const amb=[];for(const x of plan.ambience||[])if(isManual(x.asset)&&a[x.line-1]&&to(x.line)&&!amb.some(y=>y.line===to(x.line)))amb.push({...x,line:to(x.line)});
-  return{...plan,...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
+  return{...plan,...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
 }
+// ---- 台本を整える: Geminiに貼る指示文 ----
+// メモばかりで、読める文がまだ少ない台本
+function isRough(text){const a=analyze(text),flat=a.roles;if(a.form==="dialogue")return false;const body=a.lines.filter((l,i)=>isBody(a.lines,flat,i+1)),n=body.reduce((s,l)=>s+l.length,0);
+  return a.lines.some(isMemo)?n<400:n>0&&n<1500&&body.length>=3&&body.filter(l=>/[。！？!?…」、]$/.test(l)).length<body.length*0.4}
+const cleanReply=t=>t.replace(/\r\n?/g,"\n").split("\n").filter(l=>!/^\s*```/.test(l)).join("\n").replace(/\*\*/g,"").trim()+"\n";
+const MARK_RULES=["セリフは、語りの文と分けて1行にし、行の頭に「男：」か「女：」を付ける。例: 男：「誰かいるのか」","人の名前は印に使わない。男か女かは、話の流れから決める。分からない時は、どちらかに決める","語りの文には、印を付けない","一番上の行に「# 語り手: 男」か「# 語り手: 女」と書く"];
+function tidyPrompt({source,mode,narrator="",minutes=10,horror=true}){
+  const no="死、殺 の字と、その字を使う言葉は書かない(例: 亡くなった、命を落とした、に言いかえる)",out=["返事は、できあがった台本だけにしてください。前置き、説明、感想、``` の記号は書かないでください。"];
+  if(mode==="mark")return["次の台本に、読み上げの声の印を付けてください。","",...["文章は一字も変えない。足さない、削らない、順番も変えない",...MARK_RULES,"語りの文の途中にあるセリフは、行を分けるだけにする","「集団失踪」のような、言葉を強調するだけの「」には印を付けない"].map(x=>"・"+x),narrator?`・語り手は${narrator}にする`:"",...out,"","【台本】",source.trim()].filter((x,i,l)=>x||l[i-1]).join("\n");
+  return[horror?"次のメモから、怪談の朗読動画の台本を作ってください。":"次のメモから、動画の台本を作ってください。","",
+    ...[`長さは、読み上げて約${minutes}分(${(minutes*250).toLocaleString("ja-JP")}字くらい)`,
+      "一人称の語りで書く。語り手は「私」「俺」など、1つの呼び方で通す",narrator?`語り手は${narrator}にする`:"語り手が男か女かは、メモから決める",
+      ...(horror?["実際にあった話のような、静かで落ち着いた口調。初めの3文で、違和感か謎を出す","怖い物をはっきり見せず、気配で伝える"]:["初めの3文で、続きが気になるようにする"]),
+      "1文は40字くらいまで。1文ごとに改行する","場面が変わる所に「## 場面の名前」の行を入れる。全部で5〜8つ","一番上に「【題名】」の形で題名を1行。その次の行に語り手",
+      ...MARK_RULES.slice(0,3),"「# 語り手: 男」か「# 語り手: 女」と、題名の次の行に書く",no,"実在の地名、店名、人の名前は使わない","メモに無い大事な出来事を勝手に足さない。つなぎの描写は足してよい"].map(x=>"・"+x),
+    ...out,"","【メモ】",source.trim()].join("\n");
+}
+// 印を付けただけの返事か。印・改行・空白・見出しの記号を除いて比べる
+const sameWords=(a,b)=>{const f=t=>splitLines(cleanReply(t)).map(tidy).filter(l=>!TELLER.test(l)).map(l=>l.replace(VOICE_MARK,"")).join("").replace(/\s/g,"");return f(a)===f(b)};
 // ---- 投稿文(studio.py の post_text、plan_core と同じ形) ----
 // 作業の進み具合。GitHubの工程を、分かる言葉のまとまりに直し、かかる時間の目安から割合を出す
 // [まとまりの名前, GitHubの工程名, 目安の秒数(動画づくりは長さで決まる)]
@@ -513,9 +575,9 @@ function piecesOf(t,size,most,fold,words){
 }
 // 1画面ずつに分ける。[{scene, clips:[{line,text,rows,hit,se,who}]}]
 function screensOf(lines,plan,{words=[],veil=t=>t}={}){
-  const talk=plan.form==="dialogue",tall=talk&&plan.orientation?.value==="portrait",size=talk&&tall?13:24,most=tall?4:3,fold=talk?wrapTalk:wrapRows,screens=[],starts=new Map(plan.scenes.map(s=>[s.line,s.name])),sounds=new Map();
+  const voiceAt=n=>plan.voices?.[n]?.value||"語り",talk=plan.form==="dialogue",tall=talk&&plan.orientation?.value==="portrait",size=talk&&tall?13:24,most=tall?4:3,fold=talk?wrapTalk:wrapRows,screens=[],starts=new Map(plan.scenes.map(s=>[s.line,s.name])),sounds=new Map();
   for(const s of plan.sounds||[])sounds.set(s.line,[...(sounds.get(s.line)||[]),s]);
-  let cur=[],scene=plan.scenes[0]?.name,se=null,buf="",from=0,who=null,later=[],bgm="";
+  let cur=[],scene=plan.scenes[0]?.name,se=null,buf="",from=0,who=null,tone="語り",later=[],bgm="";
   const flush=()=>{if(cur.length)screens.push({scene,clips:cur});cur=[]};
   const emit=()=>{
     const hit=buf.startsWith("!"),text=buf.replace(/^!+/,"");buf="";const parts=piecesOf(text,size,most,fold,words),ends=[],at=new Map();
@@ -523,7 +585,7 @@ function screensOf(lines,plan,{words=[],veil=t=>t}={}){
     for(const s of later){const pos=Math.max(text.indexOf(veil(s.word)),0),k=Math.max(0,ends.findIndex(e=>pos<e));if(!at.has(k))at.set(k,{id:s.asset?.value,by:s.asset?.by,line:s.line,word:s.word})}
     later=[];
     parts.forEach((part,k)=>{const rows=fold(part,size);if(hit||talk||cur.reduce((n,c)=>n+c.rows.length,0)+rows.length>most)flush();
-      cur.push({line:from,text:rows.join(""),rows,hit,se:at.get(k)||se,who});se=null;if(hit)flush()});
+      cur.push({line:from,text:rows.join(""),rows,hit,se:at.get(k)||se,who,voice:tone});se=null;if(hit)flush()});
   };
   lines.forEach((line,i)=>{
     const n=i+1;
@@ -535,6 +597,7 @@ function screensOf(lines,plan,{words=[],veil=t=>t}={}){
     else if(line==="---")flush();
     else if(line&&!line.startsWith("#")){
       if(talk){const now=plan.speech[n];if(buf&&now!==who)emit();who=now;const m=line.match(/^([^：:]+?)\s*[：:]\s*/);if(m&&m[1]===who)line=line.slice(m[0].length);if(!line)return}
+      else{const now=voiceAt(n);if(buf&&now!==tone)emit();tone=now;if(plan.voices?.[n])line=line.replace(VOICE_MARK,"");if(!line)return}
       if(!buf)from=n;buf+=line;if(!line.endsWith("、"))emit();
     }
   });
@@ -583,6 +646,7 @@ const sameSong=(rows,r)=>r.type==="bgm"&&r.name&&r.author?rows.find(x=>!x.delete
 const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(([,v])=>v.value!=="body").map(([k,v])=>[k,v.value])),
   scenes:p.scenes.map(s=>[s.line,s.name,s.image?.value||""]),sounds:(p.sounds||[]).map(s=>[s.line,s.asset.value,...(s.word?[s.word]:[])]),
   ...(p.ambience?.some(x=>x.asset.value)?{ambience:p.ambience.filter(x=>x.asset.value).map(x=>[x.line,x.asset.value,x.level||"normal"])}:{}),
+  ...(Object.keys(p.voices||{}).length?{voices:Object.fromEntries(Object.entries(p.voices).map(([n,v])=>[n,v.value]))}:{}),...(p.narrator?.value?{narrator:p.narrator.value}:{}),...(p.soften_off?.length?{soften_off:p.soften_off}:{}),
   bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
 const sameCore=(a,b)=>{const flat=x=>Array.isArray(x)?x.map(flat):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,flat(x[k])]):x;return JSON.stringify(flat(a))===JSON.stringify(flat(b))};
 const clock=s=>{const p=n=>String(n).padStart(2,"0");return s>=3600?`${Math.floor(s/3600)}:${p(Math.floor(s/60)%60)}:${p(s%60)}`:`${Math.floor(s/60)}:${p(s%60)}`};
@@ -907,10 +971,10 @@ async function loadParts(){
   if(!tree.has("studio.py"))throw new Error("リポジトリが違うようです。名前を確認してください。");
   await readParts();
 }
-const partFiles=()=>[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/[^/]+\.(csv|json)|brain\/(ng_allow\.txt|places\.csv|works\.csv|stats\.csv))$/.test(p));
+const partFiles=()=>[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/[^/]+\.(csv|json)|brain\/(ng_allow\.txt|ng_fix\.csv|places\.csv|works\.csv|stats\.csv))$/.test(p));
 async function readParts(){
   const parts=partFiles();let done=0;await Promise.all(parts.map(p=>bytesOf(p).then(()=>opening(.2+.8*++done/parts.length)))); // まとめて取り寄せ、下で決まった順に読む
-  allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);places=(await table("brain/places.csv",["place","shown"])).rows.filter(r=>r.place&&r.shown);
+  allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);places=(await table("brain/places.csv",["place","shown"])).rows.filter(r=>r.place&&r.shown);softs=(await table("brain/ng_fix.csv",["from","to"])).rows;
   await loadTables();
   alias=Object.fromEntries(parseCsv(await read("library/tag_alias.csv")||"").filter(r=>r[0]&&r[1]&&r[0]!=="from"));
   chans={};themes={};
@@ -920,7 +984,7 @@ async function readParts(){
   }
   arrange(JSON.parse(await read(ORDER)||"null"));
 }
-async function loadTables(){readings=await table("library/readings.csv",READ_COLS);speakers=JSON.parse(await read("library/speakers.json")||"{}");stats=await table("brain/stats.csv",STAT_COLS);[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
+async function loadTables(){readings=await table("library/readings.csv",READ_COLS);speakers=JSON.parse(await read("library/speakers.json")||"{}");voiceRoles=JSON.parse(await read("library/voices.json")||"{}");stats=await table("brain/stats.csv",STAT_COLS);[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
 const workIds=()=>[...new Set([...tree.keys()].map(p=>(p.match(/^projects\/([^/]+)\/script\.txt$/)||[])[1]).filter(Boolean))];
 const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-")};
 const channelFor=genre=>Object.keys(chans).sort().find(k=>chans[k].genres.includes(genre))||"";
@@ -975,9 +1039,10 @@ function castOf(plan){
 }
 let D=null; // {id,isNew,text,old,plan,title,titleBy,genre,genreBy,extra,dirty,similar,...}
 const planOf=id=>`projects/${id}/plan.json`;
-let places=[];const themeOf=g=>themes[g]||{};
+let places=[],softs=[],voiceRoles={};const themeOf=g=>themes[g]||{};
 // 地名を伏せるジャンル(themes の hide_places)だけ、台本の地名を置きかえて使う。台本のファイルは変えない
-const veil=(t,g)=>themeOf(g).hide_places?hidePlaces(t,places):t;
+const veil=(t,g)=>soften(themeOf(g).hide_places?hidePlaces(t,places):t,softs,D?.plan?.soften_off);
+const castNow=()=>({...voiceRoles,...speakers}),rolesNow=()=>rolesUsed(D.r.a.lines,D.plan);
 const fileFor=(id,name)=>{const ex=["jpg","jpeg","png","webp"];
   for(const p of[id&&`projects/${id}/images/${name}`])if(p)for(const e of ex)if(tree.has(p+"."+e))return p+"."+e;return""};
 const rootFile=name=>["jpg","jpeg","png","webp"].map(e=>`images/${name}.${e}`).find(p=>tree.has(p))||"";
@@ -1010,6 +1075,8 @@ function sceneState(s){
 const soundIds=()=>[D.plan.bgm?.value,...D.plan.sounds.map(s=>s.asset?.value),...(D.plan.ambience||[]).map(x=>x.asset.value)].filter(Boolean);
 const banned=()=>{const ids=[...D.plan.scenes.map(s=>s.image?.value),...soundIds()];return lib.rows.filter(r=>ids.includes(r.id)&&r.commercial==="no")};
 const goneSound=()=>soundIds().some(id=>!lib.rows.some(r=>r.id===id&&onDisk(r)));
+// 言い換えても残る、伏せ字とピー音になる行
+const hardNg=()=>D.r.a.lines.map((l,i)=>[i+1,l]).filter(([n,l])=>isBody(D.r.a.lines,D.r.flat,n)&&mask(l)!==l);
 function notices(){
   const out=[],st=D.r.scenes.map(s=>[s,sceneState(s)]),none=st.filter(x=>x[1].ng),n=t=>t.length;
   if(none.length)out.push([`画像が足りない場面が${none.length}つあります`,"images",true]);
@@ -1034,6 +1101,10 @@ function notices(){
   if(themeOf(D.genre).hide_places){const hid=placesIn(D.text,places),left=placesIn(D.title+"\n"+D.plan.post_title.value,places);
     if(left.length)out.push([`題名に地名があります: ${left.map(x=>x[0]).join("、")}`,"title"]);
     if(hid.length)out.push([`地名を伏せました: ${hid.slice(0,3).map(x=>x.join("→")).join("、")}${hid.length>3?` ほか${hid.length-3}`:""}`,""])}
+  const fixed=softHits(D.text,softs).filter(x=>!(D.plan.soften_off||[]).includes(x[0])),bad=hardNg();
+  if(fixed.length)out.push([`NGの言葉を言い換えました: ${fixed.slice(0,2).map(x=>`${mask(x[0])}→${x[1]}`).join("、")}${fixed.length>2?` ほか${fixed.length-2}`:""}`,"fixes"]);
+  if(bad.length)out.push([`伏せ字とピー音になる行が${bad.length}あります`,"fixes"]);
+  if(rolesNow().some(n=>!voiceRoles[n]?.checked))out.push(["声の利用条件が未確認です(試作のみ)","voices"]);
   if(D.r.mixed)out.push(["数字の書き方が混ざっています。動画で読み方を確認してください",""]);
   if(D.r.weak&&D.genreBy!=="manual")out.push(["ジャンルの手がかりが少なめです","place"]);
   if(!isTalk()&&D.r.scenes.some(s=>suggestCut(D.r.a.lines,s)))out.push(["長い章があります。途中で画像を変えられます","images"]);
@@ -1057,23 +1128,26 @@ async function openWork(id){
     const from=plan||{scenes:Object.entries(picks).map(([name,v])=>({name,image:manual(v)})),post_title:undefined};
     if(w.series)from.series=w.series;D.plan=from;redo();D.dirty=true;
   }
-  D.status=w.status||"準備中";D.posted=w.posted;say("");
+  D.memo=await read(base+"memo.txt")||"";D.status=w.status||"準備中";D.posted=w.posted;say("");
 }
 let S=null; // 話が分かれた台本 {text,list,title,seconds}
 async function oldWorks(){const out=[];for(const id of workIds()){const old=await read(`projects/${id}/script.txt`);out.push({id,old,s:spoken(old||"")})}return out}
 const draft=(text,more={})=>({id:"",isNew:true,text,plan:null,title:"",titleBy:"auto",genre:"",genreBy:"auto",extra:[],dirty:true,status:"未保存",...more});
-async function startFrom(text,whole=false){
+async function startFrom(text,whole=false,source=""){
   if(!analyze(text).lines.some(l=>l))throw new Error("台本を貼り付けてください。");
   if(text.length>60000)throw new Error("台本が長すぎます(6万文字まで)。");
   say("過去の台本と比べています…");await refresh();await loadTables();
   const mine=spoken(text),all=(await oldWorks()).map(x=>({...x,same:x.s.join("")===mine.join(""),score:similarity(x.s,mine)}));
+  const memoOf=t=>splitLines(t).map(tidy).filter(Boolean).join("\n");
+  for(const id of workIds()){const m=await read(`projects/${id}/memo.txt`);if(m&&memoOf(m)===memoOf(text)){await openWork(id);go("work",null,true);say("このメモから作った作品を開きました。");return}}
+  if(!whole&&!source&&isRough(text)){T={mode:"write",source:text};keepT();go("tidy",null,true);say("文になっていないメモのようです。台本に整えます。");return}
   const best=all.sort((a,b)=>b.same-a.same||b.score-a.score)[0];
   if(best?.same){await openWork(best.id);go("work",null,true);say("作成済みの台本です。その作品を開きました。");return}
   const list=whole?[]:episodes(text);
   if(list.length){const a=analyze(text),r=decide({text});S={text,list,title:r.titles[0].replace(/^【[^】]*】/,"").slice(0,50)||"無題",seconds:r.seconds};if(!a.title)S.title="シリーズ";go("split",null,true);say(`${list.length}話の台本です。話ごとに分けました。`);return}
-  D=draft(text);
+  D=draft(text,source?{memo:source}:{});
   if(best&&best.score>=0.5&&!(whole&&S&&works.rows.find(r=>r.id===best.id)?.series===S.title))D.similar={id:best.id,score:best.score,old:best.old,title:works.rows.find(r=>r.id===best.id)?.title||best.id};
-  redo();go("work",null,!whole);say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
+  redo();if(source){T=null;keepT()}go("work",null,!whole);say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
 }
 const episodeDraft=e=>{D=draft(e.text,{plan:{series:S.title},known:`${e.no} ${e.name}`,title:`${e.no} ${e.name}`.slice(0,40),titleBy:"manual"});redo();return D};
 // 台本を差し替える。手で直した所は、同じ文の行へ移す。場所が無くなって外れた音の数を返す
@@ -1105,6 +1179,7 @@ async function saveAll(list){
       const plan={...o.plan,version:1,script_sha:await sha256(utf8(o.text))};
       if(plan.form==="dialogue")for(const [name,x] of Object.entries(castOf(plan)))if(!known[name]){known[name]=x;added=true}
       Object.assign(files,{[`projects/${id}/script.txt`]:o.text,[`projects/${id}/title.txt`]:o.title.trim()+"\n",[`projects/${id}/theme.txt`]:o.genre+"\n",[planOf(id)]:JSON.stringify(plan,null,1)+"\n"});
+      if(o.memo&&!tree.has(`projects/${id}/memo.txt`))files[`projects/${id}/memo.txt`]=o.memo;
     }
     if(added)files["library/speakers.json"]=JSON.stringify(known,null,1)+"\n";
     return{...files,"brain/works.csv":toCsv(t)};
@@ -1226,15 +1301,89 @@ views.home=async()=>{
     b.append(tile,el("div","",el("b","",mask(r.title||r.id)),el("small","",[genreName(r.genre),Object.keys(chans).length>2&&chans[r.channel]?.name,r.id].filter(Boolean).join("・")),tag));put(b);
     if(tree.has(`projects/${r.id}/youtube.json`)&&r.status!=="投稿済み"){tag.textContent="次: YouTubeで公開";tag.className="pill go"}
     else if(r.status==="試作"&&!due&&tree.has(`projects/${r.id}/post.json`)){tag.style.visibility="hidden"; // 調べ終わってから出す
-      postOf(r.id).then(p=>{if(p&&!postBlockers(p,lib.rows,speakers).length){tag.textContent=NEXT.出力済み[0];tag.className="pill go"}}).catch(()=>0).finally(()=>tag.style.visibility="")}
+      postOf(r.id).then(p=>{if(p&&!postBlockers(p,lib.rows,castNow()).length){tag.textContent=NEXT.出力済み[0];tag.className="pill go"}}).catch(()=>0).finally(()=>tag.style.visibility="")}
     coverOf(r.id).then(p=>{if(p)picture(p,i=>tile.replaceWith(i))}).catch(()=>0);
   }
 };
 views.paste=()=>{
   const t=el("textarea");t.placeholder="ここに台本を貼り付け";let busy=false;
   const run=async()=>{if(busy)return;busy=true;try{await startFrom(t.value)}finally{busy=false}};
-  put(topBar("台本を貼り付け","貼ると、新規か作成済みかを調べて自動で決めます"),t);
+  put(topBar("台本を貼り付け","貼ると、新規か作成済みかを調べて自動で決めます"),t,
+    T?.source&&btn("整えている途中の台本があります ›","link",()=>go("tidy")),btn("メモから台本を作る(Geminiに貼る文を作ります) ›","link",()=>{T={mode:"write",source:t.value.trim()||T?.source||""};keepT();go("tidy")}));
   t.onpaste=()=>setTimeout(()=>guard(run));foot(btn("自動で決める","btn",run));t.focus();
+};
+// ---- 画面: 台本を整える(Gemini) ----
+// 途中でGeminiのアプリへ移っても消えないよう、この端末に残す。{mode, source, id, who, len, genre, reply}
+let T=null;try{T=JSON.parse(localStorage.getItem("studio-tidy"))}catch(e){}
+const keepT=()=>{try{T?localStorage.setItem("studio-tidy",JSON.stringify(T)):localStorage.removeItem("studio-tidy")}catch(e){}};
+views.tidy=()=>{
+  if(!T)return go("paste",null,true);
+  const mark=T.mode==="mark",src=el("textarea","short"),out=el("textarea","tall"),ask=el("pre","pre"),set=(k,v)=>{T[k]=v;keepT();show()};
+  src.value=T.source;out.value=T.reply||"";out.placeholder="Geminiの返事を、ここに貼り付け";src.placeholder="思いついた事、場面、入れたい言葉など";
+  const prompt=()=>tidyPrompt({source:src.value,mode:T.mode,narrator:T.who||"",minutes:T.len||10,horror:(T.genre||"horror")==="horror"}),draw=()=>{ask.textContent=prompt()};
+  src.oninput=()=>{T.source=src.value;keepT();draw()};out.oninput=()=>{T.reply=out.value;keepT()};draw();
+  put(topBar(mark?"男女の声を分ける":"メモから台本を作る","Gemini(無料)に1回貼るだけです"),
+    el("p","s",mark?"台本の文は変えずに、セリフの行へ男女の印を付けてもらいます。":"メモを、語りの台本にしてもらいます。元のメモも残します。"),
+    !mark&&field("メモ",src),
+    el("p","s","語り手"),chips([["","おまかせ"],["男","男性"],["女","女性"]],T.who||"",v=>set("who",v)),
+    !mark&&[el("p","s","長さ"),chips([[3,"約3分"],[5,"約5分"],[10,"約10分"],[15,"約15分"]],T.len||10,v=>set("len",v)),el("p","s","ジャンル"),chips([["horror","ホラー"],["entertainment","エンタメ"]],T.genre||"horror",v=>set("genre",v))],
+    el("h2","","1. Geminiに貼る"),btn("指示文をコピー","btn",()=>{if(!src.value.trim())throw new Error("メモを入力してください。");return copy(prompt(),ask)}),el("details","card",el("summary","","指示文を見る"),ask),
+    el("h2","","2. 返事を貼り戻す"),out);
+  const use=async()=>{
+    const v=cleanReply(out.value);if(!v.trim())throw new Error("Geminiの返事を貼り付けてください。");
+    if(v.trim()===prompt().trim()||v.startsWith("次のメモから")||v.startsWith("次の台本に"))throw new Error("指示文が貼られています。Geminiの返事を貼り付けてください。");
+    if(mark){
+      if(T.id&&D?.id!==T.id)await openWork(T.id);
+      if(!D||(D.id||"")!==(T.id||"")||D.text!==T.source)throw new Error("元の台本が変わっています。作品の「声」から、もう一度始めてください。");
+      if(!sameWords(T.source,v)&&!confirm("Geminiが、台本の文も少し変えたようです。この文で進めますか？\n(元の台本は残ります)"))return;
+      D.memo=D.memo||T.source;changeText(v);T=null;keepT();go("voices",null,true);say("声の印を反映しました。違う所は、行を押して直せます。");return}
+    await startFrom(v,false,src.value);
+  };
+  foot(btn(mark?"この印で声を分ける":"この台本で進める","btn",use));
+  if(!mark&&src.value.trim())put(btn("整えずに、このまま台本にする","link",()=>startFrom(src.value,true)));
+  put(btn("やめる","link del",()=>{T=null;keepT();history.back()}));
+};
+// ---- 画面: 声(語りの台本) ----
+views.voices=()=>{
+  if(!D||isTalk())return go("home",null,true);
+  const who=D.plan.narrator,used=rolesNow(),lines=D.r.a.lines.map((l,i)=>[i+1,l]).filter(([n])=>isBody(D.r.a.lines,D.r.flat,n));
+  put(topBar("声",mask(D.title)),el("p","s","語り手"),chips([["","ジャンルの声"],["男","男性"],["女","女性"]],who?.value||"",v=>{D.plan.narrator=manual(v);touch();show()}),
+    isManual(who)&&btn("自動に戻す","link",()=>{delete D.plan.narrator;redo();touch();show()}));
+  if(used.length)put(el("p","s","使う声"),el("div","list",used.map(roleRow)));
+  put(btn("男女の声を分けてもらう(Gemini) ›","link",async()=>{if(D.posted)throw new Error("投稿済みの作品は、台本を変えられません。");if(D.typing!==undefined)throw new Error("直しかけの台本があります。先に「台本を直す」で反映してください。");if(D.isNew||D.dirty)await save();T={mode:"mark",source:D.text,id:D.id||"",who:who?.value||""};keepT();go("tidy")}));
+  const box=el("div"),row1=([n,l])=>{
+    const now=()=>D.plan.voices?.[n]?.value||"語り",b=btn("","ln",()=>{const v={語り:"男",男:"女",女:"語り"}[now()];(D.plan.voices||={})[n]=manual(v);touch();draw()}),draw=()=>{const v=now();b.className="ln"+(v==="語り"?"":" he");b.replaceChildren(el("em","",v),el("span","",mask(l.replace(VOICE_MARK,""))))};draw();return b};
+  const talkLines=lines.filter(([n,l])=>D.plan.voices?.[n]||/^「/.test(l)),fill=all=>box.replaceChildren(...(all?lines:talkLines).map(row1));
+  put(el("p","s",talkLines.length?"押すと 語り → 男 → 女 の順に変わります":"セリフだけの行が見つかりません。上の「分けてもらう」を使うと、セリフを行ごとに分けられます。"),box);fill(false);
+  if(talkLines.length<lines.length){const more=btn("語りの行も全部見る","link",()=>{fill(true);more.remove()});put(more)}
+  foot(btn("これでよい","btn",()=>history.back()));
+};
+const roleRow=n=>{const x=voiceRoles[n]||{voice:"未登録"};return row("",n,"",()=>go("role",n),`声: ${x.voice}${x.checked?"":"・条件が未確認"}`)};
+views.role=n=>{
+  const x=voiceRoles[n];if(!x)return go("home",null,true);
+  const voice=select([...new Set([x.voice,...VOICES])].map(v=>[v,v]),x.voice),day=input(x.checked||"","date"),link=termsLink("https://voicevox.hiroshiba.jp/","VOICEVOXの公式サイトで条件を見る");voice.onchange=()=>{day.value=voice.value===x.voice?x.checked||"":""};
+  put(topBar(n,"語りの台本で使う声。全部の作品に共通です"),field("声(VOICEVOX)",voice),field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
+  foot(btn("保存","btn",async()=>{const v={voice:voice.value,checked:day.value};say("保存しています…");let all;
+    await commit(`声「${n}」の登録を変更`,async()=>{all=JSON.parse(await read("library/voices.json")||"{}");all[n]=v;return{"library/voices.json":JSON.stringify(all,null,1)+"\n"}});voiceRoles=all;history.back();say("保存しました。")}));
+};
+// ---- 画面: NGの言い換え ----
+views.fixes=()=>{
+  if(!D)return go("home",null,true);
+  const off=()=>D.plan.soften_off||[],hits=softHits(D.text,softs),left=hardNg();
+  put(topBar("NGの言葉",mask(D.title)),el("p","s","動画に出す時だけ言い換えます。台本のファイルは変わりません。"));
+  if(hits.length)put(el("p","s","言い換えた言葉。外すと、伏せ字とピー音に戻ります"),el("div","card",hits.map(([a,b,n])=>{const c=input("","checkbox");c.checked=!off().includes(a);
+    c.onchange=()=>{const list=c.checked?off().filter(x=>x!==a):[...off(),a];if(list.length)D.plan.soften_off=list;else delete D.plan.soften_off;redo();touch();show()};return el("label","check",c,`${mask(a)} → ${b}(${n}か所)`)})));
+  if(left.length)put(el("p","s","伏せ字とピー音のままの行"),left.map(([,l])=>el("div","ln",el("span","",mask(l.replace(VOICE_MARK,""))))),btn("台本を直す ›","link",()=>go("script")));
+  if(!hits.length&&!left.length)put(el("p","s","この台本に、NGの言葉はありません。"));
+  put(btn("言い換えの表を直す ›","link",()=>go("softs")));done();
+};
+views.softs=()=>{
+  const t=el("textarea");t.value=softs.map(r=>`${r.from}=${r.to}`).join("\n");t.placeholder="元の言い方=直した言い方";
+  put(topBar("NGの言い換え","1行に1つ「元の言い方=直した言い方」。全部の作品に効きます"),t);
+  foot(btn("保存","btn",async()=>{const list=t.value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const x=l.split(/[=＝]/).map(s=>s.trim());return{from:x.length===2?x[0]:"",to:x[1]||""}});
+    for(const r of list){const bad=softError(r.from,r.to);if(bad)throw new Error(bad)}
+    if(new Set(list.map(r=>r.from)).size<list.length)throw new Error("同じ言い方が2回書かれています。");
+    await commit("NGの言い換えを変更",async()=>({"brain/ng_fix.csv":csvLine(["from","to"])+list.map(r=>csvLine([r.from,r.to])).join("")}));softs=list;if(D){redo();touch()}history.back();say("保存しました。次に作る動画から使います。")}));
 };
 // ---- 画面: 話の分割 ----
 views.split=async()=>{
@@ -1270,7 +1419,7 @@ views.work=async()=>{
     talk&&row("画像",imgs.length===1?imgs[0].plain?"明るい無地の背景":"背景1枚":`背景${imgs.length}枚`,byImg,()=>go("images"),imgs.length===1?"見せ場で変えられます":""),
     !talk&&row("画像",`${imgs.filter(i=>!i.ng).length}/${imgs.length}場面`,byImg,()=>go("images"),D.r.a.lines.some((_,i)=>D.r.flat[i+1]==="heading")?"章ごとに1枚":"長さで分けました"),
     row("音",[bgm?`BGM ${bgm.name||bgm.id}`:written?`BGM ${written[1]}(台本の指定)`:"BGMなし",D.plan.sounds.length?`効果音 ${D.plan.sounds.length}か所`:"",(n=>n?`環境音 ${n}場面`:"")((D.plan.ambience||[]).filter(x=>x.asset.value).length)].filter(Boolean).join("・"),isManual(D.plan.bgm)||[...D.plan.sounds,...(D.plan.ambience||[])].some(s=>isManual(s.asset))?"manual":"auto",()=>go("sound"),(n=>n?`効果音を入れるとよい所 ${n}か所`:"BGMと効果音のイメージを見られます")(cuesNow().filter(c=>c.strong&&!c.off&&!soundAt(c)).length)),
-    !talk&&row("声","語り手 1人","auto",null,"声はジャンルの設定で決まります"),
+    !talk&&(v=>{const n=k=>v.filter(x=>x.value===k).length,w=D.plan.narrator;return row("声",[`語り手 ${w?.value?w.value+"性":"1人"}`,n("男")&&`男 ${n("男")}行`,n("女")&&`女 ${n("女")}行`].filter(Boolean).join("・"),isManual(w)||v.some(isManual)?"manual":"auto",()=>go("voices"),rolesNow().map(r=>voiceRoles[r]?.voice).filter(Boolean).join("・")||"男女の声を分けられます")})(Object.values(D.plan.voices||{})),
     row("読み方",readCount(),"",()=>go("readings"),"声の読み間違いを直せます"),
     row("タグ",D.plan.tags.value.join("、")||"なし",D.plan.tags.by,()=>go("tags")),
     row("行の役割",`読まない行 ${skip}`,Object.values(D.plan.roles).some(isManual)?"manual":"auto",()=>go("lines")),
@@ -1491,9 +1640,9 @@ views.post=async()=>{
   if(post){
     const theme=themeOf(D.genre);
     t=postText({post,plan:D.plan,title:D.title,theme:{tags:[],...theme},channel:chans[D.plan.channel?.value],rows:lib.rows});
-    bad=postBlockers(post,lib.rows,speakers);
+    bad=postBlockers(post,lib.rows,castNow());
     if(changed)bad.push("動画を作った後に、台本が変わっています。動画を作り直してください");
-    if(!D.posted&&bad.length)put(el("div","card warnb",el("b","","まだ投稿できません"),bad.map(x=>el("p","al","! "+x)),(post.unregistered.length||post.assets.some(id=>{const r=lib.rows.find(r=>r.id===id);return!r||!usable(r)}))&&btn("素材の出典を記入する ›","link",()=>{libMiss=true;go("library")}),Object.keys(post.speakers).length>0&&btn("声の利用条件を記入する ›","link",()=>go("cast"))));
+    if(!D.posted&&bad.length)put(el("div","card warnb",el("b","","まだ投稿できません"),bad.map(x=>el("p","al","! "+x)),(post.unregistered.length||post.assets.some(id=>{const r=lib.rows.find(r=>r.id===id);return!r||!usable(r)}))&&btn("素材の出典を記入する ›","link",()=>{libMiss=true;go("library")}),Object.keys(post.speakers).length>0&&btn("声の利用条件を記入する ›","link",()=>go(isTalk()?"cast":"voices"))));
     else if(!D.posted&&(!sameCore(post.plan,planCore(D.plan))||post.title!==D.title.trim()||post.genre!==D.genre))put(el("div","card warnb",el("b","","動画に反映していない変更があります"),el("p","s","画像・音・声・作品名などを動画に入れるには、作り直してください。投稿文は、できた動画に使った素材のままです。")));
     if(D.plan.orientation?.value==="portrait"&&post.seconds>180)put(el("p","al",`! ${clock(post.seconds)}あるので、ショートになりません`));
     if([...t.title].length>100)put(el("p","al","! 題名が100文字を超えています"));
@@ -1779,6 +1928,7 @@ views.script=()=>{
     const lost=changeText(v);return`台本を直しました。${lost?`文が無くなった所の音を${lost}つ外しました。`:""}`};
   put(el("p","s","直した後も、画像や音など手で変えた所は引き継ぎます。伏せ字とピー音は、動画を作る時に自動で付きます。"+(themeOf(D.genre).hide_places&&places.length?"市区町村や都道府県の名前は、動画では「N市」のように伏せます。":"")),count,t,
     D.typing!==undefined&&btn("直す前に戻す","link",()=>{delete D.typing;show()}));
+  if(D.memo)put(el("details","card",el("summary","","整える前の文を見る"),el("pre","pre",mask(D.memo))));
   foot(btn("下書き保存","btn2",async()=>{const m=apply();await save();show();say(m+"保存しました。続きはいつでも開けます。")}),
     btn("これでよい","btn",()=>{const m=apply();history.back();if(m)setTimeout(()=>say(m+"動画には、次に作る時から入ります。"),300)}));
 };
@@ -2054,7 +2204,8 @@ views.settings=()=>{
   const alone=Object.keys(themes).filter(g=>genreAt(g)===99);
   if(alone.length)put(el("p","s","チャンネルが無いジャンル"),el("div","list",alone.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))));
   if(genreAt("entertainment")===99)put(el("p","s","話者(掛け合い)"),speakerList());
-  put(el("p","s","その他"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
+  if(Object.keys(voiceRoles).length)put(el("p","s","声(語りの台本)"),el("div","list",Object.keys(voiceRoles).map(roleRow)));
+  put(el("p","s","その他"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","NGの言い換え","",()=>go("softs"),"例: ○体 → 亡骸"),row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
 };
 views.data=async()=>{
   put(topBar("データの整理","台本・素材・投稿の記録は、ここでは消えません"));const now=screen,wait=el("p","s","調べています…");put(wait);
