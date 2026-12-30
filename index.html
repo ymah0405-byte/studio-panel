@@ -377,6 +377,46 @@ function imagePrompt(x,{theme,portrait,talk}){
   return{common,own,rules,text:[...common,"",...own,"",...rules].join("\n")};
 }
 const promptsTogether=list=>["次の画像を、番号の順に1枚ずつ作ってください。1回の返事では1枚だけ作り、私が「次」と送ったら次の番号へ進んでください。","全部の画像で、色合いと画風をそろえてください。","","共通の条件:",...[...list[0].common,...list[0].rules].map(t=>"- "+t),...list.flatMap((p,i)=>["",`【${i+1}枚目】`,...p.own])].join("\n");
+// ---- サムネイル用の指示文 ----
+// 題名を、小さい画面でも読める2行に分ける。言葉の途中では分けない
+function thumbLines(title){
+  const t=title.split("｜")[0].replace(/^【[^】]*】/,"").trim(),cut=t.match(/^(.{2,}?)[、。\s]+(.{2,})$/u);
+  if(cut)return[cut[1],cut[2]];
+  const c=[...t];if(c.length<=5)return[t,""];
+  const kana=x=>/[ぁ-ゖー]/.test(x),spots=[];
+  for(let i=2;i<=c.length-2;i++)if(kana(c[i-1])&&!kana(c[i]))spots.push({i,s:(/[でにはがの]/.test(c[i-1])&&!kana(c[i-2])?0:100)+Math.abs(i-c.length/2)});
+  const at=spots.sort((a,b)=>a.s-b.s)[0]?.i;
+  return at?[c.slice(0,at).join(""),c.slice(at).join("")]:[t,""];
+}
+const THUMB_STYLES={
+  horror:[["brush","赤い筆文字",["文字は、筆で荒く書いた赤い文字。かすれとひび割れを入れ、黒く太い縁と、赤いにじんだ光を付ける。","背景は白黒に近い暗い写真風で、ざらついた質感。色は赤、黒、灰色だけ。"]],
+    ["noise","映像の乱れ",["文字は太い明朝体。黒い文字に赤い縁を付け、少しだけ荒らす。","背景は暗く、古い映像のような横線のノイズと、赤と青緑の色ずれを入れる。"]],
+    ["fill","文字で埋める",["文字は、手書きの乱れた赤い文字に黒い太い縁。同じ言葉を大きさと傾きを変えて何度も重ね、画面からはみ出すほど埋める。","ただし、2行の言葉は1か所だけ特に大きく、はっきり読めるように書く。背景は白黒の粗い写真風。"]]],
+  entertainment:[["pop","明るい太文字",["文字は、丸みのある太いゴシック体。白か黄色の文字に、濃い色の太い縁と影を付ける。","背景は明るいイラスト風。色は3色くらいに絞る。"]],
+    ["news","大事件ふう",["文字は、角ばった極太のゴシック体。黄色と白の文字に黒い太い縁を付け、少し傾ける。","背景は、中心から広がる集中線を入れた明るいイラスト風。"]]]
+};
+const FIGURE=/人影|誰か|何者|幽霊|黒い影|女の人|女が|男が|老婆|老人|後ろ姿/;
+// 台本に出てくるものだけを、主役の候補にする
+function thumbSubjects(a,scenes,talk){
+  const body=scenes.flatMap(s=>s.body).map(n=>speechText(a.lines[n-1])).join("\n"),counts=tagCounts(body);
+  const all=(kind,least,not=()=>false)=>[...counts].filter(([t,n])=>KIND_OF.get(t)===kind&&n>=least&&!not(t)).sort((x,y)=>y[1]-x[1]).map(x=>x[0]),top=(...x)=>all(...x)[0]||"";
+  const place=(talk?"":spotWord(body))||top("場所",talk?2:1),time=top("時間",talk?2:1,t=>WEATHER.has(t)),at=place||(talk?"話の内容に合う場所":"暗く静かな場所");
+  const list=[["place",`場所だけ(${place||"おまかせ"})`,`${at}を、奥まで見通せる構図で大きく見せる。${talk?"":"誰もいない。"}`]];
+  // 物が話の中心かは数だけでは分からないので、初めからは選ばず、候補として出す
+  for(const thing of all("物",2,t=>t==="髪").slice(0,3))list.push(["thing-"+thing,`物(${thing})`,`${thing}を、片側に大きく見せる。背景は${at}。${talk?"":"人は描かない。"}`]);
+  if(!talk&&FIGURE.test(body))list.unshift(["figure","顔の見えない人影",`${at}に立つ、顔が暗くて見えない人影を1人、片側に大きく見せる。`]);
+  return{list,time};
+}
+function thumbPrompt({lines,style,subject,time,genre,portrait,talk}){
+  const words=lines.map(t=>mask(t.trim())).filter(Boolean),size=portrait?"9:16の縦長":"16:9の横長",look=(THUMB_STYLES[genre]||THUMB_STYLES.horror).find(x=>x[0]===style)||(THUMB_STYLES[genre]||THUMB_STYLES.horror)[0];
+  return[`YouTubeのサムネイル画像を、${size}で1枚作ってください。スマートフォンの小さい表示でも、一目で読めるようにします。`,"",
+    ...(words.length?["入れる文字(一字も変えない。足さない。省かない):",...words.map((t,i)=>`${i+1}行目: 「${t}」`),words.length>1?"2行目を一番大きく、1行目はその半分くらいの大きさにする。":"画面の幅いっぱいに、大きく書く。",words.some(t=>t.includes("○"))?"「○」は伏せ字なので、元の字に戻さず「○」のまま書く。":false]:["文字は入れない。"]),"",
+    "絵:",`- 主役: ${subject}`,!!time&&`- 時間: ${time}`,`- 文字と主役は重ねず、${portrait?"上下":"左右"}に分ける。`,"","見た目:",...look[2].map(t=>"- "+t),"","守ること:",
+    "- 右下の隅は動画の長さが表示されるので、文字を置かない。",
+    genre==="horror"?"- 血、傷、遺体、骸骨は描かない。怖い物の正体は見せない。":false,
+    talk?"- 人物とキャラクターは描かない。":false,"- 実在の人物、作品のキャラクター、商品、店、施設に似せない。ロゴと、指定した以外の文字は入れない。"].filter(x=>x!==false).join("\n");
+}
+const thumbFix=lines=>["絵はそのままで、文字だけを直してください。次のとおり、一字も変えずに書いてください。",...lines.map(t=>mask(t.trim())).filter(Boolean).map((t,i)=>`${i+1}行目: 「${t}」`)].join("\n");
 // ---- 動画の一時置き場(GitHubの作業結果)の整理 ----
 const ROOM=500,mb=b=>b/1048576; // 無料プランの上限の目安(MB)
 const videoMb=(seconds,talk)=>Math.ceil(seconds/60*(talk?6:13)); // できる動画の大きさの見積もり
@@ -797,6 +837,7 @@ views.work=async()=>{
   const written=D.r.a.lines.map(l=>l.match(/^#\s*BGM:\s*(.+)/)).find(Boolean);
   put(el("div","list",
     row("題名",mask(D.plan.post_title.value),D.plan.post_title.by,()=>go("title")),
+    row("サムネ",mask(thumbOf().lines.filter(Boolean).join(" / ")),"",()=>go("thumb"),"Gemini用の指示文を作れます"),
     talk&&row("話者",Object.keys(castOf(D.plan)).map(n=>`${mask(n)} ${(D.r.a.speakers.find(s=>s[0]===n)||[0,0])[1]}`).join("・"),"auto",()=>go("cast"),Object.values(castOf(D.plan)).map(x=>x.voice).join("・")+" の声"),
     talk&&row("向き",D.plan.orientation.value==="portrait"?"縦長(ショート)":"横長",D.plan.orientation.by,()=>go("shape")),
     talk&&row("画像",imgs.length===1?imgs[0].plain?"明るい無地の背景":"背景1枚":`背景${imgs.length}枚`,byImg,()=>go("images"),imgs.length===1?"見せ場で変えられます":""),
@@ -910,7 +951,7 @@ views.post=async()=>{
     if([...t.title].length>100)put(el("p","al","! 題名が100文字を超えています"));
     if([...t.description].length>5000)put(el("p","al","! 説明文が5000文字を超えています。書き出しを短くしてください"));
     const card=(name,text,note,more)=>{const pre=el("p","pre",text),c=btn("コピー","link",()=>copy(text,pre));c.disabled=bad.length>0;return el("div","card",el("div","hd",el("b","",name),c),pre,note&&el("p","s",note),more)};
-    texts.append(card("題名",t.title,"",btn("変更する","link",()=>go("title"))),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
+    texts.append(card("題名",t.title,"",[btn("変更する","link",()=>go("title")),btn("サムネイルの指示文を作る ›","link",()=>go("thumb"))]),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
     texts.append(el("p","s","YouTubeの投稿画面では、「改変されたコンテンツ」と「子ども向け」の質問に、内容に合わせて答えてください。"));
   }
   const day=input(D.posted||today(),"date"),url=input(w.url||"","url");url.placeholder="https://youtu.be/…";
@@ -1004,6 +1045,29 @@ views.prompts=({scene}={})=>{
       el("div","two",btn("コピー","btn2",()=>copy(area.value,area)),btn("できた画像を貼る","btn2",()=>go("asset",{type:"image",scene:p.line}))));
     box.open=open;put(box);if(scene&&open)setTimeout(()=>box.scrollIntoView(),0);
   });
+};
+// サムネイル: 直した内容は、この作品を開いている間だけ残る。題名を変えたら文字も決め直す
+const thumbOf=()=>{
+  const title=D.plan.post_title.value,genre=THUMB_STYLES[D.genre]?D.genre:"horror",x=thumbSubjects(D.r.a,D.r.scenes,isTalk()),t=D.thumb||={};
+  if(t.title!==title){t.title=title;t.lines=thumbLines(title)}
+  if(!THUMB_STYLES[genre].some(s=>s[0]===t.style))t.style=THUMB_STYLES[genre][0][0];
+  if(!x.list.some(s=>s[0]===t.subject))t.subject=x.list[0][0];
+  return{lines:t.lines,style:t.style,subject:t.subject,styles:THUMB_STYLES[genre],subjects:x.list,time:x.time,genre};
+};
+views.thumb=()=>{
+  if(!D)return go("home",null,true);
+  const now=thumbOf(),area=el("textarea","tall"),portrait=D.plan.orientation?.value==="portrait",one=input(now.lines[0]),two=input(now.lines[1]||""),note=el("p","al");note.style.whiteSpace="pre-line";
+  const fill=()=>{const t=thumbOf();D.thumb.lines=[one.value,two.value];area.value=thumbPrompt({...t,lines:D.thumb.lines,subject:t.subjects.find(s=>s[0]===t.subject)[2],portrait,talk:isTalk()});
+    const long=D.thumb.lines.some(l=>[...l.trim()].length>12),hidden=D.thumb.lines.some(l=>mask(l)!==l);
+    note.textContent=[long&&"! 1行が12文字を超えると、小さい画面で読みにくくなります",hidden&&"! 伏せ字の対象は「○」にして渡します"].filter(Boolean).join("\n");note.hidden=!note.textContent};
+  one.oninput=two.oninput=fill;
+  const pick=(name,list)=>el("div","chips",list.map(([v,t])=>btn(t,D.thumb[name]===v?"on":"",()=>{D.thumb[name]=v;const y=scrollY;show();scrollTo(0,y)})));
+  put(topBar("サムネイル",mask(D.title)),el("p","s","Geminiアプリに貼ると、文字入りのサムネイルを作れます。"),field("1行目(小さめ)",one),field("2行目(一番大きく)",two),note,
+    el("p","s","見た目"),pick("style",now.styles),el("p","s","主役(台本に出てくるものから選びました)"),pick("subject",now.subjects),
+    portrait&&el("p","al","! 縦長(ショート)では、自作のサムネイルを使えないことがあります"));
+  fill();const fix=btn("文字が違った時に送る文をコピー","btn2",()=>copy(thumbFix(D.thumb.lines),fix));
+  put(el("details","card",el("summary","","指示文を見る・直す"),area),el("div","two",fix),el("p","s","できた画像の文字は、投稿の前に必ず見比べてください。サムネイルは、YouTubeの投稿画面で設定します。"));
+  const c=btn("指示文をコピー","btn",()=>copy(area.value,area));foot(c);
 };
 views.images=()=>{
   if(!D)return go("home",null,true);

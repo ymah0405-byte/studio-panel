@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -160,4 +160,20 @@ test("ホラーの題名: 掲示板の怖い話の口調にし、出たものや
   assert.equal(X.decide({text:"【怪談】私の付けた題名\n"+text,known:"私の付けた題名"}).titles.filter(x=>/私の付けた題名/.test(x)).length,1);
   assert.match(X.decide({text:"廊下を歩いた。\n廊下は暗い。\n204号室の前で止まった。"}).titles[0],/204号室/);
   assert.ok(X.decide({text:"静かだった。\n赤い人形が笑った。"}).titles.every(x=>/｜怪談朗読$/.test(x)));
+});
+test("サムネイル: 題名を言葉の切れ目で2行に分ける",()=>{
+  const f=t=>J(X.thumbLines(t));
+  assert.deepEqual(f("あの廃校舎、何だったんだ｜怪談朗読"),["あの廃校舎","何だったんだ"]);
+  assert.deepEqual(f("廃校舎で変なもの見たやついる？｜怪談朗読"),["廃校舎で","変なもの見たやついる？"]);
+  assert.deepEqual(f("【怪談】届かない手紙"),["届かない","手紙"]);assert.deepEqual(f("廃校舎"),["廃校舎",""]);
+});
+test("サムネイル: 台本に出るものだけを主役にし、伏せ字と禁止の決まりを必ず入れる",()=>{
+  const make=text=>{const r=X.decide({text});return X.thumbSubjects(r.a,r.scenes,r.plan.form==="dialogue")};
+  assert.deepEqual(J(make("廃校舎に入った。\n廃校舎は静かだ。").list.map(x=>x[0])),["place"]);
+  const s=make("廃校舎に入った。\n奥に人影が見えた。");assert.equal(s.list[0][0],"figure");assert.match(s.list[0][2],/廃校舎/);
+  const p=X.thumbPrompt({lines:["あの学校の","自殺の噂"],style:"brush",subject:s.list[0][2],time:"夜",genre:"horror"});
+  assert.doesNotMatch(p,/自殺/);assert.match(p,/2行目: 「自○の噂」/);assert.match(p,/元の字に戻さず/);assert.match(p,/血、傷、遺体、骸骨は描かない/);assert.match(p,/16:9/);
+  assert.doesNotMatch(X.thumbFix(["自殺"]),/自殺/);assert.doesNotMatch(p,/\n\n\n|\n- [^\n]*\n\n- /);
+  const q=X.thumbPrompt({lines:["お昼",""],style:"brush",subject:"食堂",genre:"entertainment",talk:true,portrait:true});
+  assert.match(q,/9:16/);assert.match(q,/ゴシック体/);assert.match(q,/人物とキャラクターは描かない/);assert.doesNotMatch(q,/2行目/);
 });
