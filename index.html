@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src https://api.github.com;img-src blob: data:;media-src blob:">
 <meta name="color-scheme" content="only light">
-<meta name="theme-color" content="#f5f4fc">
+<meta name="theme-color" content="#070c20">
 <title>動画メーカー</title>
 <style>
 /* 明るい配色が標準。設定で暗い配色に変えられる */
@@ -10,6 +10,7 @@
 :root.dark{color-scheme:dark;--bg:#0a1024;--sky:#141d42;--card:#131b36;--fg:#eceefa;--sub:#bcc3dd;--line:#28325a;--act:#aab6ff;--act2:#cba9f5;--night:#8f9ff0;--on:#0b1230;--soft:#222c57;--mint:#7bd8b8;--mints:#17372f;--warn:#f2bd74;--warns:#352a18;--ma:#f5a8c8;--mas:#43233a;--ng:#ff9c92;--brush:#9a6fdc;--sh:none}
 *{box-sizing:border-box}[hidden]{display:none!important}html{background:var(--bg)}
 body{margin:0 auto;min-height:100vh;background:linear-gradient(var(--sky),var(--bg) 240px) no-repeat,var(--bg);color:var(--fg);font:17px/1.65 "Noto Sans JP","Noto Sans CJK JP","Hiragino Sans","BIZ UDPGothic",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%;max-width:560px;padding:20px 16px 160px;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
+#open{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 32px 8vh;color:#fff;background:linear-gradient(175deg,#070c20,#121a45 55%,#44306f);transition:opacity .35s}#open.end{opacity:0;pointer-events:none}#open b{font-size:34px;line-height:1.3;letter-spacing:.1em;margin-right:-.1em}#open i{width:210px;height:10px;margin:8px 0 44px;background:linear-gradient(90deg,#a77bea,#c9a5f5 60%,transparent);clip-path:polygon(0 60%,30% 15%,100% 0,72% 55%,8% 100%)}#open div{width:210px;height:4px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}#open u{display:block;height:100%;border-radius:4px;background:#d9c6fa;transform:scaleX(.04);transform-origin:left;transition:transform .25s}#open span{margin-top:14px;font-size:15px;color:#dfe3f7;font-variant-numeric:tabular-nums}@keyframes openb{from{opacity:0;transform:translateY(8px)}}@keyframes openi{from{transform:scaleX(0)}}@media(prefers-reduced-motion:no-preference){#open b{animation:openb .45s ease-out both}#open i{transform-origin:left;animation:openi .5s .1s ease-out both}}
 h1{font-size:24px;line-height:1.3;letter-spacing:.02em;margin:4px 0 0}h1::after{content:"";display:block;width:76px;height:5px;margin-top:5px;background:linear-gradient(90deg,var(--brush),transparent);clip-path:polygon(0 60%,30% 15%,100% 0,72% 55%,8% 100%)}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}button:disabled{cursor:default}:focus-visible{outline:2px solid var(--act);outline-offset:2px}
 small{display:block;color:var(--sub);font-size:14px;line-height:1.5}em{font-style:normal;font-size:14px}.s{color:var(--sub);font-size:15px;margin:14px 2px 6px}.warn,.al{color:var(--warn)}.go,a,.link{color:var(--act)}.au{color:var(--sub)}.ma{color:var(--ma)}
 .al{display:block;font-size:15px;margin:4px 0;padding:4px 0;min-height:32px;width:100%}.link{display:block;padding:11px 2px;font-size:16px;font-weight:500}
@@ -37,6 +38,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 #msg{max-width:560px;margin:auto;padding:10px 16px;font-size:15px;border-bottom:1px solid var(--line);white-space:pre-wrap}#msg.ng{color:var(--ng)}summary{min-height:32px}
 @media(prefers-reduced-motion:no-preference){button{transition:opacity .15s,background-color .15s}}
 </style></head><body>
+<div id="open" role="status"><b>動画メーカー</b><i></i><div><u></u></div><span>読み込んでいます</span></div>
 <main id="view"></main>
 <div id="bar"><div id="msg" role="status" hidden></div><div id="foot"></div><nav id="nav"><button data-v="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>ホーム</button><button data-v="library"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 2.5L16 12l4.500 4"/></svg>素材</button><button data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>分析</button><button data-v="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg>設定</button></nav></div>
 <script>
@@ -884,8 +886,8 @@ async function check(){const was=head;await refresh();const changed=head!==was;i
 const sure=()=>verified?Promise.resolve(false):checking||=check().finally(()=>checking=null);
 async function begin(){
   loading=true;show();const kept=await openKept();
-  if(!kept){try{await loadAll()}finally{show()}return}
-  loading=false;verified=false;show();await confirmNew();
+  if(!kept){try{await loadAll()}catch(e){opened(true);throw e}finally{show()}opened();return}
+  loading=false;verified=false;show();opened();await confirmNew();
 }
 async function confirmNew(){
   try{const changed=await sure();if(changed||waiting){waiting=false;show()}}
@@ -896,13 +898,13 @@ async function loadAll(){
   try{await loadParts();verified=true;sweepKept()}catch(e){tree=new Map();throw e}finally{loading=false} // 途中で止まったら、欠けたまま使わない
 }
 async function loadParts(){
-  await refresh();
+  opening(.08);await refresh();opening(.2);
   if(!tree.has("studio.py"))throw new Error("リポジトリが違うようです。名前を確認してください。");
   await readParts();
 }
 const partFiles=()=>[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/[^/]+\.(csv|json)|brain\/(ng_allow\.txt|places\.csv|works\.csv|stats\.csv))$/.test(p));
 async function readParts(){
-  await Promise.all(partFiles().map(bytesOf)); // まとめて取り寄せ、下で決まった順に読む
+  const parts=partFiles();let done=0;await Promise.all(parts.map(p=>bytesOf(p).then(()=>opening(.2+.8*++done/parts.length)))); // まとめて取り寄せ、下で決まった順に読む
   allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);places=(await table("brain/places.csv",["place","shown"])).rows.filter(r=>r.place&&r.shown);
   await loadTables();
   alias=Object.fromEntries(parseCsv(await read("library/tag_alias.csv")||"").filter(r=>r[0]&&r[1]&&r[0]!=="from"));
@@ -945,7 +947,10 @@ const ICONS={paste:"M12 5v14M5 12h14",horror:"M20 14.500A8.500 8.500 0 1 1 9.500
 const icon=name=>{const n="http://www.w3.org/2000/svg",s=document.createElementNS(n,"svg"),p=document.createElementNS(n,"path");s.setAttribute("viewBox","0 0 24 24");s.setAttribute("aria-hidden","true");p.setAttribute("d",ICONS[name]||ICONS.entertainment);s.append(p);return s};
 // 配色は端末ごとに覚える。初めは明るい方
 const isDark=()=>{try{return localStorage.getItem("look")==="dark"}catch(e){return false}};
-const paint=()=>{document.querySelector("meta[name=color-scheme]").content=isDark()?"dark":"only light";document.documentElement.className=isDark()?"dark":"";document.querySelector("meta[name=theme-color]").content=isDark()?"#141d42":"#f5f4fc"};
+const paint=()=>{document.querySelector("meta[name=color-scheme]").content=isDark()?"dark":"only light";document.documentElement.className=isDark()?"dark":"";document.querySelector("meta[name=theme-color]").content=$("open")?"#070c20":isDark()?"#141d42":"#f5f4fc"};
+// 開いた時だけの画面。進み具合は、本当に読み終えた数で出す。一瞬で終わる時も、ちらつかないよう0.6秒は出す
+const opening=p=>{const o=$("open");if(!o||o.className)return;o.querySelector("u").style.transform=`scaleX(${p})`;o.querySelector("span").textContent=`読み込んでいます ${Math.round(p*100)}%`};
+const opened=now=>{const o=$("open");if(!o||o.className)return;setTimeout(()=>{if(o.className)return;o.className="end";setTimeout(()=>{o.remove();paint()},380)},now?0:Math.max(0,600-performance.now()))};
 const row=(k,v,by,fn,sub)=>{const b=btn("","row",fn);b.append(el("span","k",k),el("span","v",v,sub&&el("small","",sub)),by?el("em",by==="manual"?"ma":"au",by==="manual"?"変更済み":"自動"):"",el("i","",fn?"›":""));if(!fn)b.disabled=true;return b};
 const chips=(list,now,fn)=>el("div","chips",list.map(([v,t])=>btn(t,v===now?"on":"",()=>fn(v))));
 const field=(label,input)=>el("label","",label,input);
@@ -2202,5 +2207,6 @@ for(const b of $("nav").children)b.onclick=()=>go(b.dataset.v);
 onpopstate=show;onbeforeunload=e=>{if(D?.dirty||D?.typing!==undefined)e.preventDefault()};
 try{cfg=JSON.parse(localStorage.getItem("studio"))||{}}catch(e){cfg={}}
 history.replaceState({name:"home"},"");
-guard(()=>cfg.token?begin():show());
+setTimeout(()=>opened(true),15000); // 通信が止まっていても、設定は開けるようにする
+guard(()=>{if(cfg.token)return begin();show();opened()});
 </script></body></html>
