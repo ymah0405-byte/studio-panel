@@ -60,8 +60,10 @@ function analyze(text,keepSide=false){
   const lines=splitLines(text).map(l=>l.trim()),filled=lines.map((l,i)=>l?i:-1).filter(i=>i>=0);
   const names=new Map();
   for(const l of lines){const m=!URL_LINE.test(l)&&l.match(SPEECH);if(m)names.set(m[1],(names.get(m[1])||0)+1)}
-  const speakers=[...names].filter(([,n])=>n>=3).sort((a,b)=>b[1]-a[1]),talk=speakers.reduce((n,s)=>n+s[1],0);
-  const dialogue=speakers.length>=2&&talk>=6&&talk>=filled.length*0.3,who=new Set(speakers.map(s=>s[0]));
+  // ほとんどの行が「名前：」なら、短い台本でも掛け合いとみなす
+  const total=[...names.values()].reduce((n,x)=>n+x,0),dense=total>=filled.length*0.6;
+  const speakers=[...names].filter(([,n])=>n>=(dense?2:3)).sort((a,b)=>b[1]-a[1]),talk=speakers.reduce((n,s)=>n+s[1],0);
+  const dialogue=speakers.length>=2&&talk>=(dense?4:6)&&talk>=filled.length*0.3,who=new Set(speakers.map(s=>s[0]));
   const nums=lines.map((l,i)=>NUM_HEAD.test(l)?i:-1).filter(i=>i>=0);
   const numbered=new Set(nums.length>=2&&/^[1１](?![0-9０-９])/.test(lines[nums[0]])?nums:[]);
   const isHead=i=>{const l=lines[i];return !isCommand(l)&&(/^■/.test(l)||/^#{1,6}\s/.test(l)||EPISODE.test(l)&&l.length<=30||numbered.has(i)||KNOWN_HEADS.includes(l))};
@@ -97,16 +99,16 @@ function analyze(text,keepSide=false){
 const isBody=(lines,roles,n)=>{const l=lines[n-1];return !!l&&(roles[n]||"body")==="body"&&!isCommand(l)&&l!=="---"&&!l.startsWith("## ")};
 const speechText=l=>{const m=l.match(SPEECH);return m?m[2]:l};
 // 見出しごとに1場面。見出しが無ければ長さで分ける。extra は手で足した切れ目
-function buildScenes(lines,roles,extra=[]){
+function buildScenes(lines,roles,extra=[],single=false){
   const starts=[];const heads=lines.some((_,i)=>roles[i+1]==="heading");
   let size=0,count=0,blank=false;const cut=new Set(extra);
   for(let n=1;n<=lines.length;n++){
     if(roles[n]==="heading"){starts.push([n,headName(lines[n-1])||"場面"]);continue}
     if(!lines[n-1]){blank=true;continue}
     if(!isBody(lines,roles,n))continue;
-    if(!starts.length)starts.push([n,heads?"冒頭":"場面1"]),size=0,count=1;
+    if(!starts.length)starts.push([n,heads?"冒頭":single?"背景":"場面1"]),size=0,count=1;
     else if(cut.has(n))starts.push([n,starts[starts.length-1][1].replace(/ その\d+$/,"")+" その2"]),size=0;
-    else if(!heads&&(size>=450&&blank||size>=700&&/[。」]$/.test(lines[n-2]||"")))starts.push([n,"場面"+(++count)]),size=0;
+    else if(!heads&&!single&&(size>=450&&blank||size>=700&&/[。」]$/.test(lines[n-2]||"")))starts.push([n,"場面"+(++count)]),size=0;
     size+=lines[n-1].length;blank=false;
   }
   const used=new Set(),out=[];
@@ -118,6 +120,31 @@ function buildScenes(lines,roles,extra=[]){
     used.add(v);out.push({line,name:v,body});
   });
   return out;
+}
+// 掛け合いの本文の行に、話者を割り当てる。名前の無い続きの行は直前の人
+function speechOf(a,flat){
+  const out={};let who=null;const first=Object.values(a.speech).find(Boolean)||a.speakers[0]?.[0];
+  a.lines.forEach((_,i)=>{const n=i+1;if(a.speech[n])who=a.speech[n];if(isBody(a.lines,flat,n))out[n]=who||first});
+  return out;
+}
+// 「第1話」のような区切りごとに、台本をそのまま切り出す
+function episodes(text){
+  const raw=splitLines(text),a=analyze(text),out=[];if(a.form!=="dialogue")return[];
+  let now=null;
+  raw.forEach((l,i)=>{const t=l.trim();
+    if(a.roles[i+1]==="heading"&&EPISODE.test(t.replace(/^[#■\s]+/,""))){now={name:headName(t),no:t.replace(/^[#■\s]+/,"").match(EPISODE)[0],lines:[]};out.push(now)}
+    else if(a.roles[i+1]==="skip"&&/^[#■]/.test(t))now=null; // 「今後の展開」など
+    if(now)now.lines.push(l)});
+  const list=out.map(e=>({name:e.name,no:e.no,text:e.lines.join("\n").trimEnd()+"\n"}));
+  return list.length>1&&list.every(e=>analyze(e.text).form==="dialogue")?list:[];
+}
+// 登録の無い話者に、声と色を仮に決める
+const VOICES=["四国めたん","ずんだもん","春日部つむぎ","雨晴はう","波音リツ","玄野武宏","白上虎太郎","青山龍星","冥鳴ひまり","九州そら"];
+const NICK={めたん:"四国めたん",つむぎ:"春日部つむぎ",はう:"雨晴はう",リツ:"波音リツ",龍星:"青山龍星",ひまり:"冥鳴ひまり",そら:"九州そら"};
+function newSpeaker(name,taken){
+  const own=VOICES.find(v=>v===name||v===NICK[name]),free=["玄野武宏","青山龍星","春日部つむぎ","九州そら","白上虎太郎"].filter(v=>!taken.some(x=>x.voice===v));
+  const color=["#2f7fc4","#d9772b","#8a5cc2","#2b9a86","#c24545"].filter(c=>!taken.some(x=>x.color===c));
+  return{voice:own||free[0]||"玄野武宏",color:color[0]||"#2f7fc4",chara:"",chara_open:"",checked:""};
 }
 // 章が長い時に、画像を変えるとよい行を1つ勧める
 function suggestCut(lines,scene){
@@ -188,18 +215,23 @@ function keyWord(text,rules={}){
   const score=x=>x.n*2+(x.like?4:0)+(x.phrase?2:0);
   return [...counts].sort(([,a],[,b])=>score(b)-score(a)||a.order-b.order)[0]?.[0]||"";
 }
+const CONNECT=/^(しかも|そして|つまり|でも|だから|それに|ちなみに|あと|じゃあ|いや|違う)/;
 function titles(a,roles,genre,rules){
-  const body=a.lines.filter((_,i)=>isBody(a.lines,roles,i+1)).map(speechText),text=body.join("\n");
+  const said=a.lines.map((l,i)=>[i+1,l]).filter(([n])=>isBody(a.lines,roles,n)),body=said.map(x=>speechText(x[1])),text=body.join("\n");
+  const lead=a.speakers.some(x=>x[0]==="ずんだもん")?"ずんだもん":a.speakers[0]?.[0],by=a.form==="dialogue"?speechOf(a,roles):null;
   const head=genre==="entertainment"&&a.speakers[0]?(a.speakers.some(x=>x[0]==="ずんだもん")?"【ずんだもん】":"【掛け合い】"):"【怪談】",key=keyWord(a.lines.filter((_,i)=>isBody(a.lines,roles,i+1)).map(l=>speechText(l)).join("\n"),rules);
   const out=[];if(a.title)out.push(/^【/.test(a.title)?a.title:head+a.title);
   if(genre==="entertainment"){
-    if(key)for(const l of body)if(l.includes(key)&&l.length>=key.length+4&&l.length<=36)out.push(head+l.replace(/。$/,""));
+    const lead_said=new Set(said.filter(([n])=>!by||by[n]===lead).map(x=>speechText(x[1])));
+    if(key)for(const l of body)if(l.includes(key)&&l.length>=key.length+4&&l.length<=36&&!CONNECT.test(l)&&(!by||lead_said.has(l)))out.push(head+l.replace(/。$/,""));
   }else for(const m of text.matchAll(/「([^「」]{4,14})」/g)){
     if(/[一-龯]/.test(m[1])&&!/[。、…！？!?]|(です|ます|した|ない|から|ね|よ|か|た|て|ぞ|ろ|い|る|う)$/.test(m[1]))out.push(head+m[1]);
     else if(/[を][^。、…！？]+る$/.test(m[1])&&/[一-龯]/.test(m[1]))out.push(head+m[1]);
   }
   if(key)out.push(head+key);
-  return{list:[...new Set(out)].slice(0,5),key};
+  // 「ゆっくり」はAquesTalkの声を指す言葉なので、VOICEVOXの間は題名に使わない
+  const plain=t=>genre==="entertainment"?t.replace(/【ゆっくり】/,"【掛け合い】").replace(/ゆっくり(?=掛け合い|解説|実況|茶番)/g,""):t;
+  return{list:[...new Set(out.map(plain))].slice(0,5),key};
 }
 const shortTitle=t=>t.replace(/^【[^】]*】/,"").trim().slice(0,20)||"無題";
 // ---- 似た台本 ----
@@ -220,7 +252,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   const flat=Object.fromEntries(Object.entries(roles).map(([n,r])=>[n,r.value]));
   const all=a.lines.filter((_,i)=>isBody(a.lines,flat,i+1)).map(speechText).join("\n"),scary=(all.match(/怪|霊|呪|気味|血|死|闇|影|恐|怖|悪寒|異様|幽|不気味/g)||[]).length;
   genre=genre||(a.form==="dialogue"?"entertainment":"horror");
-  const scenes=buildScenes(a.lines,flat,extra),busy=new Map(),images=rows.filter(r=>r.type==="image"),generic=[];
+  const talk=a.form==="dialogue",scenes=buildScenes(a.lines,flat,extra,talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),generic=[];
   const before=new Map((old.scenes||[]).filter(s=>isManual(s.image)).map(s=>[s.name,s.image]));
   for(const s of scenes)if(before.has(s.name))busy.set(before.get(s.name).value,1);
   for(const s of scenes){
@@ -231,9 +263,13 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   }
   const t=titles(a,flat,genre,rules);
   if(known&&genre==="horror")t.list=[...new Set(["【怪談】"+known,...t.list])]; // 既存の作品は今の題名を優先
+  else if(known&&old.series)t.list=[...new Set([`【${a.speakers.some(x=>x[0]==="ずんだもん")?"ずんだもん":"掛け合い"}】${known}｜${old.series}`.slice(0,100),...t.list])];
   const counts=[...tagCounts(all)].filter(x=>x[1]>=2).sort((x,y)=>y[1]-x[1]).slice(0,6).map(x=>x[0]);
   const plan={version:1,form:a.form,roles,scenes:scenes.map(({line,name,image})=>image?{line,name,image}:{line,name})};
-  plan.orientation=isManual(old.orientation)?old.orientation:auto("landscape");
+  const chars=[...all.replace(/\n/g,"")].length,count=all.split("\n").filter(Boolean).length,seconds=Math.round(talk?chars/6+count*0.5+1:chars/6+count*0.75);
+  if(talk)plan.speech=speechOf(a,flat);
+  // ショートは3分まで。見積もりの誤差を見て、2分40秒までを縦長にする
+  plan.orientation=talk&&isManual(old.orientation)?old.orientation:auto(talk&&seconds<=160?"portrait":"landscape");
   plan.post_title=isManual(old.post_title)?old.post_title:auto(t.list[0]||"無題");
   plan.tags=isManual(old.tags)?old.tags:auto(counts);
   if(isManual(old.channel))plan.channel=old.channel;else if(channel)plan.channel=auto(channel);
@@ -248,8 +284,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
     const r=rows.filter(r=>r.type==="se"&&usable(r)&&tagsOf(r).includes(c.tag)).sort((x,y)=>usedCount(x)-usedCount(y))[0];return r?{line:c.line,asset:auto(r.id)}:null}).filter(Boolean);
   for(const s of fixed.values())if(!plan.sounds.includes(s))plan.sounds.push(s);
   plan.sounds.sort((x,y)=>x.line-y.line);
-  const n=[...all.replace(/\n/g,"")].length,sentences=all.split("\n").length;
-  return{plan,a,flat,scenes,titles:t.list,genre,cues,generic,seconds:Math.round(n/6+sentences*0.75),weak:genre==="horror"&&scary<3,
+  return{plan,a,flat,scenes,titles:t.list,genre,cues,generic,seconds,weak:genre==="horror"&&scary<3,
     mixed:/[0-9]{2,}/.test(all)&&/[一二三四五六七八九〇]{3,}/.test(all)};
 }
 // 台本を直した時、手で変えた役割を同じ文の行へ移す
@@ -260,7 +295,7 @@ function moveManual(oldText,newText,plan){
 }
 // ==== 判定ここまで ====
 const $=i=>document.getElementById(i);
-const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids.flat())if(k!==null&&k!==undefined&&k!==false)e.append(k);return e};
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids.flat())if(k!==null&&k!==undefined&&k!==false&&k!==0)e.append(k);return e};
 const btn=(text,cls,fn)=>{const b=el("button",cls,text);b.type="button";b.onclick=()=>guard(fn,b);return b};
 let toastTimer;
 function say(t,ng){$("msg").textContent=t;$("msg").className=ng?"ng":"";$("msg").hidden=!t;clearTimeout(toastTimer);if(t&&!ng)toastTimer=setTimeout(()=>$("msg").hidden=true,5000)}
@@ -327,7 +362,7 @@ async function table(path,cols){
   return{cols:[...first,...cols.filter(c=>!first.includes(c))],rows:rest.filter(r=>r.some(Boolean)).map(r=>({...Object.fromEntries(cols.map(c=>[c,""])),...Object.fromEntries(first.map((c,i)=>[c,r[i]||""]))}))};
 }
 const toCsv=t=>csvLine(t.cols)+t.rows.map(r=>csvLine(t.cols.map(c=>r[c]||""))).join("");
-let lib={rows:[]},sites={rows:[]},works={rows:[]},chans={},themes={};
+let speakers={},lib={rows:[]},sites={rows:[]},works={rows:[]},chans={},themes={};
 async function loadAll(){
   await refresh();
   if(!tree.has("studio.py"))throw new Error("リポジトリが違うようです。名前を確認してください。");
@@ -340,12 +375,12 @@ async function loadAll(){
     if(c)chans[c[1]]=JSON.parse(await read(p));if(t)themes[t[1]]=JSON.parse(await read(p));
   }
 }
-async function loadTables(){[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
+async function loadTables(){speakers=JSON.parse(await read("library/speakers.json")||"{}");[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
 const workIds=()=>[...new Set([...tree.keys()].map(p=>(p.match(/^projects\/([^/]+)\/script\.txt$/)||[])[1]).filter(Boolean))];
 const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-")};
 const channelFor=genre=>Object.keys(chans).find(k=>chans[k].genres.includes(genre))||"";
 const GENRE={horror:"ホラー",entertainment:"エンタメ"},genreName=g=>GENRE[g]||g||"未設定";
-const minutes=s=>s<90?`約${Math.round(s/5)*5}秒`:`約${Math.round(s/60)}分`;
+const minutes=s=>s<90?`約${Math.round(s/5)*5}秒`:s<600?`約${Math.floor(Math.round(s/30)/2)}分${Math.round(s/30)%2?"半":""}`:`約${Math.round(s/60)}分`;
 // ---- 画面の移動(端末の戻るボタンに対応) ----
 const views={};
 function go(name,arg,replace){history[replace?"replaceState":"pushState"]({name,arg},"");show()}
@@ -365,6 +400,13 @@ const input=(value="",type="text")=>{const i=el("input");i.type=type;if(type!=="
 const select=(list,now)=>{const s=el("select");for(const [v,t] of list){const o=el("option","",t);o.value=v;s.append(o)}s.value=now;return s};
 const picture=(path,box)=>{const i=el("img");i.alt="";fileUrl(path).then(u=>u?i.src=u:0,()=>0);return i};
 // ---- 作品(編集中のもの) ----
+const isTalk=()=>D.plan.form==="dialogue",isPic=r=>r.type==="image"||r.type==="chara";
+// 掛け合いの話者。登録が無い人は、声と色を仮に決める(保存した時に登録する)
+function castOf(plan){
+  const out={};for(const n of Object.keys(plan.speech||{}).sort((a,b)=>a-b)){const name=plan.speech[n];if(!out[name])out[name]=speakers[name]||null}
+  const all=[...Object.values(out).filter(Boolean)];for(const name of Object.keys(out))if(!out[name])all.push(out[name]=newSpeaker(name,all));
+  return out;
+}
 let D=null; // {id,isNew,text,old,plan,title,titleBy,genre,genreBy,extra,dirty,similar,...}
 const planOf=id=>`projects/${id}/plan.json`;
 const themeOf=g=>themes[g]||{};
@@ -373,7 +415,7 @@ const fileFor=(id,name)=>{const ex=["jpg","jpeg","png","webp"];
 const rootFile=name=>["jpg","jpeg","png","webp"].map(e=>`images/${name}.${e}`).find(p=>tree.has(p))||"";
 const onDisk=r=>tree.has("library/"+r.file);
 function redo(){ // 自動の項目だけ決め直す
-  const rows=lib.rows.filter(onDisk),r=decide({text:D.text,old:D.plan||{},genre:D.genreBy==="manual"?D.genre:"",rows,channel:"",rules:themeOf(D.genre||"horror").title_rules,extra:D.extra,known:D.isNew?"":D.title,
+  const rows=lib.rows.filter(onDisk),r=decide({text:D.text,old:D.plan||{},genre:D.genreBy==="manual"?D.genre:"",rows,channel:"",rules:themeOf(D.genre||"horror").title_rules,extra:D.extra,known:D.known||(D.isNew?"":D.title),
     hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});
   D.genre=r.genre;D.plan=r.plan;D.r=r;
   if(!isManual(D.plan.channel)){const c=channelFor(D.genre);if(c)D.plan.channel=auto(c);else delete D.plan.channel}
@@ -382,7 +424,7 @@ function redo(){ // 自動の項目だけ決め直す
 function useSaved(){ // 保存済みの設計書はそのまま使い、表示に要る情報だけ計算する
   const plan=D.plan;redo();const fresh=D.r;D.plan=plan;
   D.r={...fresh,flat:Object.fromEntries(Object.entries(plan.roles).map(([n,x])=>[n,x.value]))};
-  D.r.scenes=buildScenes(D.r.a.lines,D.r.flat,D.extra);
+  D.r.scenes=buildScenes(D.r.a.lines,D.r.flat,D.extra,plan.form==="dialogue");
 }
 function sceneState(s){
   const p=D.plan.scenes.find(x=>x.line===s.line),id=p?.image?.value;
@@ -393,7 +435,7 @@ function sceneState(s){
   const tag=lib.rows.filter(r=>r.type==="image"&&r.commercial!=="no"&&r.tags.split(";").includes(s.name)&&onDisk(r)).sort((a,b)=>!!missing(a).length-!!missing(b).length||usedCount(a)-usedCount(b))[0];
   if(tag)return{r:tag,path:"library/"+tag.file,by:"auto",trial:!usable(tag)};
   const root=rootFile(s.name);if(root)return{path:root,name:"共通の画像",trial:true};
-  return{ng:"画像なし"};
+  return isTalk()?{plain:true}:{ng:"画像なし"};
 }
 const banned=()=>{const ids=[...D.plan.scenes.map(s=>s.image?.value),D.plan.bgm?.value,...D.plan.sounds.map(s=>s.asset.value)];return lib.rows.filter(r=>ids.includes(r.id)&&r.commercial==="no")};
 const goneSound=()=>[D.plan.bgm?.value,...D.plan.sounds.map(s=>s.asset.value)].filter(Boolean).some(id=>!lib.rows.some(r=>r.id===id&&onDisk(r)));
@@ -404,12 +446,22 @@ function notices(){
   if(goneSound())out.push(["選んだ音の素材が見つかりません","sound",true]);
   const g=st.filter(x=>x[1].generic&&x[1].by==="auto");if(g.length)out.push([`${g.length}場面は合う画像がなく、汎用背景を使います`,"images"]);
   if(st.some(x=>x[1].trial))out.push(["出典が未記入の画像があります(試作のみ)","images"]);
+  if(isTalk()){
+    const cast=Object.entries(castOf(D.plan)),pics=cast.flatMap(([,x])=>[x.chara,x.chara_open]).filter(Boolean).map(id=>lib.rows.find(r=>r.id===id)||{});
+    if(pics.some(r=>!r.file||!onDisk(r)))out.push(["登録した立ち絵のファイルが見つかりません","cast",true]);
+    else if(pics.some(r=>r.commercial==="no"))out.push(["収益化に使えない立ち絵が入っています","cast",true]);
+    else if(pics.some(r=>missing(r).length))out.push(["出典が未記入の立ち絵があります(試作のみ)","cast"]);
+    if(cast.some(([,x])=>!x.checked))out.push(["声の利用条件が未確認です(試作のみ)","cast"]);
+    if(cast.some(([,x])=>!x.chara))out.push(["立ち絵が無い話者は、簡単な顔を表示します","cast"]);
+    if(D.plan.orientation?.value==="portrait"&&D.r.seconds>180)out.push(["3分を超えそうです。ショートになりません","shape"]);
+    if(/ゆっくり/.test(D.r.a.title))out.push(["題名の「ゆっくり」は、AquesTalkを使うまで外しています","title"]);
+  }
   const skipped=Object.values(D.r.flat).filter(r=>r==="skip").length;
   if(D.r.a.guessed.some(k=>D.plan.roles[k]?.by==="auto"&&D.plan.roles[k].value==="skip"))out.push(["制作メモらしい行を、読まないことにしました","lines"]);
   else if(D.plan.form==="narration"&&skipped>5)out.push([`読まない行が${skipped}あります`,"lines"]);
   if(D.r.mixed)out.push(["数字の書き方が混ざっています。動画で読み方を確認してください",""]);
   if(D.r.weak&&D.genreBy!=="manual")out.push(["ジャンルの手がかりが少なめです","place"]);
-  if(D.r.scenes.some(s=>suggestCut(D.r.a.lines,s)))out.push(["長い章があります。途中で画像を変えられます","images"]);
+  if(!isTalk()&&D.r.scenes.some(s=>suggestCut(D.r.a.lines,s)))out.push(["長い章があります。途中で画像を変えられます","images"]);
   return out;
 }
 async function openWork(id){
@@ -421,7 +473,7 @@ async function openWork(id){
   const plan=raw?JSON.parse(raw):null,fresh=plan&&plan.script_sha===await sha256(await bytesOf(base+"script.txt"));
   if(plan){
     plan.sounds=plan.sounds||[];plan.roles=plan.roles||{};D.plan=plan;
-    const flat=Object.fromEntries(Object.entries(plan.roles).map(([n,x])=>[n,x.value])),normal=new Set(fresh?buildScenes(analyze(text).lines,flat).map(s=>s.line):[]);
+    const flat=Object.fromEntries(Object.entries(plan.roles).map(([n,x])=>[n,x.value])),normal=new Set(fresh?buildScenes(analyze(text).lines,flat,[],plan.form==="dialogue").map(s=>s.line):[]);
     if(fresh)D.extra=plan.scenes.map(s=>s.line).filter(n=>!normal.has(n));
   }
   if(fresh)useSaved();
@@ -431,41 +483,54 @@ async function openWork(id){
   }
   D.status=w.status||"準備中";D.posted=w.posted;say("");
 }
-async function startFrom(text){
-  if(!analyze(text).lines.some((l,i,a)=>l))throw new Error("台本を貼り付けてください。");
+let S=null; // 話が分かれた台本 {text,list,title,seconds}
+async function oldWorks(){const out=[];for(const id of workIds()){const old=await read(`projects/${id}/script.txt`);out.push({id,old,s:spoken(old||"")})}return out}
+const draft=(text,more={})=>({id:"",isNew:true,text,plan:null,title:"",titleBy:"auto",genre:"",genreBy:"auto",extra:[],dirty:true,status:"未保存",...more});
+async function startFrom(text,whole=false){
+  if(!analyze(text).lines.some(l=>l))throw new Error("台本を貼り付けてください。");
   if(text.length>60000)throw new Error("台本が長すぎます(6万文字まで)。");
   say("過去の台本と比べています…");await refresh();await loadTables();
-  const mine=spoken(text),all=[];
-  for(const id of workIds()){const old=await read(`projects/${id}/script.txt`),s=spoken(old||"");all.push({id,old,same:s.join("")===mine.join(""),score:similarity(s,mine)})}
+  const mine=spoken(text),all=(await oldWorks()).map(x=>({...x,same:x.s.join("")===mine.join(""),score:similarity(x.s,mine)}));
   const best=all.sort((a,b)=>b.same-a.same||b.score-a.score)[0];
   if(best?.same){await openWork(best.id);go("work",null,true);say("作成済みの台本です。その作品を開きました。");return}
-  D={id:"",isNew:true,text,plan:null,title:"",titleBy:"auto",genre:"",genreBy:"auto",extra:[],dirty:true,status:"未保存"};
-  if(best&&best.score>=0.5)D.similar={id:best.id,score:best.score,old:best.old,title:works.rows.find(r=>r.id===best.id)?.title||best.id};
-  redo();go("work",null,true);say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
+  const list=whole?[]:episodes(text);
+  if(list.length){const a=analyze(text),r=decide({text});S={text,list,title:r.titles[0].replace(/^【[^】]*】/,"").slice(0,50)||"無題",seconds:r.seconds};if(!a.title)S.title="シリーズ";go("split",null,true);say(`${list.length}話の台本です。話ごとに分けました。`);return}
+  D=draft(text);
+  if(best&&best.score>=0.5&&!(whole&&S&&works.rows.find(r=>r.id===best.id)?.series===S.title))D.similar={id:best.id,score:best.score,old:best.old,title:works.rows.find(r=>r.id===best.id)?.title||best.id};
+  redo();go("work",null,!whole);say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
 }
+const episodeDraft=e=>{D=draft(e.text,{plan:{series:S.title},known:`${e.no} ${e.name}`,title:`${e.no} ${e.name}`.slice(0,40),titleBy:"manual"});redo();return D};
 async function becomeUpdate(){
   const text=D.text,s=D.similar;await openWork(s.id);
   if(D.posted)throw new Error("投稿済みの作品は、台本を差し替えられません。");
   D.plan=moveManual(D.text,text,D.plan);D.text=text;D.extra=[];D.dirty=true;redo();show();say(`「${s.title}」の更新に変えました。手で直した所は引き継いでいます。`);
 }
-async function save(){
-  if(D.plan.form==="dialogue")throw new Error("掛け合いの作品は、段階3で保存と作成ができるようになります。");
-  if(!themes[D.genre])throw new Error(`ジャンル「${genreName(D.genre)}」の設定がまだありません。`);
-  if(!D.title.trim())throw new Error("作品名を入力してください。");
+async function saveAll(list){
+  for(const w of list){
+    if(!themes[w.genre])throw new Error(`ジャンル「${genreName(w.genre)}」の設定がまだありません。`);
+    if(!w.title.trim())throw new Error("作品名を入力してください。");
+  }
   say("保存しています…");
-  const wasNew=D.isNew;let id=D.id;
-  await commit(`${D.title.replace(/\s/g," ")} を保存`,async()=>{
-    if(wasNew)id="ep"+String(Math.max(0,...[...tree.keys()].map(p=>Number((p.match(/^projects\/ep(\d+)\//)||[])[1]||0)))+1).padStart(3,"0");
-    const t=await table("brain/works.csv",WORK_COLS);let w=t.rows.find(r=>r.id===id);
-    if(!w){w={...Object.fromEntries(WORK_COLS.map(c=>[c,""])),id,created:today(),status:"準備中"};t.rows.push(w)}
-    if(w.posted&&await read(`projects/${id}/script.txt`)!==D.text)throw new Error("投稿済みの作品は、台本を差し替えられません。");
-    Object.assign(w,{title:D.title.trim(),genre:D.genre,channel:D.plan.channel?.value||"",series:D.plan.series||""});
-    const {version,...rest}=D.plan,plan={version:1,script_sha:await sha256(utf8(D.text)),...rest};plan.script_sha=await sha256(utf8(D.text));
-    return{[`projects/${id}/script.txt`]:D.text,[`projects/${id}/title.txt`]:D.title.trim()+"\n",[`projects/${id}/theme.txt`]:D.genre+"\n",[planOf(id)]:JSON.stringify(plan,null,1)+"\n","brain/works.csv":toCsv(t)};
+  const ids=list.map(w=>w.id);
+  await commit(list.length>1?`${list.length}作品を保存`:`${list[0].title.replace(/\s/g," ")} を保存`,async()=>{
+    const files={},t=await table("brain/works.csv",WORK_COLS),known=JSON.parse(await read("library/speakers.json")||"{}");let last=Math.max(0,...[...tree.keys()].map(p=>Number((p.match(/^projects\/ep(\d+)\//)||[])[1]||0))),added=false;
+    for(const [k,o] of list.entries()){
+      if(o.isNew)ids[k]="ep"+String(++last).padStart(3,"0");const id=ids[k];
+      let w=t.rows.find(r=>r.id===id);
+      if(!w){w={...Object.fromEntries(WORK_COLS.map(c=>[c,""])),id,created:today(),status:"準備中"};t.rows.push(w)}
+      if(w.posted&&await read(`projects/${id}/script.txt`)!==o.text)throw new Error("投稿済みの作品は、台本を差し替えられません。");
+      Object.assign(w,{title:o.title.trim(),genre:o.genre,channel:o.plan.channel?.value||"",series:o.plan.series||""});
+      const plan={...o.plan,version:1,script_sha:await sha256(utf8(o.text))};
+      if(plan.form==="dialogue")for(const [name,x] of Object.entries(castOf(plan)))if(!known[name]){known[name]=x;added=true}
+      Object.assign(files,{[`projects/${id}/script.txt`]:o.text,[`projects/${id}/title.txt`]:o.title.trim()+"\n",[`projects/${id}/theme.txt`]:o.genre+"\n",[planOf(id)]:JSON.stringify(plan,null,1)+"\n"});
+    }
+    if(added)files["library/speakers.json"]=JSON.stringify(known,null,1)+"\n";
+    return{...files,"brain/works.csv":toCsv(t)};
   });
-  D.id=id;D.isNew=false;D.dirty=false;D.similar=null;D.titleBy=D.genreBy="manual";if(D.status==="未保存")D.status="準備中";
+  list.forEach((o,k)=>{o.id=ids[k];o.isNew=false;o.dirty=false;o.similar=null;o.titleBy=o.genreBy="manual";if(o.status==="未保存")o.status="準備中"});
   await loadTables();say("保存しました。");
 }
+const save=()=>saveAll([D]);
 const touch=()=>{D.dirty=true};
 const need=()=>{if(!D)throw new Error("作品を選び直してください。")};
 // ---- 動画作成 ----
@@ -528,34 +593,72 @@ views.paste=()=>{
   put(topBar("台本を貼り付け","貼ると、新規か作成済みかを調べて自動で決めます"),t);
   t.onpaste=()=>setTimeout(()=>guard(run));foot(btn("自動で決める","btn",run));t.focus();
 };
+// ---- 画面: 話の分割 ----
+views.split=async()=>{
+  if(!S)return go("home",null,true);
+  const old=await oldWorks();S.list.forEach(e=>{const m=spoken(e.text).join("");e.id=old.find(x=>x.s.join("")===m)?.id||""});
+  const todo=S.list.filter(e=>!e.id);
+  put(topBar(mask(S.title),`シリーズ・${S.list.length}話`),el("div","card",el("b","",`${S.list.length}話に分けました`),el("p","s",`全部で${minutes(S.seconds)}。ショートは3分までなので、話ごとの動画を勧めます。台本の文は変えません。`),
+    btn(`分けずに1本にまとめる(${S.seconds<=160?"縦長":"横長"})`,"link",()=>startFrom(S.text,true))));
+  for(const e of S.list){const w=works.rows.find(r=>r.id===e.id),b=btn("","chp",async()=>{if(e.id)await openWork(e.id);else episodeDraft(e);go("work")});
+    b.append(el("b","",e.no.replace(/[第話章部]/g,"")),el("span","",mask(e.name),el("small","",e.id||minutes(decide({text:e.text}).seconds))),el("em",e.id?"go":"au",e.id?w?.status||"保存済み":"未保存"));put(b)}
+  if(todo.length)foot(btn(`${todo.length}話とも保存`,"btn",async()=>{await saveAll(todo.map(episodeDraft));D=null;show();say("保存しました。話を開いて、1本ずつ動画を作れます。")}));
+};
 // ---- 画面: 作品 ----
 views.work=async()=>{
   if(!D)return go("home",null,true);
   const talk=D.plan.form==="dialogue";
-  put(topBar(mask(D.title),[D.isNew?"新規":D.status,genreName(D.genre),talk?"掛け合い":"横長",minutes(D.r.seconds)].join("・")),runCard(D.id||"-"));
+  put(topBar(mask(D.title),[D.isNew?"新規":D.status,genreName(D.genre),talk?"掛け合い":"",D.plan.orientation?.value==="portrait"?"縦長":"横長",minutes(D.r.seconds)].filter(Boolean).join("・")),runCard(D.id||"-"));
   if(D.similar)put(el("div","card",el("b","",`「${mask(D.similar.title)}」と似ています(${Math.min(99,Math.floor(D.similar.score*100))}%)`),el("p","s","新しい作品として用意しました。過去の作品は変わりません。"),btn("この作品の更新に変える","link",becomeUpdate)));
-  if(talk){
-    put(el("div","card warnb",el("b","","掛け合いの台本です"),el("p","s","判定はできました。保存と動画作成は、2人の声と立ち絵に対応する段階3からです。")));
-  }
   const list=notices(),stop=list.some(x=>x[2]);
-  if(!talk&&list.length)put(el("div","card "+(stop?"warnb":""),el("b","",stop?"作る前に必要なこと":`確認 ${list.length}件`),!stop&&el("p","s","作成はできます。気になる時だけ直してください"),list.sort((a,b)=>!!b[2]-!!a[2]).map(([t,v])=>v?btn("! "+t+" ›","al",()=>go(v)):el("p","al","! "+t))));
+  if(list.length)put(el("div","card "+(stop?"warnb":""),el("b","",stop?"作る前に必要なこと":`確認 ${list.length}件`),!stop&&el("p","s","作成はできます。気になる時だけ直してください"),list.sort((a,b)=>!!b[2]-!!a[2]).map(([t,v])=>v?btn("! "+t+" ›","al",()=>go(v)):el("p","al","! "+t))));
   const imgs=D.r.scenes.map(sceneState),byImg=D.plan.scenes.some(s=>isManual(s.image))?"manual":"auto",bgm=lib.rows.find(r=>r.id===D.plan.bgm?.value),skip=Object.values(D.r.flat).filter(r=>r==="skip"||r==="heading").length;
   const written=D.r.a.lines.map(l=>l.match(/^#\s*BGM:\s*(.+)/)).find(Boolean);
   put(el("div","list",
     row("題名",mask(D.plan.post_title.value),D.plan.post_title.by,()=>go("title")),
-    talk&&row("話者",D.r.a.speakers.map(s=>`${s[0]} ${s[1]}`).join("・"),"auto"),
+    talk&&row("話者",Object.keys(castOf(D.plan)).map(n=>`${mask(n)} ${(D.r.a.speakers.find(s=>s[0]===n)||[0,0])[1]}`).join("・"),"auto",()=>go("cast"),Object.values(castOf(D.plan)).map(x=>x.voice).join("・")+" の声"),
+    talk&&row("向き",D.plan.orientation.value==="portrait"?"縦長(ショート)":"横長",D.plan.orientation.by,()=>go("shape")),
+    talk&&row("画像",imgs.length===1?imgs[0].plain?"明るい無地の背景":"背景1枚":`背景${imgs.length}枚`,byImg,()=>go("images"),imgs.length===1?"見せ場で変えられます":""),
     !talk&&row("画像",`${imgs.filter(i=>!i.ng).length}/${imgs.length}場面`,byImg,()=>go("images"),D.r.a.lines.some((_,i)=>D.r.flat[i+1]==="heading")?"章ごとに1枚":"長さで分けました"),
-    !talk&&row("音",[bgm?`BGM ${bgm.name||bgm.id}`:written?`BGM ${written[1]}(台本の指定)`:"BGMなし",D.plan.sounds.length?`効果音 ${D.plan.sounds.length}か所`:""].filter(Boolean).join("・"),isManual(D.plan.bgm)||D.plan.sounds.some(s=>isManual(s.asset))?"manual":"auto",()=>go("sound"),D.r.cues.length?`音を足せる所 ${D.r.cues.length}か所`:""),
+    row("音",[bgm?`BGM ${bgm.name||bgm.id}`:written?`BGM ${written[1]}(台本の指定)`:"BGMなし",D.plan.sounds.length?`効果音 ${D.plan.sounds.length}か所`:""].filter(Boolean).join("・"),isManual(D.plan.bgm)||D.plan.sounds.some(s=>isManual(s.asset))?"manual":"auto",()=>go("sound"),D.r.cues.length?`音を足せる所 ${D.r.cues.length}か所`:""),
     !talk&&row("声","語り手 1人","auto",null,"声はジャンルの設定で決まります"),
     row("タグ",D.plan.tags.value.join("、")||"なし",D.plan.tags.by,()=>go("tags")),
     row("行の役割",`読まない行 ${skip}`,Object.values(D.plan.roles).some(isManual)?"manual":"auto",()=>go("lines")),
     row("出し先",chans[D.plan.channel?.value]?.name||"未設定",D.plan.channel?.by||"auto",()=>go("place"))));
   if(!D.isNew)put(btn("自動で決め直す(変更済みは残します)","link",()=>{redo();touch();show();say("自動の項目を決め直しました。")}));
-  if(talk)return;
   const trial=(await modes()).some(m=>m.includes("冒頭")),run=loadRun(),busy=run&&!run.done;
   const mk=btn(busy?"作成中です":"動画を作る","btn",()=>make(false));mk.disabled=stop||busy;
   const second=trial?btn("冒頭30秒","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await save();show()}):null;if(second&&trial)second.disabled=stop||busy;
   foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await save();show()}));
+};
+views.shape=()=>{
+  if(!D)return go("home",null,true);
+  const now=D.plan.orientation.value,set=v=>{D.plan.orientation=manual(v);touch();show()};
+  put(topBar("向き",mask(D.title)),btn("縦長(ショート)","opt"+(now==="portrait"?" on":""),()=>set("portrait")),btn("横長(通常の動画)","opt"+(now==="landscape"?" on":""),()=>set("landscape")),
+    el("p","s",`長さの目安は${minutes(D.r.seconds)}です。ショートは3分までです。`),isManual(D.plan.orientation)&&btn("自動に戻す","link",()=>{delete D.plan.orientation;redo();touch();show()}));done();
+};
+views.cast=()=>{
+  if(D&&!isTalk())return go("home",null,true);
+  const list=D?castOf(D.plan):speakers;
+  put(topBar("話者",D?mask(D.title):"声・色・立ち絵"),el("p","s","ここの登録は、ほかの作品にも使います。"));
+  for(const [name,x] of Object.entries(list))put(speakerRow(name,x));
+  done();
+};
+const speakerRow=(name,x)=>{const r=lib.rows.find(r=>r.id===x.chara),dot=el("div","ic"),b=btn("","chp",()=>go("speaker",{name,x}));dot.style.background=x.color;
+  b.append(r&&onDisk(r)?picture("library/"+r.file):dot,el("span","",mask(name),el("small","",`声: ${x.voice}`)),el("em",x.checked?"go":"warn",x.checked?"確認済み":"条件が未確認"));return b};
+views.speaker=({name,x}={})=>{
+  if(!name)return go("home",null,true);x={...(speakers[name]||x)};
+  const pics=lib.rows.filter(r=>r.type==="chara"&&r.commercial!=="no"&&onDisk(r)).map(r=>[r.id,`${r.name||r.id}${missing(r).length?"(出典が未記入)":""}`]);
+  const voice=select([...new Set([x.voice,...VOICES])].map(v=>[v,v]),x.voice),color=input(x.color,"color"),a=select([["","なし(簡単な顔)"],...pics],x.chara||""),b=select([["","なし"],...pics],x.chara_open||""),day=input(x.checked||"","date");
+  const link=el("a","","VOICEVOXの公式サイトで条件を見る");link.href="https://voicevox.hiroshiba.jp/";link.target="_blank";link.rel="noopener";
+  voice.onchange=()=>{if(voice.value!==x.voice)day.value=""}; // 声を変えたら、条件も確認し直す
+  put(topBar(mask(name),"話者"),field("声(VOICEVOX)",voice),field("字幕の枠の色",color),field("立ち絵",a),field("口を開けた絵(任意。同じ大きさの画像)",b),btn("＋ 立ち絵を追加","btn2",()=>go("asset",{type:"chara"})),
+    field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
+  foot(btn("保存","btn",async()=>{
+    if(b.value&&!a.value)throw new Error("口を開けた絵だけでは使えません。立ち絵も選んでください。");
+    const v={...x,voice:voice.value,color:color.value,chara:a.value,chara_open:b.value,checked:day.value};say("保存しています…");
+    await commit(`話者 ${name} の登録を変更`,async()=>{const all=JSON.parse(await read("library/speakers.json")||"{}");all[name]=v;return{"library/speakers.json":JSON.stringify(all,null,1)+"\n"}});
+    speakers[name]=v;history.back();say("保存しました。")}));
 };
 // 直す画面の共通の終わり方
 const done=()=>foot(btn("これでよい","btn",()=>history.back()));
@@ -571,26 +674,29 @@ views.title=()=>{
 };
 let openScene=0,showAll=false;
 const setImage=(s,v)=>{const p=D.plan.scenes.find(x=>x.line===s.line);if(v)p.image=v;else delete p.image;D.r.generic=D.r.generic.filter(n=>n!==s.name);touch()};
-const geminiText=s=>[...(themeOf(D.genre).image_prompt||[]),`場面の名前: ${mask(s.name)}`,"この場面の文章(絵の参考):",...s.body.slice(0,8).map(n=>mask(D.r.a.lines[n-1]))].join("\n");
+const geminiText=s=>[...(themeOf(D.genre).image_prompt||[]).map(t=>t.replace("{size}",D.plan.orientation?.value==="portrait"?"9:16の縦長":"16:9の横長")),`場面の名前: ${mask(s.name)}`,"この場面の文章(絵の参考):",...s.body.slice(0,8).map(n=>mask(D.r.a.lines[n-1]))].join("\n");
 views.images=()=>{
   if(!D)return go("home",null,true);
   put(topBar("画像",mask(D.title)));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
-    const st=sceneState(s),tag=st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","汎用背景"]:st.by==="manual"?["ma","変更済み"]:st.name?["au",st.name]:["au","自動"];
+    const st=sceneState(s),tag=st.plain?["au","無地の背景"]:st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","汎用背景"]:st.by==="manual"?["ma","変更済み"]:st.name?["au",st.name]:["au","自動"];
     const headBtn=btn("","chp",()=>{openScene=openScene===s.line?0:s.line;showAll=false;const y=scrollY;show();scrollTo(0,y)});
-    headBtn.append(el("b","",String(k+1)),st.path?picture(st.path):el("div","ic no","なし"),el("span","",mask(s.name),el("small","",mask(D.r.a.lines[s.body[0]-1]).slice(0,30))),el("em",tag[0],tag[1]));
+    headBtn.append(el("b","",String(k+1)),st.path?picture(st.path):el("div","ic no","なし"),el("span","",mask(s.name),el("small","",mask(s.body.map(n=>isTalk()?speechText(D.r.a.lines[n-1]):D.r.a.lines[n-1]).find(Boolean)||"").slice(0,30))),el("em",tag[0],tag[1]));
     if(openScene!==s.line){put(headBtn);return}
     const counts=tagCounts(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n")),ranked=rankImages(rows.filter(r=>r.commercial!=="no"),counts,D.genre),grid=el("div","grid");
     for(const {r} of showAll?rows.filter(r=>r.commercial!=="no").map(r=>({r})):ranked.slice(0,6)){
       const f=btn("","fig"+(st.r?.id===r.id?" on":""),()=>{setImage(s,manual(r.id));show()});
       f.append(picture("library/"+r.file),el("span","",r.name||r.tags.split(";")[0]||r.id,el("small",usable(r)?"":"warn",usable(r)?`使用${usedCount(r)}回`:"出典が未記入")));grid.append(f)}
     const cut=suggestCut(D.r.a.lines,s),line=cut&&mask(D.r.a.lines[cut-1]).slice(0,24);
+    const turn=isTalk()&&s.body.length>1?select([["","選んでください"],...s.body.slice(1).filter(n=>speechText(D.r.a.lines[n-1])).map(n=>[n,mask(D.r.a.lines[n-1]).slice(0,30)])],""):null;
+    if(turn)turn.onchange=()=>{if(!turn.value)return;D.extra.push(Number(turn.value));openScene=Number(turn.value);redo();touch();show()};
     put(el("div","card open",headBtn,el("p","s","台本の言葉: "+([...counts.keys()].slice(0,6).join("、")||"なし")),rows.length?grid:el("p","s","登録済みの画像がありません。"),
       rows.length>6&&!showAll&&btn(`すべて見る(${rows.length}枚)`,"link",()=>{showAll=true;show()}),
       el("div","two",btn("新しく貼る","btn2",()=>go("asset",{type:"image",scene:s.line})),btn("Gemini用の指示文","btn2",async()=>{const t=geminiText(s);try{await navigator.clipboard.writeText(t);say("指示文をコピーしました。")}catch(e){const a=el("textarea");a.value=t;grid.after(a);say("下の指示文を長押しでコピーしてください。")}})),
       st.by==="manual"&&btn("自動に戻す","link",()=>{setImage(s,null);redo();show()}),
       cut&&btn(`「${line}…」から画像を変える`,"link",()=>{D.extra.push(cut);redo();touch();show()}),
+      turn&&field("この台詞から画像を変える",turn),
       D.extra.includes(s.line)&&btn("この切れ目をなくす","link",()=>{D.extra=D.extra.filter(n=>n!==s.line);redo();touch();show()})));
   });
   done();
@@ -636,7 +742,7 @@ views.place=()=>{
 };
 // ---- 画面: 素材 ----
 let libType="all",libQuery="",libMiss=false;
-const TYPE={image:"画像",bgm:"BGM",se:"効果音"};
+const TYPE={image:"画像",chara:"立ち絵",bgm:"BGM",se:"効果音"};
 views.library=()=>{
   put(el("div","hd",el("h1","","素材"),btn("＋ 追加","link",()=>go("asset",{type:"image"}))));
   if(!tree.size){put(el("p","s","設定で接続してください。"));return}
@@ -645,7 +751,7 @@ views.library=()=>{
     const rows=lib.rows.filter(r=>(libType==="all"||r.type===libType)&&(!libMiss||missing(r).length)&&words.every(w=>[r.id,r.name,r.author,r.site,tagsOf(r).join(";"),r.tags].join(";").includes(w)));
     if(!rows.length)list.append(el("p","s","ありません。"));
     for(const r of rows){const m=missing(r),b=btn("","card w",()=>go("asset",{id:r.id}));
-      b.append(r.type==="image"&&onDisk(r)?picture("library/"+r.file):el("div","ic bg",TYPE[r.type]||r.type),el("div","",el("b","",r.name||r.tags||r.id),el("small","",[r.id,r.tags.replace(/;/g,"・")].join(" ")),
+      b.append(isPic(r)&&onDisk(r)?picture("library/"+r.file):el("div","ic bg",TYPE[r.type]||r.type),el("div","",el("b","",r.name||r.tags||r.id),el("small","",[r.id,r.tags.replace(/;/g,"・")].join(" ")),
         el("em",!onDisk(r)||r.commercial==="no"||m.length?"warn":"go",!onDisk(r)?"ファイルがありません":r.commercial==="no"?"収益化不可(使えません)":m.length?`未記入 ${m.length}項目・使用${usedCount(r)}回`:`記入済み・使用${usedCount(r)}回`)));list.append(b)}};
   q.oninput=()=>{libQuery=q.value;draw()};
   const n=lib.rows.filter(r=>missing(r).length).length;
@@ -666,6 +772,13 @@ async function shrink(file){
   c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   return unb64(c.toDataURL("image/jpeg",0.9).split(",")[1]);
 }
+// 立ち絵は背景が透明なまま保存する
+async function cutout(file){
+  const bmp=await createImageBitmap(file),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=el("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  const g=c.getContext("2d");g.drawImage(bmp,0,0,c.width,c.height);const px=g.getImageData(0,0,c.width,c.height).data;let clear=0;for(let i=3;i<px.length;i+=4)if(px[i]<20)clear++;
+  if(clear<px.length/4*0.02)throw new Error("背景が透明になっていません。背景が透明なPNGを選んでください。");
+  return unb64(c.toDataURL("image/png").split(",")[1]);
+}
 async function blobSha(bytes){const h=utf8(`blob ${bytes.length}\0`),all=new Uint8Array(h.length+bytes.length);all.set(h);all.set(bytes,h.length);
   return[...new Uint8Array(await crypto.subtle.digest("SHA-1",all))].map(x=>x.toString(16).padStart(2,"0")).join("")}
 const suggestTags=(text,mood)=>[...new Set([...tagCounts(text).keys(),...(mood?[mood]:[])])];
@@ -674,9 +787,9 @@ views.asset=({id,type,scene}={})=>{
   const s=scene&&D?D.r.scenes.find(x=>x.line===scene):null;
   const v={...Object.fromEntries(LIB_COLS.map(c=>[c,""])),type:type||"image",...(r0||{})};if(!r0){v.origin=v.type==="image"?"ai":"site";if(s)v.tags=suggestTags(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n"),MOOD[D.genre]).slice(0,5).join(";")}
   let file=null,batch=false;const form=el("div");
-  const fileIn=input("","file"),setAccept=()=>fileIn.accept=v.type==="image"?"image/*":".mp3,.wav,.m4a,audio/*";setAccept();
+  const fileIn=input("","file"),setAccept=()=>fileIn.accept=isPic(v)?"image/*":".mp3,.wav,.m4a,audio/*";setAccept();
   fileIn.onchange=()=>guard(async()=>{file=fileIn.files[0];if(!file)return;const bytes=new Uint8Array(await file.arrayBuffer());
-    if(v.type==="image"){let t="";for(let i=0;i<bytes.length;i+=32768)t+=String.fromCharCode(...bytes.subarray(i,i+32768));if(t.includes("trainedAlgorithmicMedia"))v.origin="ai"}
+    if(isPic(v)){let t="";for(let i=0;i<bytes.length;i+=32768)t+=String.fromCharCode(...bytes.subarray(i,i+32768));if(t.includes("trainedAlgorithmicMedia"))v.origin="ai"}
     else{const m=id3(bytes);v.name=v.name||m.name||file.name.replace(/\.[^.]+$/,"");v.author=v.author||m.author}
     draw()});
   const draw=()=>{
@@ -695,7 +808,7 @@ views.asset=({id,type,scene}={})=>{
       F("terms_url",input(v.terms_url,"url"));F("checked",input(v.checked,"date"));
     }
     const tags=input(v.tags.replace(/;/g,"、"));tags.onchange=()=>{v.tags=[...new Set(tags.value.split(/[、,;]/).map(t=>t.trim()).filter(Boolean))].join(";")};
-    const quick=el("div","chips");for(const t of [...MOODS,...(v.type==="image"?["汎用","朝","昼","夕方","夜"]:v.type==="se"?SOUNDS.map(x=>x[1]):[])]){const has=()=>v.tags.split(";").includes(t);quick.append(btn(t,has()?"on":"",()=>{v.tags=(has()?v.tags.split(";").filter(x=>x!==t):[...v.tags.split(";").filter(Boolean),t]).join(";");draw()}))}
+    const quick=el("div","chips");for(const t of [...(v.type==="chara"?[]:MOODS),...(v.type==="image"?["汎用","朝","昼","夕方","夜"]:v.type==="se"?SOUNDS.map(x=>x[1]):[])]){const has=()=>v.tags.split(";").includes(t);quick.append(btn(t,has()?"on":"",()=>{v.tags=(has()?v.tags.split(";").filter(x=>x!==t):[...v.tags.split(";").filter(Boolean),t]).join(";");draw()}))}
     form.append(field("タグ(自動選びに使います)",tags),quick);
     if(v.type==="image")form.append(el("p","s","どの場面にも使える背景には「汎用」を付けてください。"));
     const memo=input(v.memo);memo.onchange=()=>v.memo=memo.value.trim();form.append(field("メモ(任意)",memo));
@@ -704,7 +817,7 @@ views.asset=({id,type,scene}={})=>{
     form.append(el("p",lack.size?"al":"s",lack.size?"オレンジの欄がそろうまで、試作だけに使えます":"出典はそろっています"));
   };
   put(topBar(r0?r0.name||r0.id:`${TYPE[v.type]}を追加`,r0?`${r0.id}・使用: ${r0.used_in||"なし"}`:s?`「${mask(s.name)}」に使います`:""));
-  if(r0){if(onDisk(r0))put(r0.type==="image"?el("div","big",picture("library/"+r0.file)):audio(r0))}
+  if(r0){if(onDisk(r0))put(isPic(r0)?el("div","big",picture("library/"+r0.file)):audio(r0))}
   else{if(!s)put(chips(Object.entries(TYPE),v.type,t=>go("asset",{type:t},true)));put(field("ファイル",fileIn))}
   put(form);draw();
   foot(btn("保存","btn",async()=>{
@@ -713,7 +826,7 @@ views.asset=({id,type,scene}={})=>{
     for(const k of["url","terms_url"])if(v[k]&&!/^https?:\/\/\S+$/.test(v[k]))throw new Error(`${LABEL[k]}は https:// から入力してください。`);
     if(v.origin==="own")for(const k of["site","url","commercial","credit_required","credit","terms_url","checked"])v[k]="";
     say("保存しています…");let bytes=null,ext="jpg",made=r0?.id;
-    if(!r0){if(v.type==="image")bytes=await shrink(file);else{ext=(file.name.match(/\.(mp3|wav|m4a)$/i)||[])[1]?.toLowerCase();if(!ext)throw new Error("音は mp3・wav・m4a にしてください。");if(file.size>3e7)throw new Error("音のファイルは30MBまでです。");bytes=new Uint8Array(await file.arrayBuffer())}}
+    if(!r0){if(v.type==="image")bytes=await shrink(file);else if(v.type==="chara"){bytes=await cutout(file);ext="png"}else{ext=(file.name.match(/\.(mp3|wav|m4a)$/i)||[])[1]?.toLowerCase();if(!ext)throw new Error("音は mp3・wav・m4a にしてください。");if(file.size>3e7)throw new Error("音のファイルは30MBまでです。");bytes=new Uint8Array(await file.arrayBuffer())}}
     const sha=bytes&&await blobSha(bytes);let known=null;
     await commit(r0?`${r0.id} の出典を記入`:`素材「${v.name}」を登録`,async()=>{
       const t=await table("library/assets.csv",LIB_COLS),files={};known=null;
@@ -723,7 +836,7 @@ views.asset=({id,type,scene}={})=>{
       }else{
         const at=[...tree].find(([p,x])=>x===sha&&p.startsWith(`library/${v.type}/`))?.[0];known=at&&t.rows.find(x=>"library/"+x.file===at);
         if(known){made=known.id;return{}}
-        const pre={image:"IMG",bgm:"BGM",se:"SE"}[v.type],nums=[...t.rows.map(x=>x.id),...[...tree.keys()].filter(p=>p.startsWith("library/")).map(p=>p.split("/").pop())].map(x=>Number((x.match(new RegExp(`^${pre}(\\d+)`))||[])[1]||0));
+        const pre={image:"IMG",chara:"CHR",bgm:"BGM",se:"SE"}[v.type],nums=[...t.rows.map(x=>x.id),...[...tree.keys()].filter(p=>p.startsWith("library/")).map(p=>p.split("/").pop())].map(x=>Number((x.match(new RegExp(`^${pre}(\\d+)`))||[])[1]||0));
         made=pre+String(Math.max(0,...nums)+1).padStart(3,"0");const path=`${v.type}/${made}.${ext}`;files["library/"+path]=bytes;
         t.rows.push({...v,id:made,file:path,used_in:"",source:v.origin==="own"?"自分で撮影・制作":v.site,license:v.checked?`${v.commercial==="yes"?"収益化可":"収益化不可"}(${v.checked}確認)`:""});
       }
@@ -764,6 +877,7 @@ views.settings=()=>{
   box.open=!tree.size;put(box);if(!tree.size)return;
   put(el("p","s","チャンネル"),el("div","list",Object.entries(chans).map(([k,c])=>row("",c.name,"",()=>go("channel",k),"対象: "+c.genres.map(genreName).join("、")))));
   put(el("p","s","ジャンル"),el("div","list",Object.entries(themes).map(([k,t])=>row("",genreName(k),"",null,t.voice==="aquestalk"?"AquesTalk(鍵を登録するまでVOICEVOX)":"VOICEVOX"))));
+  put(el("p","s","話者(掛け合い)"),el("div","list",Object.entries(speakers).map(([n,x])=>row("",n,"",()=>go("speaker",{name:n,x}),`声: ${x.voice}${x.checked?"":"・条件が未確認"}`))));
   put(el("p","s","その他"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
 };
 views.channel=k=>{
