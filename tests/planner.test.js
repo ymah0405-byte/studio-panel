@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -184,4 +184,11 @@ test("サムネイル: 変えた所だけを設計書に残し、決め直しや
   const text="廃校舎に入った。",old={...X.decide({text}).plan,thumb:{style:"noise"}};
   assert.deepEqual(J(X.decide({text,old}).plan.thumb),{style:"noise"});assert.deepEqual(J(X.moveManual(text,"夜。\n"+text,old).thumb),{style:"noise"});
   assert.equal("thumb" in X.decide({text}).plan,false);assert.ok(X.sameCore(X.planCore(old),X.planCore(X.decide({text}).plan)));
+});
+test("出典: クレジットの要否は求めず、規約の確認は求める。クレジットと守ることは必ず出す",()=>{
+  const r={id:"I1",origin:"ai",name:"廊下",...X.GEMINI};assert.deepEqual(J(X.missing(r)),["checked"]);assert.deepEqual(J(X.missing({...r,checked:"2026-12-30"})),[]);
+  assert.deepEqual(J(X.missing({...r,checked:"2026-12-30",credit_required:"yes"})),["credit"]);
+  const post={assets:["I1","I2"],chapters:[],voices:[],opening:""},rows=[r,{...r,id:"I2",name:"扉"},{...r,id:"I3",rules:"別の決まり"}];
+  assert.deepEqual(J(X.rulesOf(post,rows)),[{rules:X.GEMINI.rules,names:["廊下","扉"]}]);
+  assert.match(X.postText({post,plan:{tags:{value:[]}},title:"題",theme:{tags:[]},rows}).description,/廊下 \/ Gemini/);
 });
