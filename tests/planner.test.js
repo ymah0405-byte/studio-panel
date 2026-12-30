@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -262,4 +262,18 @@ test("進み具合: 分かる言葉と割合で出し、終わるまで100%に�
   assert.equal(f([st("YouTubeの接続を確認",50)],51,{wf:"youtube",at:T}).of,2);
   assert.equal(X.rateOf({...run,steps:[st("動画を作成",0,960)]}),2);assert.equal(X.rateOf({...run,steps:[st("動画を作成",0)]}),0);
   assert.equal(X.stepName(run,"ルール検査"),"「道具を準備しています」の途中(ルール検査)");assert.equal(X.stepName(run,"謎"),"謎");assert.equal(X.stepName(run,""),"不明");
+});
+test("台本を直す: 直した行、増えた行、同じ文の繰り返しでも、手で変えた所が正しい行へ移る",()=>{
+  const m=(a,b)=>{const f=X.lineMap(a,b);return a.map((_,i)=>f(i+1))};
+  assert.deepEqual(J(m(["あ","い","う"],["あ","い","う"])),[1,2,3]);
+  assert.deepEqual(J(m(["鳴った。","間。","鳴った。"],["前。","鳴った。","間。","鳴った。"])),[2,3,4]); // 同じ文が2回
+  assert.deepEqual(J(m(["古い塔の鐘が鳴った。","帰った。"],["古い塔の鐘が低く鳴った。","帰った。"])),[1,2]);
+  assert.deepEqual(J(m(["山へ行った。","犬がいた。","帰った。"],["山へ行った。","帰った。"])),[1,0,2]);
+  assert.deepEqual(J(m(["山へ行った。","全然違う話。","帰った。"],["山へ行った。","ABCDEFG","帰った。"])),[1,0,3]);
+  assert.deepEqual(J(m(["A文です。","B文でした。"],["B文でした。","A文です。"])).sort(),[1,2]);assert.deepEqual(J(m([],["x"])),[]);
+  const v=value=>({value,by:"manual"}),text="1 夜の塔\n古い塔の鐘が鳴った。\n2 朝\n帰った。",next="1 夜の古い塔\n風が強い。\n古い塔の鐘が低く鳴った。\n2 朝\n帰った。";
+  const plan={scenes:[{line:1,name:"夜の塔",image:v("I1")},{line:3,name:"朝"}],roles:{4:v("skip")},sounds:[{line:2,word:"鐘が鳴った",asset:v("S1")},{line:2,asset:v("S2")}],ambience:[{line:3,asset:v("A6")}]},r=X.moveManual(text,next,plan);
+  assert.equal(r.scenes[0].name,"夜の古い塔");assert.deepEqual(J(r.sounds.map(s=>[s.line,s.asset.value])),[[3,"S2"]]);assert.equal(r.roles[5].value,"skip");assert.equal(r.ambience[0].line,4);
+  assert.equal(X.decide({text:next,old:r,genre:"horror"}).plan.scenes[0].image.value,"I1");
+  const big=Array.from({length:3000},(_,i)=>"行"+i*7),t0=Date.now();X.lineMap(big,big.map(l=>"改"+l));assert.ok(Date.now()-t0<5000);
 });
