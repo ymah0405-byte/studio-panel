@@ -276,6 +276,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   if(isManual(old.channel))plan.channel=old.channel;else if(channel)plan.channel=auto(channel);
   if(old.series)plan.series=old.series;
   if(isManual(old.intro))plan.intro=old.intro;
+  const names=Object.entries(old.chapters||{}).filter(([n])=>plan.scenes.some(s=>s.line===Number(n)));if(names.length)plan.chapters=Object.fromEntries(names);
   const written=a.lines.some(l=>/^#\s*BGM:/.test(l)),mood=MOOD[genre];
   const bgm=rows.filter(r=>r.type==="bgm"&&usable(r)&&tagsOf(r).includes(mood)).sort((x,y)=>usedCount(x)-usedCount(y))[0];
   if(isManual(old.bgm))plan.bgm=old.bgm;else if(bgm&&!written)plan.bgm=auto(bgm.id);
@@ -293,7 +294,8 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
 function moveManual(oldText,newText,plan){
   const a=splitLines(oldText).map(l=>l.trim()),b=splitLines(newText).map(l=>l.trim()),to=n=>b.indexOf(a[n-1])+1;
   const roles={};for(const [n,r] of Object.entries(plan.roles||{}))if(isManual(r)&&a[n-1]&&to(n))roles[to(n)]=r;
-  return{...plan,roles,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)).map(s=>({...s,line:to(s.line)}))};
+  const chapters=Object.fromEntries(Object.entries(plan.chapters||{}).filter(([n])=>a[n-1]&&to(n)).map(([n,v])=>[to(n),v]));
+  return{...plan,roles,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)).map(s=>({...s,line:to(s.line)}))};
 }
 // ---- 投稿文(studio.py の post_text、plan_core と同じ形) ----
 const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(([,v])=>v.value!=="body").map(([k,v])=>[k,v.value])),
@@ -307,7 +309,7 @@ function postText({post,plan,title,theme,channel={},rows}){
   title=mask(title.trim());const own=(plan.tags?.value||[]).map(mask),tags=[...new Set([...theme.tags,...(channel.tags||[]),...own,title])];
   while([...tags.join(",")].length>480)tags.pop();
   const parts=[mask(plan.intro?.value||introOf(post,theme,title))];
-  if(post.chapters.length)parts.push("目次\n"+post.chapters.map(c=>`${clock(c.at)} ${c.name}`).join("\n"));
+  if(post.chapters.length)parts.push("目次\n"+post.chapters.map(c=>`${clock(c.at)} ${mask(plan.chapters?.[c.line]||c.name)}`).join("\n"));
   if(channel.description)parts.push(mask(channel.description));
   parts.push("クレジット\n"+[...new Set([...post.voices,...rows.filter(r=>post.assets.includes(r.id)).map(creditLine)].map(x=>"- "+x))].join("\n"));
   const marks=[...theme.tags.slice(0,2),...own.slice(0,1),...(plan.orientation?.value==="portrait"?["shorts"]:[])].map(t=>t.replace(/[^\p{L}\p{N}_ー]/gu,"")).filter(Boolean);
@@ -888,7 +890,7 @@ views.post=async()=>{
     if([...t.title].length>100)put(el("p","al","! 題名が100文字を超えています"));
     if([...t.description].length>5000)put(el("p","al","! 説明文が5000文字を超えています。書き出しを短くしてください"));
     const card=(name,text,note,more)=>{const pre=el("p","pre",text),c=btn("コピー","link",()=>copy(text,pre));c.disabled=bad.length>0;return el("div","card",el("div","hd",el("b","",name),c),pre,note&&el("p","s",note),more)};
-    texts.append(card("題名",t.title,"",btn("変更する","link",()=>go("title"))),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",btn("書き出しを変更する","link",()=>go("intro"))),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
+    texts.append(card("題名",t.title,"",btn("変更する","link",()=>go("title"))),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
     texts.append(el("p","s","YouTubeの投稿画面では、「改変されたコンテンツ」と「子ども向け」の質問に、内容に合わせて答えてください。"));
   }
   const day=input(D.posted||today(),"date"),url=input(w.url||"","url");url.placeholder="https://youtu.be/…";
@@ -938,6 +940,15 @@ views.intro=async()=>{
   put(topBar("説明文の書き出し",mask(D.title)),t,el("p","s","目次、チャンネルの定型文、クレジットは、この下に自動で付きます。伏せ字の対象は伏せて表示します。"),
     isManual(D.plan.intro)&&btn("自動に戻す","link",()=>{delete D.plan.intro;touch();show()}));
   foot(btn("これでよい","btn",()=>{const v=t.value.trim();if(!v)throw new Error("書き出しを入力してください。");if(v!==(D.plan.intro?.value||base)){D.plan.intro=manual(v);touch()}history.back()}));
+};
+views.chapters=async()=>{
+  if(!D||D.isNew)return go("home",null,true);
+  const now=screen,post=await postOf(D.id);if(now!==screen||!D)return;
+  const rows=(post?.chapters||[]).filter(c=>c.line).map(c=>({c,i:input(D.plan.chapters?.[c.line]||c.name)}));
+  put(topBar("目次の名前",mask(D.title)),el("p","s","投稿文の目次だけが変わります。台本と動画は変わりません。空にすると自動の名前に戻ります。"),rows.map(({c,i})=>field(clock(c.at),i)));
+  foot(btn("これでよい","btn",()=>{
+    const names={...D.plan.chapters};for(const {c,i} of rows){const v=i.value.trim();if(v&&v!==c.name)names[c.line]=v;else delete names[c.line]}
+    if(JSON.stringify(names)!==JSON.stringify(D.plan.chapters||{})){if(Object.keys(names).length)D.plan.chapters=names;else delete D.plan.chapters;touch()}history.back()}));
 };
 // 直す画面の共通の終わり方
 const done=()=>foot(btn("これでよい","btn",()=>history.back()));

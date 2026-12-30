@@ -142,3 +142,10 @@ test("声の読み方: かなだけを受け付け、伏せる言葉は登録さ
 test("声の読み方: 文を分けても、つなげると元の文に戻る",()=>{
   const t="生の刻んだ野菜、カメラとABC 10個。😀";assert.equal(X.readUnits(t).join(""),t);assert.deepEqual(J(X.readUnits("生の刻んだ")),["生","の","刻","んだ"]);
 });
+test("目次の名前: 手で変えた名前を使い、伏せ字にし、台本が変わっても行に付いていく",()=>{
+  const text="■ 1. 朝の庭\n庭は静かだった。\n■ 2. 夜の庭\n誰もいない。",plan=J(X.decide({text}).plan);plan.chapters={3:"自殺の夜",4:"無い場面"};
+  assert.deepEqual(J(X.decide({text,old:plan}).plan.chapters),{3:"自殺の夜"});
+  assert.deepEqual(J(X.moveManual(text,"前書き\n"+text,plan).chapters),{4:"自殺の夜",5:"無い場面"});
+  const post={chapters:[{at:0,name:"はじまり",line:1},{at:20,name:"元の名前",line:3}],voices:[],assets:[],opening:""};
+  assert.ok(X.postText({post,plan,title:"庭",theme:{tags:[]},rows:[]}).description.includes("0:00 はじまり\n0:20 自○の夜"));
+});
