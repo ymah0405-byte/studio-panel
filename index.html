@@ -1318,7 +1318,7 @@ views.sound=()=>{
   const has=t=>lib.rows.filter(r=>r.type===t&&r.commercial!=="no"&&onDisk(r)),ses=has("se"),nm=r=>`${r.name||r.tags||r.id}${usable(r)?"":"(出典が未記入)"}`,again=()=>{const y=scrollY;show();scrollTo(0,y)};
   const idea=bgmIdea(D.r.a,D.r.scenes,D.genre),look=()=>D.plan.sound_memo?.bgm||idea.look,now=D.plan.bgm?.value||"",mood=MOOD[D.genre],bgms=has("bgm").sort((a,b)=>tagsOf(b).includes(mood)-tagsOf(a).includes(mood)),chosen=bgms.find(r=>r.id===now);
   const cues=cuesNow(),used=cues.filter(c=>!c.off&&(c.strong||soundAt(c))),rest=cues.filter(c=>!used.includes(c)),orphan=D.plan.sounds.filter(s=>!cues.some(c=>cueKey(c)===cueKey(s)));
-  const find=(kind,text)=>siteLink(searchUrl(kind,text),kind==="se"?"OpenTracksで探す ›":"サイトで探す ›");
+  const find=(kind,text)=>siteLink(searchUrl(kind,text),kind==="se"?"OpenTracks ›":"サイトで探す ›");
   put(topBar("音",mask(D.title)));
   // BGM
   const t=el("textarea","short"),bl=find("bgm",look());t.value=look();t.oninput=()=>{setMemo({bgm:t.value.trim()===idea.look?"":t.value.trim()});bl.href=searchUrl("bgm",look())};
@@ -1335,7 +1335,7 @@ views.sound=()=>{
     const x=soundAt(c),s=select([["",ses.length?"まだ選んでいません":"登録した効果音がありません"],...[...ses].sort((a,b)=>tagsOf(b).includes(c.tag)-tagsOf(a).includes(c.tag)).map(r=>[r.id,(tagsOf(r).includes(c.tag)?"◎ ":"")+nm(r)])],x?.asset.value||""),note=input(mask(c.look)),link=find("se",c.look),r=ses.find(r=>r.id===x?.asset.value);
     s.onchange=()=>{setSound(c,s.value);again()};note.oninput=()=>{const v=note.value.trim();setCue(c,{note:v===lookOf(c.tag)?"":v});link.href=searchUrl("se",v||c.look)};
     return el("div","card",el("div","hd",el("em","pill",c.tag),btn(c.added?"消す":"使わない","link nb",()=>{setSound(c,"");if(c.added)setMemo({cues:D.plan.sound_memo.cues.filter(y=>cueKey(y)!==cueKey(c))});else setCue(c,{off:true});again()})),
-      el("p","quote",mask(c.text).slice(0,70)),field("音のイメージ",note),field("使う効果音",s),r&&audio(r),el("div","two",KOBO_AT[c.tag]&&siteLink(koboUrl(KOBO_AT[c.tag]),KOBO+"で探す ›"),link),el("div","two",btn("見つけた音を追加","btn",()=>go("asset",{type:"se",want:{kind:"se",line:c.line,word:c.word,tag:c.tag}}))))};
+      el("p","quote",mask(c.text).slice(0,70)),field("音のイメージ",note),field("使う効果音",s),r&&audio(r),el("p","s","サイトで探す"),el("div","two",KOBO_AT[c.tag]&&siteLink(koboUrl(KOBO_AT[c.tag]),KOBO+" ›"),link),el("div","two",btn("見つけた音を追加","btn",()=>go("asset",{type:"se",want:{kind:"se",line:c.line,word:c.word,tag:c.tag}}))))};
   if(D.genre==="horror")put(termsLink(koboUrl("horror"),`不気味な音・驚かせる音の一覧を開く(${KOBO}) ›`));
   put(used.map(cueCard));
   for(const o of orphan)put(el("div","card hd",el("div","v",el("b","",nm(lib.rows.find(r=>r.id===o.asset.value)||{id:o.asset.value})),el("small","",mask(sentenceAt(D.r.a.lines[o.line-1]||"",o.word)).slice(0,40))),btn("外す","link nb",()=>{setSound(o,"");again()})));
@@ -1343,7 +1343,7 @@ views.sound=()=>{
   const spots=D.r.a.lines.flatMap((l,i)=>isBody(D.r.a.lines,D.r.flat,i+1)?(speechText(l).replace(/^!/,"").match(/[^。！？!?]+[。！？!?」]*/g)||[]).map((q,k)=>({line:i+1,word:k?q.trim().slice(0,12):"",text:q.trim()})):[]).filter(q=>q.text&&!cues.some(c=>cueKey(c)===cueKey(q)));
   const where=select([["","文を選んでください"],...spots.map((q,k)=>[String(k),mask(q.text).slice(0,32)])],""),what=select(SOUND_KINDS.map(x=>[x[2],x[2]]),"物音");
   put(el("details","card",el("summary","","＋ 自分で場所を選んで足す"),field("音を鳴らす文",where),field("音の種類",what),btn("足す","btn2",()=>{const q=spots[where.value];if(!q)throw new Error("音を鳴らす文を選んでください。");setCue({...q,added:true,tag:what.value},{});again()})));
-  const all=btn("探す音の一覧をコピー","btn2",()=>copy([`BGM: ${mask(look())}`,...used.map((c,k)=>`効果音${k+1}(${c.tag}): ${mask(c.look)}\n  場面: ${mask(c.text).slice(0,40)}`)].join("\n"),all));put(el("div","two",all),el("p","s","「OpenTracksで探す」は、イメージの文が入った検索を開きます。「効果音工房で探す」は、近い音が並ぶページを開きます。ダウンロードには、サイトの無料登録が要ることがあります。"));
+  const all=btn("探す音の一覧をコピー","btn2",()=>copy([`BGM: ${mask(look())}`,...used.map((c,k)=>`効果音${k+1}(${c.tag}): ${mask(c.look)}\n  場面: ${mask(c.text).slice(0,40)}`)].join("\n"),all));put(el("div","two",all),el("p","s","「OpenTracks」は、イメージの文が入った検索を開きます。「効果音工房」は、近い音が並ぶページを開きます。ダウンロードには、サイトの無料登録が要ることがあります。"));
   foot(btn("下書き保存","btn2",async()=>{await save();again();say("音の下書きを保存しました。続きはいつでも開けます。")}),btn("これでよい","btn",()=>history.back()));
 };
 views.tags=()=>{
