@@ -29,7 +29,7 @@ h2{font-size:18px;margin:26px 2px 0}.short{margin-top:8px}a.btn2{display:flex;al
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.fig{border:2px solid transparent;border-radius:14px;padding:3px;font-size:14px;line-height:1.35}.fig img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block;background:var(--line)}.fig.on{border-color:var(--act)}.big img{width:100%;border-radius:14px;max-height:300px;object-fit:contain}input::file-selector-button{font:inherit;font-size:14px;border:0;border-radius:9px;padding:6px 12px;margin-right:10px;background:var(--soft);color:var(--act)}audio{width:100%;margin-top:8px}
 .face{background:var(--soft);width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.mv{width:48px;height:48px;border-radius:12px;background:var(--soft);color:var(--act);text-align:center;font-size:20px;font-weight:600;flex:none}.hd .link{white-space:nowrap}
 .art{position:relative;margin:10px 0}.art img{display:block;width:100%;object-fit:cover;background:var(--line)}.art.icon img{width:140px;height:140px;border-radius:50%;margin:auto}.art.banner img{aspect-ratio:16/9;border-radius:10px}.safe{position:absolute;left:19.85%;top:35.33%;width:60.3%;height:29.34%;border:2px dashed #fff;outline:1px solid rgba(0,0,0,.45)}
-.pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}progress{width:100%;height:10px;accent-color:var(--act);margin:8px 0}.card.hd{display:flex}.card.hd .check{margin:0;flex:1}.del{color:var(--ng);margin-top:18px}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
+.pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}progress{width:100%;height:10px;accent-color:var(--act);margin:8px 0}.meter .hd{gap:12px;margin-top:8px}.meter .hd p{margin:0;line-height:1.45}.meter .pct{font-size:30px;line-height:1.1;color:var(--act);font-variant-numeric:tabular-nums;flex:none}.meter progress{display:block;appearance:none;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--line);margin:12px 0 8px}.meter progress::-webkit-progress-bar{background:var(--line)}.meter progress::-webkit-progress-value{background:linear-gradient(90deg,var(--act),var(--act2));border-radius:6px;transition:width .6s}.meter progress::-moz-progress-bar{background:var(--act);border-radius:6px}.card.hd{display:flex}.card.hd .check{margin:0;flex:1}.del{color:var(--ng);margin-top:18px}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
 #bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -1px 0 var(--line),0 -6px 20px rgba(23,60,90,.06);padding-bottom:env(safe-area-inset-bottom)}#foot,#nav{display:flex;max-width:560px;margin:auto}#foot{gap:10px;padding:11px 16px}#foot:empty{display:none}#nav button{flex:1;text-align:center;padding:9px 4px 8px;color:var(--sub);font-size:12px;line-height:1.4}#nav svg{display:block;width:24px;height:24px;margin:0 auto 2px}#nav .on{color:var(--act);font-weight:600}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #msg{max-width:560px;margin:auto;padding:10px 16px;font-size:14px;border-bottom:1px solid var(--line);white-space:pre-wrap}#msg.ng{color:var(--ng)}summary{min-height:32px}
@@ -412,6 +412,27 @@ function moveManual(oldText,newText,plan){
   return{...plan,...(memo?{sound_memo:memo}:{}),ambience:amb,roles,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)).map(s=>({...s,line:to(s.line)}))};
 }
 // ---- 投稿文(studio.py の post_text、plan_core と同じ形) ----
+// 作業の進み具合。GitHubの工程を、分かる言葉のまとまりに直し、かかる時間の目安から割合を出す
+// [まとまりの名前, GitHubの工程名, 目安の秒数(動画づくりは長さで決まる)]
+const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モードを表示|apt-get|pip install|ルール検査/,110],["読み上げの声を準備しています",/VOICEVOXを起動/,40],["声と映像を作っています",/動画を作成|script\.txt/,0],["できた動画を保存しています",/upload-artifact|台帳を保存|Complete job/,10]];
+const RUN_SEND=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["できた動画を受け取っています",/受け取る|投稿の検査/,25],["YouTubeに入れています",/YouTubeへ/,60],["記録を保存しています",/記録を保存|Complete job/,8]];
+const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["YouTubeにつないでいます",/接続を確認/,6]];
+const runParts=run=>run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
+const makeSeconds=run=>Math.max(20,(run.trial?30:run.seconds||480)*(run.rate||2.5));
+const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
+// 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
+const stepName=(run,name)=>{const p=runParts(run)[partOf(run,name)];return p?`「${p[0]}」の途中(${name.replace(/^Run /,"").slice(0,30)})`:name||"不明"};
+function progressOf(run,now){
+  const parts=runParts(run).map(x=>[x[0],x[2]||makeSeconds(run)]),total=parts.reduce((n,x)=>n+x[1],0),of=parts.length;
+  const seen=(run.steps||[]).filter(s=>s.at&&!s.skip&&partOf(run,s.name)>=0);
+  if(!seen.length)return{pct:0,part:0,of,label:"順番を待っています",left:total,late:false};
+  const k=Math.max(...seen.map(s=>partOf(run,s.name))),start=Math.min(...seen.filter(s=>partOf(run,s.name)===k).map(s=>s.at));
+  const spent=Math.max(0,(now-start)/1000),est=parts[k][1],before=parts.slice(0,k).reduce((n,x)=>n+x[1],0),after=total-before-est;
+  // 目安を過ぎても終わっていない時は、そのまとまりの95%で止めておく
+  return{pct:Math.min(99,Math.floor((before+Math.min(spent,est*0.95))/total*100)),part:k+1,of,label:parts[k][0],left:Math.max(0,est-spent)+after,late:spent>est*1.15+20};
+}
+// 終わった作業から、動画の長さ1秒あたりにかかった秒数を覚える
+function rateOf(run){const s=(run.steps||[]).find(s=>partOf(run,s.name)===2&&s.at&&s.end);if(run.wf||!s||!run.trial&&!run.seconds)return 0;const r=(s.end-s.at)/1000/(run.trial?30:run.seconds);return r>0.1&&r<30?r:0}
 const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(([,v])=>v.value!=="body").map(([k,v])=>[k,v.value])),
   scenes:p.scenes.map(s=>[s.line,s.name,s.image?.value||""]),sounds:(p.sounds||[]).map(s=>[s.line,s.asset.value,...(s.word?[s.word]:[])]),
   ...(p.ambience?.some(x=>x.asset.value)?{ambience:p.ambience.filter(x=>x.asset.value).map(x=>[x.line,x.asset.value,x.level||"normal"])}:{}),
@@ -909,7 +930,7 @@ async function make(trial){
   const list=await modes(),mode=trial?list.find(m=>m.includes("冒頭")):list.find(m=>m==="make"||m==="動画を作る");
   const last=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
   await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:D.id,...(mode?{mode}:{})}})});
-  saveRun({work:D.id,title:D.title,after:last,at:Date.now(),trial:!!trial});say("作成を始めました。画面を閉じても続きます。");show();
+  saveRun({work:D.id,title:D.title,after:last,at:Date.now(),trial:!!trial,seconds:D.r.seconds,kind:(trial?"trial":"make")+(isTalk()?"-talk":""),rate:rates()[(trial?"trial":"make")+(isTalk()?"-talk":"")]||0});say("作成を始めました。画面を閉じても続きます。");show();
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
@@ -919,34 +940,45 @@ async function startYt(inputs,job){
   await api("actions/workflows/youtube.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs})});
   saveRun({after:last,at:Date.now(),wf:"youtube",...job});
 }
+const rateKey="studio-rate",rates=()=>{try{return JSON.parse(localStorage.getItem(rateKey))||{}}catch(e){return{}}};
 async function checkRun(){
   const run=loadRun();if(!run||run.done)return run;
   if(!run.id){const list=(await api(`actions/workflows/${run.wf||"video"}.yml/runs?event=workflow_dispatch&per_page=10`)).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
   if(!run.wf)noteRun(run);const r=await api("actions/runs/"+run.id);run.url=r.html_url;
   const jobs=(await api(`actions/runs/${run.id}/jobs`)).jobs||[],steps=jobs.flatMap(j=>j.steps||[]);
-  if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||""}
-  else run.step=steps.find(s=>s.status==="in_progress")?.name||"順番待ち";
+  run.steps=steps.filter(s=>s.started_at&&s.status!=="queued"&&s.status!=="pending").map(s=>({name:s.name,at:Date.parse(s.started_at),...(s.completed_at?{end:Date.parse(s.completed_at)}:{}),...(s.conclusion==="skipped"?{skip:true}:{})}));
+  if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
+    const rate=run.ok&&run.kind?rateOf(run):0;if(rate)try{localStorage.setItem(rateKey,JSON.stringify({...rates(),[run.kind]:rate}))}catch(e){}}
   saveRun(run);if(run.done){await refresh();await loadTables()}
   return run;
 }
 const screenName=()=>history.state?.name||"home";
 function runCard(only){
-  const box=el("div");
+  const box=el("div");let paint=()=>0,top=0;
+  // 進み具合: 棒と%と残り時間。1秒ごとに書きかえ、割合は戻さない
+  const meter=run=>{
+    const bar=el("progress"),num=el("b","pct"),label=el("p"),note=el("p","s"),of=el("small");bar.max=100;bar.setAttribute("aria-label","進み具合");
+    if(!run.seconds&&D?.id===run.work)run={...run,seconds:D.r.seconds};
+    paint=()=>{const now=Date.now(),g=progressOf(run,now),min=Math.floor((now-run.at)/60000);top=Math.max(top,g.pct);bar.value=top;num.textContent=top+"%";label.textContent=g.label;of.textContent=g.part?`${g.of}つの工程の${g.part}つ目`:"";
+      note.textContent=(g.late?"いつもより時間がかかっています。このまま待ってください。":g.left<60?"もうすぐ終わります":`あと約${Math.ceil(g.left/60)}分(目安)`)+`・${min?min+"分":"1分未満"}経過`};
+    paint();return el("div","meter",el("div","hd",el("div","",label,of),num),bar,note,el("p","s","画面を閉じても、作業は続きます。"));
+  };
   const draw=run=>{
-    box.replaceChildren();if(!run||only&&run.work!==only)return;
-    const yt=run.wf==="youtube",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt?"結果の画面を開く":"結果の画面を開く(動画はここから保存)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
+    paint=()=>0;box.replaceChildren();if(!run||only&&run.work!==only)return;
+    const yt=run.wf==="youtube",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt?"結果の画面を開く":run.done&&run.ok?"結果の画面を開く(動画はここから保存)":run.done?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
     const head=yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
       run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
     const next=yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
-      why=yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${run.step||"不明"}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${run.step||"不明"}。この表示をClaudeに送ってください。`;
+      why=yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
     box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
-      el("p","s",run.done?run.ok?next:why:`${Math.floor((Date.now()-run.at)/60000)}分経過・今の工程: ${run.step||"開始待ち"}`),run.done&&run.ok&&run.work&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
+      run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.ok&&run.work&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
   };
   draw(loadRun());
   const tick=async()=>{if(!box.isConnected)return;const was=loadRun();if(!was||was.done)return;
     try{const r=await checkRun();if(!box.isConnected)return;if(r?.done)return show();draw(r)}catch(e){say(e.message,true)}
     setTimeout(tick,15000)};
-  setTimeout(tick,300);return box;
+  const beat=()=>{if(!box.isConnected||loadRun()?.done)return;paint();setTimeout(beat,1000)};
+  setTimeout(tick,300);setTimeout(beat,1000);return box;
 }
 // ---- 投稿 ----
 const postOf=async id=>JSON.parse(await read(`projects/${id}/post.json`)||"null");

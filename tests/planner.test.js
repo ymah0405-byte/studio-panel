@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -247,4 +247,19 @@ test("環境音: 自動で決め、人が決めた場面は残し、流さない
   const mine=d({ambience:[{line:4,asset:man("A6"),level:"loud"}]});assert.deepEqual(J(X.planCore(mine).ambience),[[1,"A2","normal"],[4,"A6","loud"]]);
   const moved=X.moveManual(text,"前置き。\n"+text,mine);assert.deepEqual(J(moved.ambience.map(x=>[x.line,x.asset.value])),[[5,"A6"]]);
   assert.deepEqual(J(X.dropAsset(mine,"A6").ambience.map(x=>x.line)),[1]);assert.equal("ambience" in d({},"夜だった。"),false);
+});
+test("進み具合: 分かる言葉と割合で出し、終わるまで100%にしない",()=>{
+  const T=1e12,st=(name,a,b,x={})=>({name,at:T+a*1000,...(b===undefined?{}:{end:T+b*1000}),...x}),run={work:"ep001",at:T,seconds:480,steps:[]},f=(steps,sec,r=run)=>X.progressOf({...r,steps},T+sec*1000);
+  assert.deepEqual(J([f([],5).pct,f([],5).part,f([],5).label]),[0,0,"順番を待っています"]);
+  const apt=st("Run sudo apt-get update && x",5),done=[st("Set up job",0,5),st("Run sudo apt-get update",5,50),st("Run sudo apt-get update",50,50,{skip:true}),st("Run /usr/bin/python3 -m pip install x",50,100),st("ルール検査",100,101)];
+  assert.match(f([st("Set up job",0,5),apt],30).label,/道具/);assert.equal(f([apt],30).part,1);
+  const voice=[...done,st("VOICEVOXを起動",101,140)],mid=[...voice,st("動画を作成",140)];assert.equal(f([...done,st("VOICEVOXを起動",101)],110).part,2);
+  assert.equal(f(mid,140+600).pct,55);assert.equal(Math.round(f(mid,140+600).left),610);assert.equal(f(mid,140+600).late,false);
+  let last=0;for(let s=140;s<9000;s+=50){const p=f(mid,s).pct;assert.ok(p>=last&&p<=99);last=p}assert.equal(f(mid,9000).late,true);assert.ok(last<96);
+  assert.ok(f([...voice,st("動画を作成",140,1300),st("台帳を保存",1300)],1303).pct>=99);
+  assert.ok(f(mid,140+40,{...run,trial:true}).pct>f(mid,140+40).pct);assert.equal(f([st("Set up job",0,5)],-30).pct,0); // 端末の時計が遅れていても負にしない
+  const yt=f([st("Set up job",0,3),st("YouTubeへ非公開で入れる",60)],70,{...run,wf:"youtube"});assert.deepEqual(J([yt.part,yt.of,yt.label]),[3,4,"YouTubeに入れています"]);
+  assert.equal(f([st("YouTubeの接続を確認",50)],51,{wf:"youtube",at:T}).of,2);
+  assert.equal(X.rateOf({...run,steps:[st("動画を作成",0,960)]}),2);assert.equal(X.rateOf({...run,steps:[st("動画を作成",0)]}),0);
+  assert.equal(X.stepName(run,"ルール検査"),"「道具を準備しています」の途中(ルール検査)");assert.equal(X.stepName(run,"謎"),"謎");assert.equal(X.stepName(run,""),"不明");
 });
