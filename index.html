@@ -416,6 +416,12 @@ function compare(items,metric){ // items: [{traits,value}]
   for(const t of new Set(items.flatMap(x=>x.traits.tags)))add(`タグ: ${t}`,items.filter(x=>x.traits.tags.includes(t)),items.filter(x=>!x.traits.tags.includes(t)));
   return out.sort((x,y)=>y.clear-x.clear||x.p-y.p);
 }
+// 声の読み方。本体(studio.py)の readings / spoken と同じ決まり
+const kataOf=t=>t.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
+const readingError=(word,kana)=>!word?"言葉を入れてください。":!/^[ぁ-ゖァ-ヶー]+$/.test(kana)?"読みは、ひらがなかカタカナで入れてください。":mask(word+"、"+kana)!==word+"、"+kana?"伏せる言葉の読みは登録できません。":"";
+// 文を、押して選べる大きさに分ける(漢字、かな、カタカナの切れ目)
+const readUnits=t=>t.match(/[一-龯々〆ヶ○]+|[ァ-ヺー]+|[ぁ-ゖ]+|[A-Za-z0-9０-９]+|\s+|./gu)||[];
+const readingHits=(texts,word)=>word?texts.filter(t=>t.includes(word)):[];
 // ==== 判定ここまで ====
 const $=i=>document.getElementById(i);
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids.flat())if(k!==null&&k!==undefined&&k!==false&&k!==0)e.append(k);return e};
@@ -486,7 +492,7 @@ async function table(path,cols){
 }
 const toCsv=t=>csvLine(t.cols)+t.rows.map(r=>csvLine(t.cols.map(c=>r[c]||""))).join("");
 const STAT_COLS=["id","days","recorded","views","ctr","retention"];
-let stats={rows:[]},speakers={},lib={rows:[]},sites={rows:[]},works={rows:[]},chans={},themes={};
+const READ_COLS=["word","reading"];let readings={rows:[]},stats={rows:[]},speakers={},lib={rows:[]},sites={rows:[]},works={rows:[]},chans={},themes={};
 async function loadAll(){
   await refresh();
   if(!tree.has("studio.py"))throw new Error("リポジトリが違うようです。名前を確認してください。");
@@ -499,7 +505,7 @@ async function loadAll(){
     if(c)chans[c[1]]=JSON.parse(await read(p));if(t)themes[t[1]]=JSON.parse(await read(p));
   }
 }
-async function loadTables(){speakers=JSON.parse(await read("library/speakers.json")||"{}");stats=await table("brain/stats.csv",STAT_COLS);[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
+async function loadTables(){readings=await table("library/readings.csv",READ_COLS);speakers=JSON.parse(await read("library/speakers.json")||"{}");stats=await table("brain/stats.csv",STAT_COLS);[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
 const workIds=()=>[...new Set([...tree.keys()].map(p=>(p.match(/^projects\/([^/]+)\/script\.txt$/)||[])[1]).filter(Boolean))];
 const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-")};
 const channelFor=genre=>Object.keys(chans).find(k=>chans[k].genres.includes(genre))||"";
@@ -775,6 +781,7 @@ views.work=async()=>{
     !talk&&row("画像",`${imgs.filter(i=>!i.ng).length}/${imgs.length}場面`,byImg,()=>go("images"),D.r.a.lines.some((_,i)=>D.r.flat[i+1]==="heading")?"章ごとに1枚":"長さで分けました"),
     row("音",[bgm?`BGM ${bgm.name||bgm.id}`:written?`BGM ${written[1]}(台本の指定)`:"BGMなし",D.plan.sounds.length?`効果音 ${D.plan.sounds.length}か所`:""].filter(Boolean).join("・"),isManual(D.plan.bgm)||D.plan.sounds.some(s=>isManual(s.asset))?"manual":"auto",()=>go("sound"),D.r.cues.length?`音を足せる所 ${D.r.cues.length}か所`:""),
     !talk&&row("声","語り手 1人","auto",null,"声はジャンルの設定で決まります"),
+    row("読み方",readCount(),"",()=>go("readings"),"声の読み間違いを直せます"),
     row("タグ",D.plan.tags.value.join("、")||"なし",D.plan.tags.by,()=>go("tags")),
     row("行の役割",`読まない行 ${skip}`,Object.values(D.plan.roles).some(isManual)?"manual":"auto",()=>go("lines")),
     row("出し先",chans[D.plan.channel?.value]?.name||"未設定",D.plan.channel?.by||"auto",()=>go("place"))));
@@ -1170,7 +1177,7 @@ views.settings=()=>{
   put(el("p","s","チャンネル"),el("div","list",Object.entries(chans).map(([k,c])=>row("",c.name,"",()=>go("channel",k),"対象: "+c.genres.map(genreName).join("、")))));
   put(el("p","s","ジャンル"),el("div","list",Object.entries(themes).map(([k,t])=>row("",genreName(k),"",null,t.voice==="aquestalk"?"AquesTalk(鍵を登録するまでVOICEVOX)":"VOICEVOX"))));
   put(el("p","s","話者(掛け合い)"),el("div","list",Object.entries(speakers).map(([n,x])=>row("",n,"",()=>go("speaker",{name:n,x}),`声: ${x.voice}${x.checked?"":"・条件が未確認"}`))));
-  put(el("p","s","その他"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
+  put(el("p","s","その他"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
 };
 views.data=async()=>{
   put(topBar("データの整理","台本・素材・投稿の記録は、ここでは消えません"));const now=screen,wait=el("p","s","調べています…");put(wait);
@@ -1232,6 +1239,40 @@ views.channel=k=>{
   put(topBar(c.name,"チャンネル"),field("名前",n),field("URL",u),field("説明文に毎回入れる文",d),field("共通のタグ",t));
   foot(btn("保存","btn",async()=>{if(!n.value.trim())throw new Error("名前を入力してください。");const v={...c,name:n.value.trim(),url:u.value.trim(),description:d.value.trim(),tags:t.value.split(/[、,;]/).map(x=>x.trim()).filter(Boolean)};
     await commit(`チャンネル ${k} を変更`,async()=>({[`channels/${k}/channel.json`]:JSON.stringify(v,null,2)+"\n"}));chans[k]=v;history.back();say("保存しました。")}));
+};
+// 声の読み方: 実際に読まれた結果を見て、間違いだけを登録する
+const bodyTexts=()=>D?D.r.scenes.flatMap(s=>s.body).map(n=>D.r.a.lines[n-1]):[];
+const readCount=()=>{const t=bodyTexts(),n=readings.rows.filter(r=>readingHits(t,r.word).length).length;return n?`直した言葉 ${n}`:"そのまま"};
+const saveReading=(word,kana)=>commit(kana?`読み方を登録: ${mask(word)}`:`読み方を削除: ${mask(word)}`,async()=>{
+  const t=await table("library/readings.csv",READ_COLS),x=t.rows.find(r=>r.word===word);
+  if(!kana)t.rows=t.rows.filter(r=>r!==x);else if(x)x.reading=kana;else t.rows.push({word,reading:kana});
+  readings=t;return{"library/readings.csv":toCsv(t)}});
+views.readings=async({all}={})=>{
+  if(!all&&!D)return go("home",null,true);
+  const now=screen,post=all||D.isNew?null:await postOf(D.id),stale=post&&post.script_sha!==await sha256(utf8(D.text));if(now!==screen)return;
+  const texts=all?[]:bodyTexts(),word=input(""),kana=input(""),note=el("p","s"),list=el("div"),keep=btn("登録する","btn",async()=>{
+    const w=word.value.trim(),k=kana.value.trim(),bad=readingError(w,k);if(bad)throw new Error(bad);
+    await saveReading(w,k);word.value=kana.value="";show();say("登録しました。次に作る動画から直ります。")});
+  const check=()=>{const w=word.value.trim(),n=readingHits(texts,w).length;note.className=[...w].length===1?"al":"s";
+    note.textContent=!w?"":[...w].length===1?"1文字だけだと、ほかの言葉の中でも変わります(例: 会社の「社」)。前後の言葉も入れてください。":all?"全部の作品に効きます。":`この台本では ${n}行に効きます。全部の作品に効きます。`};
+  word.oninput=check;
+  const form=el("div","card",el("b","","読み方を直す"),field("言葉(台本のとおり)",word),field("読み(ひらがな)",kana),note,el("p","s","「は」「へ」を「ワ」「エ」と読む所は、わ・え と書きます。字幕は変わりません。"),keep);
+  put(topBar("声の読み方",all?"全部の作品に共通":mask(D.title)),form,list);
+  const old=readings.rows.filter(r=>all||readingHits(texts,r.word).length);
+  if(old.length)list.append(el("p","s",all?"登録した言葉":"この台本に効いている言葉"),el("div","list",old.map(r=>{let sure=false;const b=btn("消す","link nb",async()=>{if(!sure){sure=true;b.textContent="本当に消す";return}await saveReading(r.word,"");show();say("消しました。")});return el("div","row",el("span","v",mask(r.word),el("small","",r.reading)),b)})));
+  if(all)return;
+  const said=(post?.said||[]).filter(x=>Array.isArray(x)&&x[0]);
+  if(!said.length)return list.append(el("p","s","動画を作ると、ここに文ごとの実際の読みが並びます。"));
+  if(stale)list.append(el("p","al","! 台本が変わる前の動画の読みです"));
+  list.append(el("p","s","前に作った動画の読み。違う所があれば、文を押してください"));
+  for(const [t,k] of said){
+    const box=el("div","card"),line=btn("","",()=>{if(box.children.length>1){box.lastChild.remove();return}
+      const units=readUnits(t),chip=el("div","chips");let a=-1,z=-1;
+      const draw=()=>{[...chip.children].forEach((c,i)=>c.className=i>=a&&i<=z&&a>=0?"on":"");word.value=a<0?"":units.slice(a,z+1).join("");check()};
+      units.forEach((u,i)=>chip.append(btn(u,"",()=>{if(a<0||a!==z)a=z=i;else if(i===a)a=z=-1;else{z=Math.max(a,i);a=Math.min(a,i)}draw()})));
+      box.append(el("div","",el("p","s","違う所の、最初と最後を押してください"),chip,btn("この言葉の読みを入れる","link",()=>{if(a<0)throw new Error("言葉を選んでください。");scrollTo(0,0);kana.focus()})))});
+    line.append(el("span","",t),el("small","",k));box.append(line);list.append(box);
+  }
 };
 views.alias=()=>{
   const t=el("textarea");t.value=Object.entries(alias).map(([a,b])=>`${a}=${b}`).join("\n");t.placeholder="お宿=旅館";

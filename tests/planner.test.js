@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb})",{});
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -133,4 +133,12 @@ test("動画の整理: 理由がはっきりした物だけを消す候補にし
   // 新しい方の中身が無い時は、前の動画を残す
   assert.equal(X.sortVideos([x(1,"video","ep001","2026-01-01"),x(2,"video","ep001","2026-01-03",141)],works)[1].why,"");
   assert.equal(X.videoMb(900,false),195);
+});
+test("声の読み方: かなだけを受け付け、伏せる言葉は登録させない",()=>{
+  assert.equal(X.readingError("村の社","むらのヤシロ"),"");
+  for(const [w,k] of [["","やま"],["山",""],["山","山"],["山","yama"],["自殺","じさつ"]])assert.notEqual(X.readingError(w,k),"");
+  assert.deepEqual(J(X.readingHits(["村の社だ。","会社だ。"],"村の社")),["村の社だ。"]);assert.deepEqual(J(X.readingHits(["山"],"")),[]);
+});
+test("声の読み方: 文を分けても、つなげると元の文に戻る",()=>{
+  const t="生の刻んだ野菜、カメラとABC 10個。😀";assert.equal(X.readUnits(t).join(""),t);assert.deepEqual(J(X.readUnits("生の刻んだ")),["生","の","刻","んだ"]);
 });
