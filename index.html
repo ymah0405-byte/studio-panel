@@ -29,7 +29,7 @@ h2{font-size:18px;margin:26px 2px 0}.short{margin-top:8px}a.btn2{display:flex;al
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.fig{border:2px solid transparent;border-radius:14px;padding:3px;font-size:14px;line-height:1.35}.fig img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block;background:var(--line)}.fig.on{border-color:var(--act)}.big img{width:100%;border-radius:14px;max-height:300px;object-fit:contain}input::file-selector-button{font:inherit;font-size:14px;border:0;border-radius:9px;padding:6px 12px;margin-right:10px;background:var(--soft);color:var(--act)}audio{width:100%;margin-top:8px}
 .face{background:var(--soft);width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.mv{width:48px;height:48px;border-radius:12px;background:var(--soft);color:var(--act);text-align:center;font-size:20px;font-weight:600;flex:none}.hd .link{white-space:nowrap}
 .art{position:relative;margin:10px 0}.art img{display:block;width:100%;object-fit:cover;background:var(--line)}.art.icon img{width:140px;height:140px;border-radius:50%;margin:auto}.art.banner img{aspect-ratio:16/9;border-radius:10px}.safe{position:absolute;left:19.85%;top:35.33%;width:60.3%;height:29.34%;border:2px dashed #fff;outline:1px solid rgba(0,0,0,.45)}
-.pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}progress{width:100%;height:10px;accent-color:var(--act);margin:8px 0}.tool .btn2{background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}textarea.script{min-height:58vh;line-height:1.75}.meter .hd{gap:12px;margin-top:8px}.meter .hd p{margin:0;line-height:1.45}.meter .pct{font-size:30px;line-height:1.1;color:var(--act);font-variant-numeric:tabular-nums;flex:none}.meter progress{display:block;appearance:none;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--line);margin:12px 0 8px}.meter progress::-webkit-progress-bar{background:var(--line)}.meter progress::-webkit-progress-value{background:linear-gradient(90deg,var(--act),var(--act2));border-radius:6px;transition:width .6s}.meter progress::-moz-progress-bar{background:var(--act);border-radius:6px}.card.hd{display:flex}.card.hd .check{margin:0;flex:1}.del{color:var(--ng);margin-top:18px}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
+.pre{white-space:pre-wrap;font-size:15px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:14px}.nums b{text-align:center}progress{width:100%;height:10px;accent-color:var(--act);margin:8px 0}.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skel{animation:skin .3s .12s both}.sk{border-radius:10px;background:linear-gradient(100deg,var(--line) 35%,var(--soft) 50%,var(--line) 65%) 0 0/300% 100%}.hero{height:80px;border-radius:18px;margin:18px 0 20px}.skr{display:flex;gap:8px}.sk.chip{width:82px;height:38px;border-radius:22px}.sk.bar1{height:44px;border-radius:14px;margin-top:16px}.skc{display:flex;gap:14px;align-items:center}.skc>div:last-child{flex:1}.sk.pic{width:104px;height:70px;border-radius:12px;flex:none}.sk.ln1{height:13px;margin:9px 0}@keyframes skin{from{opacity:0}}@keyframes skm{from{background-position:100% 0}to{background-position:0 0}}@media(prefers-reduced-motion:no-preference){.sk{animation:skm 1.4s linear infinite}}.tool .btn2{background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}textarea.script{min-height:58vh;line-height:1.75}.meter .hd{gap:12px;margin-top:8px}.meter .hd p{margin:0;line-height:1.45}.meter .pct{font-size:30px;line-height:1.1;color:var(--act);font-variant-numeric:tabular-nums;flex:none}.meter progress{display:block;appearance:none;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--line);margin:12px 0 8px}.meter progress::-webkit-progress-bar{background:var(--line)}.meter progress::-webkit-progress-value{background:linear-gradient(90deg,var(--act),var(--act2));border-radius:6px;transition:width .6s}.meter progress::-moz-progress-bar{background:var(--act);border-radius:6px}.card.hd{display:flex}.card.hd .check{margin:0;flex:1}.del{color:var(--ng);margin-top:18px}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
 #bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -1px 0 var(--line),0 -6px 20px rgba(23,60,90,.06);padding-bottom:env(safe-area-inset-bottom)}#foot,#nav{display:flex;max-width:560px;margin:auto}#foot{gap:10px;padding:11px 16px}#foot:empty{display:none}#nav button{flex:1;text-align:center;padding:9px 4px 8px;color:var(--sub);font-size:12px;line-height:1.4}#nav svg{display:block;width:24px;height:24px;margin:0 auto 2px}#nav .on{color:var(--act);font-weight:600}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #msg{max-width:560px;margin:auto;padding:10px 16px;font-size:14px;border-bottom:1px solid var(--line);white-space:pre-wrap}#msg.ng{color:var(--ng)}summary{min-height:32px}
@@ -67,8 +67,16 @@ function headName(l){
 }
 const cleanTitle=l=>l.replace(/^[#\s]+/,"").replace(/（[^）]*）\s*$|\([^)]*\)\s*$/,"").trim();
 // 行ごとの役割(body / heading / skip)と、台本の形を決める
+// コピーした文に混ざる、幅の無い見えない文字は除く(本体の tidy と同じ)
+const tidy=l=>l.replace(/[\u200b\u200c\u2060\ufeff\u00ad]/g,"").trim();
+// 実在の地名を「N市」のように伏せる。本体(studio.py)の hide_places と同じ決まり
+const placeRule=(()=>{let was=null,rule=null;return list=>{if(list!==was){was=list;const names=new Map(list.map(r=>[r.place,r.shown])),
+  parts=[...names.keys()].sort((a,b)=>b.length-a.length).map(n=>(n.length<3?"(?:(?<![一-龥])|(?<=[都道府県郡]))":"")+n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  rule=parts.length?{names,re:new RegExp("(?:[一-龥ヶケ]{1,4}郡)?("+parts.join("|")+")(?![場画]|(?<=町)村)((?<=市)[一-龥々ヶ]{1,4}?区(?![画間切分別]))?","g")}:null}return rule}})();
+function hidePlaces(text,list){const r=placeRule(list);return r?text.replace(r.re,(m,name,ward)=>r.names.get(name)+(ward?"某区":"")):text}
+const placesIn=(text,list)=>{const r=placeRule(list),out=new Map();if(r)for(const m of text.matchAll(r.re))out.set(m[1],r.names.get(m[1]));return[...out]};
 function analyze(text,keepSide=false){
-  const lines=splitLines(text).map(l=>l.trim()),filled=lines.map((l,i)=>l?i:-1).filter(i=>i>=0);
+  const lines=splitLines(text).map(tidy),filled=lines.map((l,i)=>l?i:-1).filter(i=>i>=0);
   const names=new Map();
   for(const l of lines){const m=!URL_LINE.test(l)&&l.match(SPEECH);if(m)names.set(m[1],(names.get(m[1])||0)+1)}
   // ほとんどの行が「名前：」なら、短い台本でも掛け合いとみなす
@@ -187,6 +195,7 @@ const ORIGIN={site:"サイト素材",ai:"AI画像",own:"自分で撮影・制作
 const LABEL={name:"素材名",origin:"種別",site:"サイト名・ツール名",author:"作者",url:"素材ページのURL",commercial:"収益化の可否",credit_required:"クレジットの要否",credit:"クレジットの文面",terms_url:"規約のURL",checked:"規約の確認日",rules:"規約で守ること"};
 // AIの画像はGeminiだけを使う。守ることは下書きで、規約を読んだ人が直す
 const GEMINI={site:"Gemini",commercial:"yes",terms_url:"https://policies.google.com/terms?hl=ja",rules:"・他の人の作品、商品、実在の人物に似せない\n・AIで作ったことを隠さず、人が作った物だと偽らない\n・本物の写真に見える画像を使ったら、投稿の時に「改変されたコンテンツ」の質問に正しく答える"};
+const siteRules=(site,sites)=>(sites.find(s=>s.site===site)?.rules||(site==="Gemini"?GEMINI.rules:"")||"").trim();
 function missing(r){ // studio.py の missing_fields と同じ。クレジットは必ず載せるので、要否は求めない
   if(!ORIGIN[r.origin])return["origin"];
   const need=["name"];
@@ -347,13 +356,14 @@ function similarity(a,b){
 }
 // ---- 全部を決める。by が manual の項目は変えない ----
 const auto=value=>({value,by:"auto"}),manual=value=>({value,by:"manual"}),isManual=x=>x?.by==="manual";
-function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false}){
+function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false,veil=t=>t}){
   const a=analyze(text),roles={};
   for(const [n,r] of Object.entries(a.roles))roles[n]=auto(r);
   for(const [n,r] of Object.entries(old.roles||{}))if(isManual(r)&&n<=a.lines.length)roles[n]=r;
   const flat=Object.fromEntries(Object.entries(roles).map(([n,r])=>[n,r.value]));
   const all=a.lines.filter((_,i)=>isBody(a.lines,flat,i+1)).map(speechText).join("\n"),scary=(all.match(/怪|霊|呪|気味|血|死|闇|影|恐|怖|悪寒|異様|幽|不気味/g)||[]).length;
   genre=genre||(a.form==="dialogue"?"entertainment":"horror");
+  a.lines=a.lines.map(l=>veil(l,genre));a.title=veil(a.title,genre);
   const talk=a.form==="dialogue",scenes=buildScenes(a.lines,flat,extra,talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),generic=[];
   const before=new Map((old.scenes||[]).filter(s=>isManual(s.image)).map(s=>[s.name,s.image]));
   for(const s of scenes)if(before.has(s.name))busy.set(before.get(s.name).value,1);
@@ -422,9 +432,9 @@ function lineMap(a,b){
     if(at>=0)link(i,at)}
   return n=>to[n]||0;
 }
-const mapLines=(oldText,newText)=>lineMap(splitLines(oldText).map(l=>l.trim()),splitLines(newText).map(l=>l.trim()));
+const mapLines=(oldText,newText)=>lineMap(splitLines(oldText).map(tidy),splitLines(newText).map(tidy));
 function moveManual(oldText,newText,plan){
-  const a=splitLines(oldText).map(l=>l.trim()),b=splitLines(newText).map(l=>l.trim()),to=lineMap(a,b),has=x=>!x.word||(b[to(x.line)-1]||"").includes(x.word);
+  const a=splitLines(oldText).map(tidy),b=splitLines(newText).map(tidy),to=lineMap(a,b),has=x=>!x.word||(b[to(x.line)-1]||"").includes(x.word);
   // 見出しの言葉を直した場面は、選んだ画像も新しい名前へ移す
   const scenes=(plan.scenes||[]).map(s=>{const n=to(s.line),was=headName(a[s.line-1]||"");return n&&was&&s.name===was&&headName(b[n-1])?{...s,name:headName(b[n-1])}:s});
   const roles={};for(const [n,r] of Object.entries(plan.roles||{}))if(isManual(r)&&a[n-1]&&to(n))roles[to(n)]=r;
@@ -481,8 +491,9 @@ function dropAsset(plan,id){
   return out;
 }
 // 使った素材の、規約で守ること(同じ文は1回だけ)
-function rulesOf(post,rows){
-  const out=new Map();for(const r of rows)if(post.assets.includes(r.id)&&(r.rules||"").trim()){const t=r.rules.trim();out.set(t,[...(out.get(t)||[]),r.name||r.id])}
+// 素材に書いた「守ること」。空の素材は、サイト全体の決まりを出す
+function rulesOf(post,rows,sites=[]){
+  const out=new Map();for(const r of rows)if(post.assets.includes(r.id)){const t=((r.rules||"").trim()||r.origin!=="own"&&siteRules(r.site,sites)).trim?.();if(t)out.set(t,[...(out.get(t)||[]),r.name||r.id])}
   return[...out].map(([rules,names])=>({rules,names}));
 }
 // できた動画を投稿できない理由。今の台帳で判断するので、あとから出典を記入すれば消える
@@ -677,15 +688,36 @@ const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=32768)s+=String.fromCha
 const unb64=c=>Uint8Array.from(atob(c.replace(/\n/g,"")),x=>x.charCodeAt(0));
 const utf8=t=>new TextEncoder().encode(t);
 const sha256=async bytes=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+// 一度読んだファイルを、この端末のブラウザに残す。中身ごとの番号(sha)で覚えるので、古い中身と取り違えない
+const keepDb=(mode,run)=>new Promise((ok,ng)=>{
+  let q;try{q=indexedDB.open("studio-cache",1)}catch(e){return ng(e)}
+  q.onupgradeneeded=()=>q.result.createObjectStore("file");q.onerror=()=>ng(q.error);
+  q.onsuccess=()=>{const d=q.result,t=d.transaction("file",mode),r=run(t.objectStore("file"));t.oncomplete=()=>{d.close();ok(r?.result)};t.onerror=t.onabort=()=>{d.close();ng(t.error)}};
+});
+const keepList=()=>keepDb("readwrite",s=>s.put({repo:cfg.repo,head,tree:[...tree],sizes:[...sizes]},"list")).catch(()=>0);
+async function openKept(){ // 前に開いた時の一覧とファイルを戻す
+  try{const l=await keepDb("readonly",s=>s.get("list"));if(!l||l.repo!==cfg.repo)return false;
+    head=l.head;tree=new Map(l.tree);sizes=new Map(l.sizes);
+    const has=new Set(await keepDb("readonly",s=>s.getAllKeys()));if(!partFiles().every(p=>has.has(tree.get(p))))throw 0; // 欠けていたら使わない
+    await readParts();return true}catch(e){head="";tree=new Map();return false}
+}
+async function sweepKept(){ // もう使っていない古い中身を消す
+  try{const live=new Set([...tree.values(),"list"]),old=(await keepDb("readonly",s=>s.getAllKeys())).filter(k=>!live.has(k));if(old.length)await keepDb("readwrite",s=>{for(const k of old)s.delete(k)})}catch(e){}
+}
+const forget=()=>keepDb("readwrite",s=>s.clear()).catch(()=>0);
 async function refresh(){
   head=(await api("git/ref/heads/main")).object.sha;
   const t=await api(`git/trees/${head}?recursive=1`);
   if(t.truncated)throw new Error("ファイルが多すぎて、一覧を読み切れませんでした。");
-  tree=new Map(t.tree.filter(x=>x.type==="blob").map(x=>[x.path,x.sha]));sizes=new Map(t.tree.map(x=>[x.path,x.size||0]));
+  tree=new Map(t.tree.filter(x=>x.type==="blob").map(x=>[x.path,x.sha]));sizes=new Map(t.tree.map(x=>[x.path,x.size||0]));keepList();
 }
 async function bytesOf(path){
   const sha=tree.get(path);if(!sha)return null;
-  if(!blobs.has(sha))blobs.set(sha,unb64((await api("git/blobs/"+sha)).content));
+  if(!blobs.has(sha)){
+    let b=await keepDb("readonly",s=>s.get(sha)).catch(()=>null);
+    if(!b){b=unb64((await api("git/blobs/"+sha)).content);if(b.length<600000)keepDb("readwrite",s=>s.put(b,sha)).catch(()=>0)}
+    blobs.set(sha,b);
+  }
   return blobs.get(sha);
 }
 const read=async path=>{const b=await bytesOf(path);return b?new TextDecoder("utf-8",{ignoreBOM:true}).decode(b):null};
@@ -706,7 +738,7 @@ async function commit(message,build){
     const c=await api("git/commits",{method:"POST",body:JSON.stringify({message:`操作ページ: ${message}`,tree:made.sha,parents:[head]})});
     try{await api("git/refs/heads/main",{method:"PATCH",body:JSON.stringify({sha:c.sha,force:false})})}
     catch(e){if((e.status===422||e.status===409)&&turn<3)continue;throw e}
-    head=c.sha;for(const i of items)if(i.sha)tree.set(i.path,i.sha);else tree.delete(i.path);return;
+    head=c.sha;for(const i of items)if(i.sha)tree.set(i.path,i.sha);else tree.delete(i.path);keepList();return;
   }
 }
 // ---- 台帳 ----
@@ -737,16 +769,32 @@ function arrange(saved){
   themes=Object.fromEntries(Object.entries(themes).sort((a,b)=>genreAt(a[0])-genreAt(b[0])));
 }
 let loading=false; // 読み込みの途中の台帳や並び順は、画面に出さない
+// 前に開いた時の内容で先に出し、裏で新しいか確かめる。確かめるまでは、ホームのほかは開かない(古い内容を元に直さないため)
+let verified=true,checking=null,waiting=false;
+async function check(){const was=head;await refresh();const changed=head!==was;if(changed)await readParts();verified=true;sweepKept();return changed}
+const sure=()=>verified?Promise.resolve(false):checking||=check().finally(()=>checking=null);
+async function begin(){
+  loading=true;show();const kept=await openKept();
+  if(!kept){try{await loadAll()}finally{show()}return}
+  loading=false;verified=false;show();await confirmNew();
+}
+async function confirmNew(){
+  try{const changed=await sure();if(changed||waiting){waiting=false;show()}}
+  catch(e){if(!e.offline){tree=new Map();verified=true;show()}else if(waiting)$("view").replaceChildren(topBar("つながりません","前に開いた内容だけを表示しています"),btn("もう一度つなぐ","btn2",()=>{show();return confirmNew()}));throw e}
+}
 async function loadAll(){
   loading=true;
-  try{await loadParts()}catch(e){tree=new Map();throw e}finally{loading=false} // 途中で止まったら、欠けたまま使わない
+  try{await loadParts();verified=true;sweepKept()}catch(e){tree=new Map();throw e}finally{loading=false} // 途中で止まったら、欠けたまま使わない
 }
 async function loadParts(){
   await refresh();
   if(!tree.has("studio.py"))throw new Error("リポジトリが違うようです。名前を確認してください。");
-  const parts=[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/[^/]+\.(csv|json)|brain\/(ng_allow\.txt|works\.csv|stats\.csv))$/.test(p));
-  await Promise.all(parts.map(bytesOf)); // まとめて取り寄せ、下で決まった順に読む
-  allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);
+  await readParts();
+}
+const partFiles=()=>[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/[^/]+\.(csv|json)|brain\/(ng_allow\.txt|places\.csv|works\.csv|stats\.csv))$/.test(p));
+async function readParts(){
+  await Promise.all(partFiles().map(bytesOf)); // まとめて取り寄せ、下で決まった順に読む
+  allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);places=(await table("brain/places.csv",["place","shown"])).rows.filter(r=>r.place&&r.shown);
   await loadTables();
   alias=Object.fromEntries(parseCsv(await read("library/tag_alias.csv")||"").filter(r=>r[0]&&r[1]&&r[0]!=="from"));
   chans={};themes={};
@@ -771,8 +819,15 @@ function show(){
   const tab={home:"home",library:"library",stats:"stats",settings:"settings"}[name];
   $("nav").hidden=!tab;for(const b of $("nav").children)b.className=b.dataset.v===tab?"on":"";
   scrollTo(0,0);
-  if(loading){put(el("h1","",TAB[tab]||"動画メーカー"),el("p","s","読み込んでいます…"));return} // 終わったら、もう一度 show() が呼ばれる
+  waiting=!loading&&!verified&&name!=="home";
+  if(loading||waiting){skeleton(TAB[tab]||"",name);return} // 終わったら、もう一度 show() が呼ばれる
   guard(()=>views[name](arg));
+}
+// 読み込み中は、これから出る物と同じ形の枠を先に出す
+function skeleton(title,name){
+  const s=c=>el("div","sk "+c),line=w=>{const x=s("ln1");x.style.width=w;return x},home=name==="home",box=el("div","skel",home&&s("hero"),home?el("div","skr",s("chip"),s("chip"),s("chip")):s("bar1"),
+    [1,2,3].map(()=>el("div","card skc",s("pic"),el("div","",line("60%"),line("40%"),line("48%")))));
+  const say1=el("p","hide","読み込んでいます");say1.setAttribute("role","status");box.setAttribute("aria-hidden","true");put(el("h1","",title||"動画メーカー"),say1,box);
 }
 const TAB={home:"動画メーカー",library:"素材",stats:"分析",settings:"設定"};
 const put=(...n)=>$("view").append(...n.flat().filter(Boolean)),foot=(...n)=>$("foot").replaceChildren(...n.filter(Boolean));
@@ -800,14 +855,16 @@ function castOf(plan){
 }
 let D=null; // {id,isNew,text,old,plan,title,titleBy,genre,genreBy,extra,dirty,similar,...}
 const planOf=id=>`projects/${id}/plan.json`;
-const themeOf=g=>themes[g]||{};
+let places=[];const themeOf=g=>themes[g]||{};
+// 地名を伏せるジャンル(themes の hide_places)だけ、台本の地名を置きかえて使う。台本のファイルは変えない
+const veil=(t,g)=>themeOf(g).hide_places?hidePlaces(t,places):t;
 const fileFor=(id,name)=>{const ex=["jpg","jpeg","png","webp"];
   for(const p of[id&&`projects/${id}/images/${name}`])if(p)for(const e of ex)if(tree.has(p+"."+e))return p+"."+e;return""};
 const rootFile=name=>["jpg","jpeg","png","webp"].map(e=>`images/${name}.${e}`).find(p=>tree.has(p))||"";
 const onDisk=r=>tree.has("library/"+r.file);
 function redo(){ // 自動の項目だけ決め直す
   const rows=lib.rows.filter(onDisk),r=decide({text:D.text,old:D.plan||{},genre:D.genreBy==="manual"?D.genre:"",rows,channel:"",rules:themeOf(D.genre||"horror").title_rules,extra:D.extra,known:D.known||(D.isNew?"":D.title),
-    hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});
+    veil,hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});
   D.genre=r.genre;D.plan=r.plan;D.r=r;
   if(!isManual(D.plan.channel)){const c=channelFor(D.genre);if(c)D.plan.channel=auto(c);else delete D.plan.channel}
   if(D.titleBy!=="manual")D.title=shortTitle(r.titles[0]||"無題");
@@ -852,12 +909,16 @@ function notices(){
   const skipped=Object.values(D.r.flat).filter(r=>r==="skip").length;
   if(D.r.a.guessed.some(k=>D.plan.roles[k]?.by==="auto"&&D.plan.roles[k].value==="skip"))out.push(["制作メモらしい行を、読まないことにしました","lines"]);
   else if(D.plan.form==="narration"&&skipped>5)out.push([`読まない行が${skipped}あります`,"lines"]);
+  if(themeOf(D.genre).hide_places){const hid=placesIn(D.text,places),left=placesIn(D.title+"\n"+D.plan.post_title.value,places);
+    if(left.length)out.push([`題名に地名があります: ${left.map(x=>x[0]).join("、")}`,"title"]);
+    if(hid.length)out.push([`地名を伏せました: ${hid.slice(0,3).map(x=>x.join("→")).join("、")}${hid.length>3?` ほか${hid.length-3}`:""}`,""])}
   if(D.r.mixed)out.push(["数字の書き方が混ざっています。動画で読み方を確認してください",""]);
   if(D.r.weak&&D.genreBy!=="manual")out.push(["ジャンルの手がかりが少なめです","place"]);
   if(!isTalk()&&D.r.scenes.some(s=>suggestCut(D.r.a.lines,s)))out.push(["長い章があります。途中で画像を変えられます","images"]);
   return out;
 }
 async function openWork(id){
+  await sure(); // 古い内容を開いて、新しい内容を上書きしない
   say("読み込んでいます…");
   const base=`projects/${id}/`,text=await read(base+"script.txt");
   if(text===null)throw new Error("台本が見つかりません。");
@@ -896,7 +957,7 @@ const episodeDraft=e=>{D=draft(e.text,{plan:{series:S.title},known:`${e.no} ${e.
 // 台本を差し替える。手で直した所は、同じ文の行へ移す。場所が無くなって外れた音の数を返す
 function changeText(text){
   const by=p=>(p.sounds||[]).filter(s=>isManual(s.asset)).length+(p.ambience||[]).filter(x=>isManual(x.asset)&&x.asset.value).length,was=by(D.plan),to=mapLines(D.text,text);
-  D.extra=[...new Set(D.extra.map(to).filter(Boolean))];D.plan=moveManual(D.text,text,D.plan);D.text=text;delete D.typing;D.dirty=true;redo();
+  D.extra=[...new Set(D.extra.map(to).filter(Boolean))];D.plan=moveManual(veil(D.text,D.genre),veil(text,D.genre),D.plan);D.text=text;delete D.typing;D.dirty=true;redo();
   return Math.max(0,was-by(D.plan));
 }
 async function becomeUpdate(){
@@ -1198,7 +1259,7 @@ views.post=async()=>{
     if(!D.posted&&hasYt())texts.append(ytCard(post,yt,old,bad,t));
     if(!D.posted)texts.append(thumbCard());
     texts.append(card("題名",t.title,"",[btn("変更する","link",()=>go("title")),btn("サムネイルの指示文を作る ›","link",()=>go("thumb"))]),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
-    const keepRules=rulesOf(post,lib.rows);if(keepRules.length)texts.append(el("div","card",el("b","","規約で守ること"),keepRules.map(x=>[el("p","pre",x.rules),el("p","s",x.names.slice(0,3).join("、")+(x.names.length>3?` ほか${x.names.length-3}件`:""))])));
+    const keepRules=rulesOf(post,lib.rows,sites.rows);if(keepRules.length)texts.append(el("div","card",el("b","","規約で守ること"),keepRules.map(x=>[el("p","pre",x.rules),el("p","s",x.names.slice(0,3).join("、")+(x.names.length>3?` ほか${x.names.length-3}件`:""))])));
     if(!hasYt())texts.append(el("p","s","YouTubeの投稿画面では、「改変されたコンテンツ」と「子ども向け」の質問に、内容に合わせて答えてください。"));
   }
   const day=input(D.posted||today(),"date"),url=input(w.url||(yt?`https://youtu.be/${yt.id}`:""),"url");url.placeholder="https://youtu.be/…";
@@ -1471,7 +1532,7 @@ views.script=()=>{
   const apply=()=>{const v=t.value;if(v===now){delete D.typing;return""}
     if(!analyze(v).lines.some(l=>l))throw new Error("台本が空です。");if(v.length>60000)throw new Error("台本が長すぎます(6万文字まで)。");
     const lost=changeText(v);return`台本を直しました。${lost?`文が無くなった所の音を${lost}つ外しました。`:""}`};
-  put(el("p","s","直した後も、画像や音など手で変えた所は引き継ぎます。伏せ字とピー音は、動画を作る時に自動で付きます。"),count,t,
+  put(el("p","s","直した後も、画像や音など手で変えた所は引き継ぎます。伏せ字とピー音は、動画を作る時に自動で付きます。"+(themeOf(D.genre).hide_places&&places.length?"市区町村や都道府県の名前は、動画では「N市」のように伏せます。":"")),count,t,
     D.typing!==undefined&&btn("直す前に戻す","link",()=>{delete D.typing;show()}));
   foot(btn("下書き保存","btn2",async()=>{const m=apply();await save();show();say(m+"保存しました。続きはいつでも開けます。")}),
     btn("これでよい","btn",()=>{const m=apply();history.back();if(m)setTimeout(()=>say(m+"動画には、次に作る時から入ります。"),300)}));
@@ -1544,9 +1605,9 @@ const suggestTags=(text,mood)=>[...new Set([...tagCounts(text).keys(),...(mood?[
 async function keepSite(files,s){
   if(!s.site||!s.commercial||!s.terms_url)return;
   const t=await table("library/sites.csv",SITE_COLS),x=t.rows.find(y=>y.site===s.site);
-  const more=x?["checked","rules"].filter(k=>s[k]&&(!x[k]||k==="rules"&&s.site==="Gemini"&&x[k]!==s[k])):[]; // Geminiの「守ること」は、直した物を次からの下書きにする
+  const more=x&&s.checked&&!x.checked?["checked"]:[]; // 「守ること」は素材ごとのもの。サイトの決まりとして残さない
   if(x&&!more.length)return;
-  if(x)for(const k of more)x[k]=s[k];else t.rows.push(Object.fromEntries(SITE_COLS.map(c=>[c,s[c]||""])));
+  if(x)for(const k of more)x[k]=s[k];else t.rows.push(Object.fromEntries(SITE_COLS.map(c=>[c,c==="rules"?"":s[c]||""])));
   files["library/sites.csv"]=toCsv(t);
 }
 // 素材の下書き: 選んだファイルごと、この端末のブラウザに残す(GitHubには送らない)
@@ -1577,13 +1638,13 @@ views.asset=({id,type,scene,draft,want}={})=>{
   const r0=id?lib.rows.find(r=>r.id===id):null;if(id&&(!r0||r0.deleted))return go("library",null,true);
   const s=scene&&D?D.r.scenes.find(x=>x.line===scene):null;
   const v={...Object.fromEntries(LIB_COLS.map(c=>[c,""])),type:type||"image",...(r0||{}),...(draft?.v||{})};if(r0&&draft)v.used_in=r0.used_in;if(!r0&&!draft){v.origin=v.type==="image"?"ai":"site";if(s)v.tags=suggestTags(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n"),MOOD[D.genre]).slice(0,5).join(";");
-    if(v.type==="bgm"||v.type==="se"){if(want?.tag)v.tags=want.tag;const x=firstSite(v.type);if(x)for(const c of SITE_COLS)v[c]=x[c]||v[c]}}
+    if(v.type==="bgm"||v.type==="se"){if(want?.tag)v.tags=want.tag;const x=firstSite(v.type);if(x)for(const c of SITE_COLS)if(c!=="rules")v[c]=x[c]||v[c]}}
   let file=draft?.file?new File([draft.file.bytes],draft.file.name,{type:draft.file.type}):null,batch=false;const form=el("div"),shown=el("div","big");
   // 名前は仮で入れておき、後から変えられる
   const tempName=()=>s&&!/^場面\d+$/.test(s.name)?mask(s.name):[v.tags.split(";").filter(t=>t&&!MOODS.includes(t)&&t!=="汎用")[0],TYPE[v.type],today()].filter(Boolean).join(" ");
   let first=true;
   const auto=()=>{ // AIはGeminiに決める。サイト素材も、収益化は「使える」から始める
-    if(v.origin==="ai"&&(!v.site||first&&v.site==="Gemini"&&!draft)){const x=sites.rows.find(y=>y.site==="Gemini")||{};for(const k of SITE_COLS)v[k]=v[k]||x[k]||GEMINI[k]||""}
+    if(v.origin==="ai"&&(!v.site||first&&v.site==="Gemini"&&!draft)){const x=sites.rows.find(y=>y.site==="Gemini")||{};for(const k of SITE_COLS)if(k!=="rules")v[k]=v[k]||x[k]||GEMINI[k]||""}
     else if(v.origin==="site"&&!v.commercial)v.commercial="yes";first=false};
   const preview=()=>{shown.replaceChildren();if(!file)return;shown.append(el("p","s",`選んだファイル: ${file.name}`));if(isPic(v)){const i=el("img"),u=URL.createObjectURL(file);i.alt="";i.onload=i.onerror=()=>URL.revokeObjectURL(u);i.src=u;shown.append(i)}};
   const fileIn=input("","file"),setAccept=()=>fileIn.accept=isPic(v)?"image/*":".mp3,.wav,.m4a,audio/*";setAccept();
@@ -1600,7 +1661,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
     const nm=input(v.name);nm.placeholder=tempName();F("name",nm);
     if(v.origin&&v.origin!=="own"){
       const names=sites.rows.map(x=>x.site).filter(n=>n!=="Gemini"),gem=v.origin==="ai"&&v.site==="Gemini",pick=select([["","選んでください"],...names.map(n=>[n,n]),["+","＋ 新しく入力"]],names.includes(v.site)?v.site:v.site?"+":"");
-      pick.onchange=()=>{const x=sites.rows.find(y=>y.site===pick.value);if(x||sites.rows.some(y=>y.site===v.site))for(const c of SITE_COLS)v[c]=x?.[c]||"";else v.site="";draw();if(pick.value==="+")form.querySelector("[data-site]")?.focus()};
+      pick.onchange=()=>{const x=sites.rows.find(y=>y.site===pick.value);if(x||sites.rows.some(y=>y.site===v.site))for(const c of SITE_COLS)v[c]=c==="rules"?"":x?.[c]||"";else v.site="";draw();if(pick.value==="+")form.querySelector("[data-site]")?.focus()};
       if(gem)form.append(el("p","s","ツール: Gemini"));
       else{if(names.length)form.append(field("登録済みのサイトから選ぶ",pick));const site=input(v.site);site.dataset.site="1";site.placeholder="例: サイトの名前";F("site",site)}
       if(v.origin==="site"){const f=authorField(v.author,v.site,isPic(v),x=>{v.author=x;mark()});marks.push(["author",f]);form.append(f);F("url",input(v.url,"url"))}
@@ -1608,7 +1669,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
       if(!gem)F("terms_url",input(v.terms_url,"url"));
       form.append(...[terms,gem&&termsLink("https://policies.google.com/terms/generative-ai/use-policy?hl=ja","生成AIで禁止されていることを開く ›")].filter(Boolean));
       const rule=el("textarea","short");rule.value=v.rules;rule.placeholder="例: 曲だけを配らない / 商品のロゴに使わない";F("rules",rule);
-      form.append(el("p","s",gem?"下書きが入っています。規約を読んで、足りない所を直してください。":"規約を読んで、守ることを書いてください(空でも進めます)。投稿の準備の画面に出ます。"));
+      const base=siteRules(v.site,sites.rows);form.append(el("p","s","この素材だけの決まりがある時に書きます。空でも進めます。"),base&&el("details","",el("summary","s",`${v.site} 全体の決まりを見る`),el("p","pre",base)));
       F("checked",input(v.checked,"date"));form.append(read);
       if(!gem){const c=input(v.credit);c.onchange=()=>v.credit=c.value.trim();form.append(field("クレジットの文面(規約に決まりがある時だけ)",c),el("p","s","空でも、素材名・作者・サイト名を説明文に自動で載せます。"))}
     }
@@ -1703,7 +1764,7 @@ views.settings=()=>{
   const repo=input(cfg.repo||"ymah0405-byte/auto-monetize-system"),token=input(cfg.token||"","password");token.autocomplete="off";
   const box=el("details","card",el("summary","",cfg.token&&tree.size?"接続: 接続済み":"接続: 未接続"),field("リポジトリ",repo),field("アクセストークン(この端末だけに保存)",token),
     btn("保存して接続","btn",async()=>{const r=repo.value.trim(),t=token.value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(r)||!t)throw new Error("リポジトリ名と鍵を入力してください。");cfg={repo:r,token:t};tree=new Map();say("接続しています…");const now=screen;try{await loadAll()}catch(e){if(now!==screen)show();throw e}try{localStorage.setItem("studio",JSON.stringify(cfg))}catch(e){}show();say("接続しました。")}),
-    btn("この端末から鍵を消す","link",()=>{try{localStorage.removeItem("studio")}catch(e){}cfg={repo:cfg.repo,token:""};tree=new Map();D=null;show();say("鍵を消しました。")}));
+    btn("この端末から鍵を消す","link",()=>{try{localStorage.removeItem("studio")}catch(e){}cfg={repo:cfg.repo,token:""};tree=new Map();forget();D=null;show();say("鍵を消しました。")}));
   box.open=!tree.size;put(box);if(!tree.size)return;
   put(el("p","s","画面の明るさ"),chips([["light","明るい"],["dark","暗い"]],isDark()?"dark":"light",v=>{try{localStorage.setItem("look",v)}catch(e){}paint();show()}));
   const box2=el("div");put(box2);let sorting=null; // 並べ替えの途中の順
@@ -1744,7 +1805,7 @@ views.data=async()=>{
 views.bulk=()=>{
   const v={type:libType==="se"?"se":"bgm",site:firstSite(libType==="se"?"se":"bgm")?.site||"",commercial:"yes",url:"",tags:[]};let items=[];
   const f=input("","file");f.multiple=true;f.accept=".mp3,.wav,.m4a,audio/*";const form=el("div"),list=el("div");
-  const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",rules:v.rules||"",...(x||{}),...(x&&!x.checked?{checked:v.checked||""}:{}),...(x&&!x.rules?{rules:v.rules||""}:{})}};
+  const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",rules:v.rules||"",...(x||{}),...(x&&!x.checked?{checked:v.checked||""}:{}),rules:v.rules||""}};
   const full=i=>({...Object.fromEntries(LIB_COLS.map(c=>[c,""])),...shared(),type:v.type,name:i.name,author:i.author,url:i.url||v.url,tags:v.tags.join(";")});
   let marks=[];const notes=()=>marks.forEach(f=>f()); // 印だけを付け直し、開いている欄は閉じない
   const rows=()=>{marks=[];list.replaceChildren(...items.map(i=>{const n=input(i.name),a=authorField(i.author,v.site,false,x=>{i.author=x;mark()}),u=input(i.url,"url"),note=el("p"),title=el("span"),sub=el("small");
@@ -1760,7 +1821,7 @@ views.bulk=()=>{
     const reg=sites.rows.find(s=>s.site===v.site);
     if(reg&&!reg.checked){if(/^https?:\/\//.test(reg.terms_url)){const a=el("a","link","このサイトの規約を開く ›");a.href=reg.terms_url;a.target="_blank";a.rel="noopener";form.append(a)}
       F("checked","規約を自分で読んだ日(次からは自動で入ります)",input(v.checked||"","date"));form.lastChild.className=v.checked?"":"need"}
-    if(!reg||!reg.rules){const t=el("textarea","short");t.value=v.rules||"";t.placeholder="例: 曲だけを配らない";F("rules","規約で守ること(空でも進めます。次からは自動で入ります)",t)}
+    {const t=el("textarea","short");t.value=v.rules||"";t.placeholder="例: 曲だけを配らない";F("rules","規約で守ること(空でも進めます)",t)}
     F("url","素材ページのURL(全部に入ります)",input(v.url,"url"));
     const q=el("div","chips");for(const t of v.type==="bgm"?MOODS:SOUNDS.map(x=>x[1]))q.append(btn(t,v.tags.includes(t)?"on":"",()=>{v.tags=v.tags.includes(t)?v.tags.filter(x=>x!==t):[...v.tags,t];draw();rows()}));form.append(el("p","s","タグ(全部に付きます。自動選びに使います)"),q)};
   f.onchange=()=>guard(async()=>{items=[];for(const file of f.files){if(!/\.(mp3|wav|m4a)$/i.test(file.name))throw new Error(`mp3・wav・m4a にしてください: ${file.name}`);if(file.size>3e7)throw new Error(`30MBを超えています: ${file.name}`);
@@ -1867,5 +1928,5 @@ for(const b of $("nav").children)b.onclick=()=>go(b.dataset.v);
 onpopstate=show;onbeforeunload=e=>{if(D?.dirty||D?.typing!==undefined)e.preventDefault()};
 try{cfg=JSON.parse(localStorage.getItem("studio"))||{}}catch(e){cfg={}}
 history.replaceState({name:"home"},"");
-guard(async()=>{if(cfg.token){const load=loadAll();show();try{await load}finally{show()}}else show()});
+guard(()=>cfg.token?begin():show());
 </script></body></html>

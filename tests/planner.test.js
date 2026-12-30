@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -276,4 +276,19 @@ test("台本を直す: 直した行、増えた行、同じ文の繰り返しで
   assert.equal(r.scenes[0].name,"夜の古い塔");assert.deepEqual(J(r.sounds.map(s=>[s.line,s.asset.value])),[[3,"S2"]]);assert.equal(r.roles[5].value,"skip");assert.equal(r.ambience[0].line,4);
   assert.equal(X.decide({text:next,old:r,genre:"horror"}).plan.scenes[0].image.value,"I1");
   const big=Array.from({length:3000},(_,i)=>"行"+i*7),t0=Date.now();X.lineMap(big,big.map(l=>"改"+l));assert.ok(Date.now()-t0<5000);
+});
+test("地名: 本体と同じ決まりで伏せ、題名にも残さない。伏せないジャンルでは変えない",()=>{
+  const list=[["南陽市","N市"],["山形県","Y県"],["仙台市","S市"],["津市","T市"],["三重県","M県"],["港区","M区"],["東京都","T都"],["高畠町","T町"],["上市町","K町"]].map(([place,shown])=>({place,shown})),f=t=>X.hidePlaces(t,list);
+  for(const [a,b] of [["山形県南陽市郊外の山々","Y県N市郊外の山々"],["南陽市民","N市民"],["昨日南陽市へ","昨日N市へ"],["仙台市青葉区に住む","S市某区に住む"],["東置賜郡高畠町の寺","T町の寺"],["三重県津市","M県T市"],["東京都港区","T都M区"],["南陽市と東京の港区","N市と東京のM区"],["地図上市町村","地図上市町村"],["区別がつかない","区別がつかない"]])assert.equal(f(a),b);
+  assert.equal(X.hidePlaces("南陽市",[]),"南陽市");assert.deepEqual(J(X.placesIn("南陽市と南陽市と津市",list)),[["南陽市","N市"],["津市","T市"]]);
+  const text="1 南陽市の夜\n南陽市の聖堂に入った。怖い。\n2 朝\n帰った。",veil=(t,g)=>g==="horror"?f(t):t,r=X.decide({text,genre:"horror",veil});
+  assert.equal(r.plan.scenes[0].name,"N市の夜");assert.doesNotMatch(r.titles.join()+JSON.stringify(r.plan),/南陽/);assert.match(X.decide({text,genre:"entertainment",veil}).a.lines[1],/南陽市/);
+});
+test("見えない文字が混ざっても、制作メモの見出しを見落とさない",()=>{
+  const t="歴史的背景\n教団／事件／司祭／歴史家\n\n\u200bミステリー要素\n奇妙な文字／日記／遺物／呪文\n\n山へ行った。\n";
+  assert.equal(X.analyze(t).roles[4],"heading");assert.equal(X.tidy("\u200b あ\ufeff"),"あ");
+});
+test("守ること: 素材が空なら、サイト全体の決まりを出す",()=>{
+  const sites=[{site:"S",rules:"配らない"}],r=(rules,o={})=>({id:"A",name:"a",site:"S",origin:"site",rules,...o}),f=x=>J(X.rulesOf({assets:["A"]},[x],sites)).map(y=>y.rules);
+  assert.deepEqual(f(r("")),["配らない"]);assert.deepEqual(f(r("別の決まり")),["別の決まり"]);assert.deepEqual(f(r("",{origin:"own"})),[]);assert.equal(f(r("",{site:"Gemini",origin:"ai"})).length,1);
 });
