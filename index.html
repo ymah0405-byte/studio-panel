@@ -1296,6 +1296,12 @@ views.images=()=>{
 const audio=r=>{const a=el("audio");a.controls=true;a.preload="none";fileUrl("library/"+r.file,/\.wav$/.test(r.file)?"audio/wav":/\.m4a$/.test(r.file)?"audio/mp4":"audio/mpeg").then(u=>a.src=u,()=>0);return a};
 // 曲や効果音を探すサイト。イメージの文をそのまま検索に渡す
 const searchUrl=(kind,text)=>`https://opentracks.com/bgm/ai-search?target=${kind}&query=${encodeURIComponent(mask(text).slice(0,100))}`;
+// 効果音だけのサイト。音の種類ごとに、合う音が並ぶ所を開く(合う物が無い種類は出さない)
+const KOBO="効果音工房",KOBO_AT={ノック:"human#生活",扉:"human#生活",電話:"human#生活",足音:"human#足音",心音:"human#人間",物音:"mono#日常系の物音",軋み:"mono#日常系の物音",ベル:"mono#日常系の物音",衝撃:"mono#非日常の物音",水音:"kankyo#環境音",鳥や虫:"voice#動物の鳴き声",車:"norimono#乗り物の音"};
+const koboUrl=at=>"https://umipla.com/"+at.replace(/#(.*)/,(_,x)=>"#"+encodeURIComponent(x));
+const siteLink=(url,text)=>{const a=termsLink(url,text);a.className="btn2";return a};
+// 新しく登録する時に、初めに選んでおくサイト
+const firstSite=type=>type==="se"&&sites.rows.find(s=>s.site===KOBO)||sites.rows.find(s=>s.site!=="Gemini"&&s.site!==KOBO);
 const cuesNow=()=>mergeCues(findCues(D.r.a,D.r.flat),D.plan.sound_memo,D.r.a);
 const soundAt=c=>D.plan.sounds.find(s=>cueKey(s)===cueKey(c));
 function setSound(c,id){D.plan.sounds=D.plan.sounds.filter(s=>cueKey(s)!==cueKey(c));if(id)D.plan.sounds.push({line:c.line,...(c.word?{word:c.word}:{}),asset:manual(id)});D.plan.sounds.sort((a,b)=>a.line-b.line);touch()}
@@ -1312,7 +1318,7 @@ views.sound=()=>{
   const has=t=>lib.rows.filter(r=>r.type===t&&r.commercial!=="no"&&onDisk(r)),ses=has("se"),nm=r=>`${r.name||r.tags||r.id}${usable(r)?"":"(出典が未記入)"}`,again=()=>{const y=scrollY;show();scrollTo(0,y)};
   const idea=bgmIdea(D.r.a,D.r.scenes,D.genre),look=()=>D.plan.sound_memo?.bgm||idea.look,now=D.plan.bgm?.value||"",mood=MOOD[D.genre],bgms=has("bgm").sort((a,b)=>tagsOf(b).includes(mood)-tagsOf(a).includes(mood)),chosen=bgms.find(r=>r.id===now);
   const cues=cuesNow(),used=cues.filter(c=>!c.off&&(c.strong||soundAt(c))),rest=cues.filter(c=>!used.includes(c)),orphan=D.plan.sounds.filter(s=>!cues.some(c=>cueKey(c)===cueKey(s)));
-  const find=(kind,text)=>{const a=termsLink(searchUrl(kind,text),"サイトで探す ›");a.className="btn2";return a};
+  const find=(kind,text)=>siteLink(searchUrl(kind,text),kind==="se"?"OpenTracksで探す ›":"サイトで探す ›");
   put(topBar("音",mask(D.title)));
   // BGM
   const t=el("textarea","short"),bl=find("bgm",look());t.value=look();t.oninput=()=>{setMemo({bgm:t.value.trim()===idea.look?"":t.value.trim()});bl.href=searchUrl("bgm",look())};
@@ -1329,14 +1335,15 @@ views.sound=()=>{
     const x=soundAt(c),s=select([["",ses.length?"まだ選んでいません":"登録した効果音がありません"],...[...ses].sort((a,b)=>tagsOf(b).includes(c.tag)-tagsOf(a).includes(c.tag)).map(r=>[r.id,(tagsOf(r).includes(c.tag)?"◎ ":"")+nm(r)])],x?.asset.value||""),note=input(mask(c.look)),link=find("se",c.look),r=ses.find(r=>r.id===x?.asset.value);
     s.onchange=()=>{setSound(c,s.value);again()};note.oninput=()=>{const v=note.value.trim();setCue(c,{note:v===lookOf(c.tag)?"":v});link.href=searchUrl("se",v||c.look)};
     return el("div","card",el("div","hd",el("em","pill",c.tag),btn(c.added?"消す":"使わない","link nb",()=>{setSound(c,"");if(c.added)setMemo({cues:D.plan.sound_memo.cues.filter(y=>cueKey(y)!==cueKey(c))});else setCue(c,{off:true});again()})),
-      el("p","quote",mask(c.text).slice(0,70)),field("音のイメージ",note),field("使う効果音",s),r&&audio(r),el("div","two",link,btn("見つけた音を追加","btn",()=>go("asset",{type:"se",want:{kind:"se",line:c.line,word:c.word,tag:c.tag}}))))};
+      el("p","quote",mask(c.text).slice(0,70)),field("音のイメージ",note),field("使う効果音",s),r&&audio(r),el("div","two",KOBO_AT[c.tag]&&siteLink(koboUrl(KOBO_AT[c.tag]),KOBO+"で探す ›"),link),el("div","two",btn("見つけた音を追加","btn",()=>go("asset",{type:"se",want:{kind:"se",line:c.line,word:c.word,tag:c.tag}}))))};
+  if(D.genre==="horror")put(termsLink(koboUrl("horror"),`不気味な音・驚かせる音の一覧を開く(${KOBO}) ›`));
   put(used.map(cueCard));
   for(const o of orphan)put(el("div","card hd",el("div","v",el("b","",nm(lib.rows.find(r=>r.id===o.asset.value)||{id:o.asset.value})),el("small","",mask(sentenceAt(D.r.a.lines[o.line-1]||"",o.word)).slice(0,40))),btn("外す","link nb",()=>{setSound(o,"");again()})));
   if(rest.length){const box=el("details","card",el("summary","",`ほかの候補 ${rest.length}か所`),rest.map(c=>{const b=btn("","row",()=>{if(c.off)setCue(c,{off:false});if(!c.strong)setMemo({cues:[...(D.plan.sound_memo?.cues||[]).filter(y=>cueKey(y)!==cueKey(c)),{line:c.line,...(c.word?{word:c.word}:{}),tag:c.tag,use:true}]});moreCues=true;again()});b.append(el("span","v",c.tag,el("small","",mask(c.text).slice(0,40))),el("em","go","＋ 使う"));return b}));box.open=moreCues;box.ontoggle=()=>moreCues=box.open;put(box)}
   const spots=D.r.a.lines.flatMap((l,i)=>isBody(D.r.a.lines,D.r.flat,i+1)?(speechText(l).replace(/^!/,"").match(/[^。！？!?]+[。！？!?」]*/g)||[]).map((q,k)=>({line:i+1,word:k?q.trim().slice(0,12):"",text:q.trim()})):[]).filter(q=>q.text&&!cues.some(c=>cueKey(c)===cueKey(q)));
   const where=select([["","文を選んでください"],...spots.map((q,k)=>[String(k),mask(q.text).slice(0,32)])],""),what=select(SOUND_KINDS.map(x=>[x[2],x[2]]),"物音");
   put(el("details","card",el("summary","","＋ 自分で場所を選んで足す"),field("音を鳴らす文",where),field("音の種類",what),btn("足す","btn2",()=>{const q=spots[where.value];if(!q)throw new Error("音を鳴らす文を選んでください。");setCue({...q,added:true,tag:what.value},{});again()})));
-  const all=btn("探す音の一覧をコピー","btn2",()=>copy([`BGM: ${mask(look())}`,...used.map((c,k)=>`効果音${k+1}(${c.tag}): ${mask(c.look)}\n  場面: ${mask(c.text).slice(0,40)}`)].join("\n"),all));put(el("div","two",all),el("p","s","「サイトで探す」を押すと、OpenTracks(旧DOVA)の検索に、イメージの文が入った状態で開きます。ダウンロードには、サイトの無料登録が要ることがあります。"));
+  const all=btn("探す音の一覧をコピー","btn2",()=>copy([`BGM: ${mask(look())}`,...used.map((c,k)=>`効果音${k+1}(${c.tag}): ${mask(c.look)}\n  場面: ${mask(c.text).slice(0,40)}`)].join("\n"),all));put(el("div","two",all),el("p","s","「OpenTracksで探す」は、イメージの文が入った検索を開きます。「効果音工房で探す」は、近い音が並ぶページを開きます。ダウンロードには、サイトの無料登録が要ることがあります。"));
   foot(btn("下書き保存","btn2",async()=>{await save();again();say("音の下書きを保存しました。続きはいつでも開けます。")}),btn("これでよい","btn",()=>history.back()));
 };
 views.tags=()=>{
@@ -1446,7 +1453,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
   const r0=id?lib.rows.find(r=>r.id===id):null;if(id&&(!r0||r0.deleted))return go("library",null,true);
   const s=scene&&D?D.r.scenes.find(x=>x.line===scene):null;
   const v={...Object.fromEntries(LIB_COLS.map(c=>[c,""])),type:type||"image",...(r0||{}),...(draft?.v||{})};if(r0&&draft)v.used_in=r0.used_in;if(!r0&&!draft){v.origin=v.type==="image"?"ai":"site";if(s)v.tags=suggestTags(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n"),MOOD[D.genre]).slice(0,5).join(";");
-    if(v.type==="bgm"||v.type==="se"){if(want?.tag)v.tags=want.tag;const x=sites.rows.find(y=>y.site!=="Gemini");if(x)for(const c of SITE_COLS)v[c]=x[c]||v[c]}}
+    if(v.type==="bgm"||v.type==="se"){if(want?.tag)v.tags=want.tag;const x=firstSite(v.type);if(x)for(const c of SITE_COLS)v[c]=x[c]||v[c]}}
   let file=draft?.file?new File([draft.file.bytes],draft.file.name,{type:draft.file.type}):null,batch=false;const form=el("div"),shown=el("div","big");
   // 名前は仮で入れておき、後から変えられる
   const tempName=()=>s&&!/^場面\d+$/.test(s.name)?mask(s.name):[v.tags.split(";").filter(t=>t&&!MOODS.includes(t)&&t!=="汎用")[0],TYPE[v.type],today()].filter(Boolean).join(" ");
@@ -1469,7 +1476,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
     const nm=input(v.name);nm.placeholder=tempName();F("name",nm);
     if(v.origin&&v.origin!=="own"){
       const names=sites.rows.map(x=>x.site).filter(n=>n!=="Gemini"),gem=v.origin==="ai"&&v.site==="Gemini",pick=select([["","選んでください"],...names.map(n=>[n,n]),["+","＋ 新しく入力"]],names.includes(v.site)?v.site:v.site?"+":"");
-      pick.onchange=()=>{const x=sites.rows.find(y=>y.site===pick.value);if(x)for(const c of SITE_COLS)v[c]=x[c]||v[c];else v.site="";draw();if(pick.value==="+")form.querySelector("[data-site]")?.focus()};
+      pick.onchange=()=>{const x=sites.rows.find(y=>y.site===pick.value);if(x||sites.rows.some(y=>y.site===v.site))for(const c of SITE_COLS)v[c]=x?.[c]||"";else v.site="";draw();if(pick.value==="+")form.querySelector("[data-site]")?.focus()};
       if(gem)form.append(el("p","s","ツール: Gemini"));
       else{if(names.length)form.append(field("登録済みのサイトから選ぶ",pick));const site=input(v.site);site.dataset.site="1";site.placeholder="例: サイトの名前";F("site",site)}
       if(v.origin==="site"){const f=authorField(v.author,v.site,isPic(v),x=>{v.author=x;mark()});marks.push(["author",f]);form.append(f);F("url",input(v.url,"url"))}
@@ -1611,7 +1618,7 @@ views.data=async()=>{
 };
 // ---- 画面: 音の素材をまとめて追加 ----
 views.bulk=()=>{
-  const v={type:libType==="se"?"se":"bgm",site:sites.rows.find(s=>s.site!=="Gemini")?.site||"",commercial:"yes",url:"",tags:[]};let items=[];
+  const v={type:libType==="se"?"se":"bgm",site:firstSite(libType==="se"?"se":"bgm")?.site||"",commercial:"yes",url:"",tags:[]};let items=[];
   const f=input("","file");f.multiple=true;f.accept=".mp3,.wav,.m4a,audio/*";const form=el("div"),list=el("div");
   const shared=()=>{const x=sites.rows.find(s=>s.site===v.site);return{origin:"site",site:v.site,commercial:v.commercial||"",credit_required:v.credit_required||"",terms_url:v.terms_url||"",checked:v.checked||"",credit:v.credit||"",rules:v.rules||"",...(x||{}),...(x&&!x.checked?{checked:v.checked||""}:{}),...(x&&!x.rules?{rules:v.rules||""}:{})}};
   const full=i=>({...Object.fromEntries(LIB_COLS.map(c=>[c,""])),...shared(),type:v.type,name:i.name,author:i.author,url:i.url||v.url,tags:v.tags.join(";")});
@@ -1621,8 +1628,8 @@ views.bulk=()=>{
     n.onchange=()=>{i.name=n.value.trim();mark()};u.onchange=()=>{i.url=u.value.trim();mark()};
     return el("details","card",el("summary","",title,sub),field("素材名",n),a,field("この曲だけのページのURL(任意)",u),note)}));
     foot(btn(items.length?`${items.length}件を登録`:"ファイルを選んでください","btn",saveBulk));$("foot").firstChild.disabled=!items.length};
-  const draw=()=>{form.replaceChildren();const F=(k,label,i)=>{i.onchange=()=>{v[k]=i.value.trim();if(k==="site")draw();if(k==="checked"&&sites.rows.some(s=>s.site===v.site))i.parentNode.className=v.checked?"":"need";notes()};form.append(field(label,i))};
-    form.append(chips([["bgm","BGM"],["se","効果音"]],v.type,t=>{v.type=t;v.tags=[];draw();rows()}));
+  const draw=()=>{form.replaceChildren();const F=(k,label,i)=>{i.onchange=()=>{const was=v.site;v[k]=i.value.trim();if(k==="site"){if(sites.rows.some(s=>s.site===was||s.site===v.site))for(const c of ["credit","terms_url","checked","rules"])v[c]="";draw()}if(k==="checked"&&sites.rows.some(s=>s.site===v.site))i.parentNode.className=v.checked?"":"need";notes()};form.append(field(label,i))};
+    form.append(chips([["bgm","BGM"],["se","効果音"]],v.type,t=>{if(v.site===(firstSite(v.type)?.site||"")){v.site=firstSite(t)?.site||"";v.checked=v.rules=""}v.type=t;v.tags=[];draw();rows()}));
     F("site","サイト(登録済みなら、規約の記入はいりません)",select([...sites.rows.filter(s=>s.site!=="Gemini").map(s=>[s.site,s.site]),["","＋ 新しいサイト"]],sites.rows.some(s=>s.site===v.site)?v.site:""));
     if(!sites.rows.some(s=>s.site===v.site)){F("site","サイト名",input(v.site));F("commercial","収益化",select([["yes","○ 収益化に使える"],["no","× 使えない"]],v.commercial));
       F("credit","クレジットの文面(規約に決まりがある時だけ)",input(v.credit||""));F("terms_url","規約のURL",input(v.terms_url||"","url"));F("checked","規約を確認した日",input(v.checked||"","date"))}
