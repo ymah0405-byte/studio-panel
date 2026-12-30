@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether})",{});
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -125,4 +125,12 @@ test("画像の指示文: 向きに合う大きさと構図にし、まとめる
   const wide=X.imagePrompt(x,{theme}),tall=X.imagePrompt(x,{theme:{image_prompt:["16:9の横長の画像。"]},portrait:true,talk:true});
   assert.ok(wide.text.startsWith("16:9の横長の画像。\n文字は入れない。"));assert.ok(tall.text.startsWith("9:16の縦長の画像。"));assert.ok(tall.text.includes("下半分"));
   const t=X.promptsTogether([wide,wide]);assert.ok(t.includes("【1枚目】")&&t.includes("【2枚目】"));assert.equal(t.split("文字は入れない。").length,2);
+});
+test("動画の整理: 理由がはっきりした物だけを消す候補にし、作品が不明な物は候補にしない",()=>{
+  const M=1048576,x=(id,name,work,at,size=9*M)=>({id,name,work,at,size}),works=[{id:"ep001",posted:""},{id:"ep002",posted:"2026-12-01"}];
+  const r=X.sortVideos([x(1,"video","ep001","2026-01-01"),x(2,"video","ep001","2026-01-03"),x(3,"video","","2026-01-02"),x(4,"video","ep002","2026-01-02"),x(5,"video","","2026-01-01",141),x(6,"preview","ep001","2026-01-01"),x(7,"other","","2026-01-09")],works);
+  assert.deepEqual(Object.fromEntries(r.map(i=>[i.id,i.why])),{1:"新しい物があります",2:"",3:"",4:"投稿済みです",5:"中身がありません",6:"完成した動画があります"});
+  // 新しい方の中身が無い時は、前の動画を残す
+  assert.equal(X.sortVideos([x(1,"video","ep001","2026-01-01"),x(2,"video","ep001","2026-01-03",141)],works)[1].why,"");
+  assert.equal(X.videoMb(900,false),195);
 });
