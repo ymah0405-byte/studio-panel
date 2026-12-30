@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,rulesOf,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -214,4 +214,10 @@ test("素材の削除: 使っている所だけを設計書から外す",()=>{
 test("雰囲気の言い換え: 不気味や不穏のタグも、ホラーのBGMに選ぶ",()=>{
   const pick=tags=>X.decide({text:"夜の道は暗い。",genre:"horror",rows:[{...ok,id:"B1",type:"bgm",tags}]}).plan.bgm?.value;
   assert.equal(pick("不気味;不穏"),"B1");assert.equal(pick("明るい"),undefined);
+});
+test("YouTube: 答えの案と、入れる動画の選び方",()=>{
+  const rows=[{id:"A",origin:"ai"},{id:"B",origin:"site"}];
+  assert.deepEqual(J(X.ytAnswers({assets:["A","B"]},rows)),{kids:"no",synthetic:"yes"});assert.equal(X.ytAnswers({assets:["B"]},rows).synthetic,"no");
+  const v=(run,name,work,size,at)=>({run,name,work,size,at}),list=[v(1,"video","ep001",9e6,"2026-12-01"),v(2,"video","ep001",9e6,"2026-12-03"),v(3,"preview","ep001",9e6,"2026-12-04"),v(4,"video","ep002",9e6,"2026-12-05"),v(5,"video","ep001",141,"2026-12-06")];
+  assert.equal(X.ytVideo(list,"ep001").run,2);assert.equal(X.ytVideo(list,"ep003"),null);
 });

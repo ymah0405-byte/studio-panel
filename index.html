@@ -421,6 +421,10 @@ function postBlockers(post,rows,speakers){
   for(const [n,v] of Object.entries(post.speakers))if(speakers[n]?.voice!==v)out.push(`動画を作った後に、声が変わっています: ${n}`);else if(!speakers[n].checked)out.push(`声の利用条件が未確認です: ${n}(VOICEVOX:${v})`);
   return out;
 }
+// YouTubeの質問への答えの案。AI画像を使った動画は、本物と見間違えることがあるので「はい」を先に選ぶ
+const ytAnswers=(post,rows)=>({kids:"no",synthetic:post.assets.some(id=>rows.find(r=>r.id===id)?.origin==="ai")?"yes":"no"});
+// YouTubeに入れる動画。作りかけの物と冒頭30秒を除いて、一番新しい物
+const ytVideo=(list,id)=>list.filter(x=>x.name==="video"&&x.work===id&&x.size>=10240).sort((a,b)=>b.at.localeCompare(a.at))[0]||null;
 // ---- Gemini用の指示文: 場面ごとに、場所・時間・物と、絵にできる文だけを抜き出す ----
 const INNER=new Set(["廊下","エレベーター","浴場","台所","食堂","駐車場","井戸"]),WEATHER=new Set(["雨","霧","雪"]);
 const SEEN=/光|灯|明か|暗|薄闇|影|窓|壁|床|天井|階段|畳|襖|障子|看板|古い|錆|埃|ホコリ|汚れ|赤い|白い|黒い|青い|並ん|並べ|置かれ|置いて|垂れ|建物|景色|空が|木々|草/;
@@ -727,6 +731,7 @@ function notices(){
   if(goneSound())out.push(["選んだ音の素材が見つかりません","sound",true]);
   const g=st.filter(x=>x[1].generic&&x[1].by==="auto");if(g.length)out.push([`${g.length}場面は合う画像がなく、汎用背景を使います`,"images"]);
   if(st.some(x=>x[1].trial))out.push(["出典が未記入の画像があります(試作のみ)","images"]);
+  if([D.plan.bgm?.value,...D.plan.sounds.map(s=>s.asset?.value)].some(id=>{const r=id&&lib.rows.find(r=>r.id===id);return r&&missing(r).length}))out.push(["出典が未記入の音があります(試作のみ)","sound"]);
   if(isTalk()){
     const cast=Object.entries(castOf(D.plan)),pics=cast.flatMap(([,x])=>[x.chara,x.chara_open]).filter(Boolean).map(id=>lib.rows.find(r=>r.id===id)||{});
     if(pics.some(r=>!r.file||!onDisk(r)))out.push(["登録した立ち絵のファイルが見つかりません","cast",true]);
@@ -843,23 +848,36 @@ async function make(trial){
   await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:D.id,...(mode?{mode}:{})}})});
   saveRun({work:D.id,title:D.title,after:last,at:Date.now(),trial:!!trial});say("作成を始めました。画面を閉じても続きます。");show();
 }
+// YouTubeに入れる仕組みは、本体に入っている時だけ出す
+const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
+async function startYt(inputs,job){
+  const run=loadRun();if(run&&!run.done)throw new Error("ほかの作業中です。終わってから押してください。");
+  const last=(await api("actions/workflows/youtube.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
+  await api("actions/workflows/youtube.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs})});
+  saveRun({after:last,at:Date.now(),wf:"youtube",...job});
+}
 async function checkRun(){
   const run=loadRun();if(!run||run.done)return run;
-  if(!run.id){const list=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=10")).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
-  noteRun(run);const r=await api("actions/runs/"+run.id);run.url=r.html_url;
+  if(!run.id){const list=(await api(`actions/workflows/${run.wf||"video"}.yml/runs?event=workflow_dispatch&per_page=10`)).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
+  if(!run.wf)noteRun(run);const r=await api("actions/runs/"+run.id);run.url=r.html_url;
   const jobs=(await api(`actions/runs/${run.id}/jobs`)).jobs||[],steps=jobs.flatMap(j=>j.steps||[]);
   if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||""}
   else run.step=steps.find(s=>s.status==="in_progress")?.name||"順番待ち";
   saveRun(run);if(run.done){await refresh();await loadTables()}
   return run;
 }
+const screenName=()=>history.state?.name||"home";
 function runCard(only){
   const box=el("div");
   const draw=run=>{
     box.replaceChildren();if(!run||only&&run.work!==only)return;
-    const link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","","結果の画面を開く(動画はここから保存)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
-    box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`),
-      el("p","s",run.done?run.ok?"視聴して確認してください。":`止まった所: ${run.step||"不明"}。この表示をClaudeに送ってください。`:`${Math.floor((Date.now()-run.at)/60000)}分経過・今の工程: ${run.step||"開始待ち"}`),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
+    const yt=run.wf==="youtube",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt?"結果の画面を開く":"結果の画面を開く(動画はここから保存)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
+    const head=yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
+      run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
+    const next=yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
+      why=yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${run.step||"不明"}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${run.step||"不明"}。この表示をClaudeに送ってください。`;
+    box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
+      el("p","s",run.done?run.ok?next:why:`${Math.floor((Date.now()-run.at)/60000)}分経過・今の工程: ${run.step||"開始待ち"}`),run.done&&run.ok&&run.work&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
   };
   draw(loadRun());
   const tick=async()=>{if(!box.isConnected)return;const was=loadRun();if(!was||was.done)return;
@@ -897,7 +915,8 @@ views.home=async()=>{
   for(const r of rows){
     const due=dueStat(r),n=due?[`次: ${due}日後の数字を記入`,"warn"]:NEXT[r.status]||[r.status||"準備中","au"],tag=el("em","pill "+n[1],n[0]),tile=el("div","ic "+(r.genre==="entertainment"?"en":"ho"),icon(r.genre)),b=btn("","card w",async()=>{await openWork(r.id);go("work")});
     b.append(tile,el("div","",el("b","",mask(r.title||r.id)),el("small","",[genreName(r.genre),Object.keys(chans).length>2&&chans[r.channel]?.name,r.id].filter(Boolean).join("・")),tag));put(b);
-    if(r.status==="試作")postOf(r.id).then(p=>{if(p&&!postBlockers(p,lib.rows,speakers).length){tag.textContent=NEXT.出力済み[0];tag.className="pill go"}}).catch(()=>0);
+    if(tree.has(`projects/${r.id}/youtube.json`)&&r.status!=="投稿済み"){tag.textContent="次: YouTubeで公開";tag.className="pill go"}
+    else if(r.status==="試作")postOf(r.id).then(p=>{if(p&&!postBlockers(p,lib.rows,speakers).length){tag.textContent=NEXT.出力済み[0];tag.className="pill go"}}).catch(()=>0);
     coverOf(r.id).then(p=>{if(p)tile.replaceWith(picture(p))}).catch(()=>0);
   }
 };
@@ -924,7 +943,7 @@ views.work=async()=>{
   const talk=D.plan.form==="dialogue";
   put(topBar(mask(D.title),[D.isNew?"新規":D.status,genreName(D.genre),talk?"掛け合い":"",D.plan.orientation?.value==="portrait"?"縦長":"横長",minutes(D.r.seconds)].filter(Boolean).join("・")),runCard(D.id||"-"));
   if(!D.isNew){D.status=works.rows.find(r=>r.id===D.id)?.status||D.status;
-    if(tree.has(`projects/${D.id}/post.json`)||D.posted){const b=btn("","card w",()=>go("post"));b.append(el("div","",el("b","",D.posted?"投稿の記録と数字 ›":"投稿の準備 ›"),el("small","",D.posted?`${D.posted} に投稿`:"題名・説明文・タグをコピーできます")));put(b)}}
+    if(tree.has(`projects/${D.id}/post.json`)||D.posted){const b=btn("","card w",()=>go("post"));b.append(el("div","",el("b","",D.posted?"投稿の記録と数字 ›":"投稿の準備 ›"),el("small","",D.posted?`${D.posted} に投稿`:hasYt()?"YouTubeに非公開で入れます":"題名・説明文・タグをコピーできます")));put(b)}}
   if(!D.isNew)put(btn("台本の特徴 ›","link",()=>go("trait")));
   if(D.similar)put(el("div","card",el("b","",`「${mask(D.similar.title)}」と似ています(${Math.min(99,Math.floor(D.similar.score*100))}%)`),el("p","s","新しい作品として用意しました。過去の作品は変わりません。"),btn("この作品の更新に変える","link",becomeUpdate)));
   const list=notices(),stop=list.some(x=>x[2]);
@@ -933,7 +952,7 @@ views.work=async()=>{
   const written=D.r.a.lines.map(l=>l.match(/^#\s*BGM:\s*(.+)/)).find(Boolean);
   put(el("div","list",
     row("題名",mask(D.plan.post_title.value),D.plan.post_title.by,()=>go("title")),
-    row("サムネ",mask(thumbOf().lines.filter(Boolean).join(" / ")),D.plan.thumb?"manual":"auto",()=>go("thumb"),"Gemini用の指示文を作れます"),
+    row("サムネ",mask(thumbOf().lines.filter(Boolean).join(" / ")),D.plan.thumb?"manual":"auto",()=>go("thumb"),D.isNew||!thumbFile()?"Gemini用の指示文を作れます":"画像を登録済み"),
     talk&&row("話者",Object.keys(castOf(D.plan)).map(n=>`${mask(n)} ${(D.r.a.speakers.find(s=>s[0]===n)||[0,0])[1]}`).join("・"),"auto",()=>go("cast"),Object.values(castOf(D.plan)).map(x=>x.voice).join("・")+" の声"),
     talk&&row("向き",D.plan.orientation.value==="portrait"?"縦長(ショート)":"横長",D.plan.orientation.by,()=>go("shape")),
     talk&&row("画像",imgs.length===1?imgs[0].plain?"明るい無地の背景":"背景1枚":`背景${imgs.length}枚`,byImg,()=>go("images"),imgs.length===1?"見せ場で変えられます":""),
@@ -946,7 +965,7 @@ views.work=async()=>{
     row("出し先",chans[D.plan.channel?.value]?.name||"未設定",D.plan.channel?.by||"auto",()=>go("place"))));
   if(!D.isNew)put(btn("自動で決め直す(変更済みは残します)","link",()=>{redo();touch();show();say("自動の項目を決め直しました。")}));
   const trial=(await modes()).some(m=>m.includes("冒頭")),run=loadRun(),busy=run&&!run.done;
-  const mk=btn(busy?"作成中です":"動画を作る","btn",()=>make(false));mk.disabled=stop||busy;
+  const mk=btn(busy?"作業中です":list.some(x=>/試作のみ/.test(x[0]))?"試作の動画を作る":"投稿直前まで進める","btn",()=>make(false));mk.disabled=stop||busy;
   const second=trial?btn("冒頭30秒","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await save();show()}):null;if(second&&trial)second.disabled=stop||busy;
   foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await save();show()}));
 };
@@ -1035,7 +1054,7 @@ views.post=async()=>{
   const now=screen,post=await postOf(D.id);if(now!==screen||!D)return;const w=works.rows.find(r=>r.id===D.id)||{};
   put(topBar(D.posted?"投稿の記録":"投稿の準備",mask(D.title)));
   if(!post&&!D.posted){put(el("p","s","動画を作ると、ここに投稿文が用意されます。"));return}
-  let bad=[],t=null;const texts=el("div");put(texts);
+  let bad=[],t=null;const yt=await ytOf(D.id);if(now!==screen||!D)return;const texts=el("div");put(!D.posted&&runCard(D.id),texts);
   if(post){
     const theme=themeOf(D.genre);
     t=postText({post,plan:D.plan,title:D.title,theme:{tags:[],...theme},channel:chans[D.plan.channel?.value],rows:lib.rows});
@@ -1047,15 +1066,17 @@ views.post=async()=>{
     if([...t.title].length>100)put(el("p","al","! 題名が100文字を超えています"));
     if([...t.description].length>5000)put(el("p","al","! 説明文が5000文字を超えています。書き出しを短くしてください"));
     const card=(name,text,note,more)=>{const pre=el("p","pre",text),c=btn("コピー","link",()=>copy(text,pre));c.disabled=bad.length>0;return el("div","card",el("div","hd",el("b","",name),c),pre,note&&el("p","s",note),more)};
+    if(!D.posted&&hasYt())texts.append(await ytCard(post,yt,bad,t));if(now!==screen||!D)return;
+    if(!D.posted)texts.append(thumbCard());
     texts.append(card("題名",t.title,"",[btn("変更する","link",()=>go("title")),btn("サムネイルの指示文を作る ›","link",()=>go("thumb"))]),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
     const keepRules=rulesOf(post,lib.rows);if(keepRules.length)texts.append(el("div","card",el("b","","規約で守ること"),keepRules.map(x=>[el("p","pre",x.rules),el("p","s",x.names.slice(0,3).join("、")+(x.names.length>3?` ほか${x.names.length-3}件`:""))])));
-    texts.append(el("p","s","YouTubeの投稿画面では、「改変されたコンテンツ」と「子ども向け」の質問に、内容に合わせて答えてください。"));
+    if(!hasYt())texts.append(el("p","s","YouTubeの投稿画面では、「改変されたコンテンツ」と「子ども向け」の質問に、内容に合わせて答えてください。"));
   }
-  const day=input(D.posted||today(),"date"),url=input(w.url||"","url");url.placeholder="https://youtu.be/…";
-  put(el("div","card",el("b","",D.posted?"投稿の記録":"投稿後に記入"),field("投稿日",day),field("動画のURL",url),el("p","s","投稿は手動です。ここでは記録だけをします。投稿済みにすると、台本は差し替えられません。")));
+  const day=input(D.posted||today(),"date"),url=input(w.url||(yt?`https://youtu.be/${yt.id}`:""),"url");url.placeholder="https://youtu.be/…";
+  put(el("div","card",el("b","",D.posted?"投稿の記録":"投稿後に記入"),field("投稿日",day),field("動画のURL",url),el("p","s",(yt&&!D.posted?"YouTubeで公開した後に押してください。":"公開は手動です。")+"ここでは記録だけをします。投稿済みにすると、台本は差し替えられません。")));
   const drop=input("","checkbox");drop.checked=true;
   if(!D.posted)put(el("label","check",drop,"GitHubに置いた、この作品の動画も消す"),el("p","s","手元に残す時は、先に「結果の画面」から保存してください。YouTubeの動画は消えません。"));
-  const keep=btn(D.posted?"記録を直す":"投稿済みにする",D.posted?"btn2":"btn",async()=>{
+  const keep=btn(D.posted?"記録を直す":"投稿済みにする",D.posted||hasYt()&&!yt?"btn2":"btn",async()=>{
     if(!/^\d{4}-\d\d-\d\d$/.test(day.value)||day.value>today())throw new Error("投稿日を確かめてください。");
     if(!/^https:\/\/\S+$/.test(url.value.trim()))throw new Error("動画のURLは https:// から入力してください。");
     const v=url.value.trim(),first=!D.posted;
@@ -1092,6 +1113,31 @@ views.post=async()=>{
       for(const v of put7){const x=tb.rows.find(r=>r.id===v.id&&r.days===v.days);if(x)Object.assign(x,v);else tb.rows.push(v)}return{"brain/stats.csv":toCsv(tb)}});
     await loadTables();show();say("数字を保存しました。")}));
 };
+// YouTubeへ非公開で入れる。公開は、人がYouTubeで行う
+let ytPick={};
+async function ytCard(post,yt,bad,t){
+  const run=loadRun(),busy=run&&!run.done,ch=chans[D.plan.channel?.value],old=yt&&yt.post_sha!==await sha256(await bytesOf(`projects/${D.id}/post.json`)),box=el("div","card");
+  if(ytPick.id!==D.id)ytPick={id:D.id,...ytAnswers(post,lib.rows)};
+  const ask=again=>{
+    const pick=k=>{const c=chips([["no","いいえ"],["yes","はい"]],ytPick[k],()=>0);[...c.children].forEach((b,i)=>b.onclick=()=>{ytPick[k]=["no","yes"][i];[...c.children].forEach((x,j)=>x.className=i===j?"on":"")});return c};
+    const go1=btn(busy?"作業中です":again?"もう一度、非公開で入れる":"YouTubeに非公開で入れる","btn",async()=>{
+      if(D.dirty)await save();say("動画を探しています…");
+      const v=ytVideo((await videos()).list,D.id);if(!v)throw new Error("この作品の動画が、置き場にありません(7日で消えます)。動画を作り直してください。");
+      await startYt({id:D.id,run:String(v.run),kids:ytPick.kids,synthetic:ytPick.synthetic,again:again?"yes":"no"},{work:D.id,title:D.title});show();say("YouTubeに入れ始めました。画面を閉じても続きます。")});
+    go1.disabled=!!busy||bad.length>0||!ch?.url||[...t.title].length>100||[...t.description].length>5000;
+    return[el("p","s","子ども向けの動画ですか"),pick("kids"),el("p","s","本物に見える、作り物の映像や画像がありますか"),pick("synthetic"),
+      el("p","s",ytPick.synthetic==="yes"?"AI画像を使っているので、初めは「はい」です。絵と分かる物だけなら「いいえ」に変えられます。":"写真のように見えるAI画像を使った時は「はい」にします。"),
+      !ch?.url&&btn("! 出し先のチャンネルのURLが未登録です ›","al",()=>go("channel",D.plan.channel?.value)),go1,el("p","s",`出し先: ${ch?.name||"未設定"}。ほかの人には見えません。`)]};
+  if(!yt){box.append(el("b","","YouTubeに入れる"),...ask(false).filter(Boolean));return box}
+  const safe=/^[\w-]+$/.test(yt.id)?yt.id:"",a=el("a","btn2","YouTubeで見て、公開する ›");a.href=`https://studio.youtube.com/video/${safe}/edit`;a.target="_blank";a.rel="noopener";
+  const more=el("details","",el("summary","","入れ直す"),el("p","s","新しい動画がもう1本入ります。前の動画は、YouTubeで消してください。"),...ask(true).filter(Boolean));more.open=!!old;
+  box.append(...[el("b","","YouTubeに入っています"),el("p","s",`${yt.at}・${yt.channel_title||"チャンネル名は不明"}・非公開で入れました`),yt.privacy!=="private"&&el("p","al","! 非公開になっていません。すぐにYouTubeで非公開に変えてください"),yt.note&&el("p","al","! "+yt.note),
+    old&&el("p","al","! 入れた後に、動画を作り直しています"),el("div","two",a),el("p","s","公開したら、この下の「投稿済みにする」を押してください。入れた後に題名などを変える時は、YouTubeで直します。"),more].filter(Boolean));
+  return box;
+}
+const thumbFile=()=>["jpg","png"].map(e=>`projects/${D.id}/thumbnail.${e}`).find(p=>tree.has(p))||"";
+const thumbCard=()=>{const p=thumbFile(),box=el("div","card",el("div","hd",el("b","","サムネイル"),btn(p?"変える":"登録する","link",()=>go("thumb"))));
+  if(p){const b=el("div","big");b.append(picture(p));box.append(b)}else box.append(el("p","s","未登録です。このまま入れる時は、自動で作った1枚目を使います。"));return box};
 views.intro=async()=>{
   if(!D||D.isNew)return go("home",null,true);
   const base=introOf(await postOf(D.id)||{},themeOf(D.genre),mask(D.title)),t=el("textarea","short");t.value=D.plan.intro?.value||base;
@@ -1168,7 +1214,18 @@ views.thumb=()=>{
   area.value=now.text||made();warn();const fix=btn("文字が違った時に送る文をコピー","btn2",()=>copy(thumbFix(lines()),fix));
   const box=el("details","card",el("summary","",now.text?"指示文を見る・直す(手で直した文です)":"指示文を見る・直す"),area);box.open=!!now.text;
   put(box,el("div","two",fix),D.plan.thumb&&btn("自動に戻す","link",()=>{delete D.plan.thumb;touch();again()}),
-    el("p","s",D.isNew?"変えた内容は、この作品を保存する時に一緒に残ります。":"変えた内容は「保存」で残ります。"),el("p","s","できた画像の文字は、投稿の前に必ず見比べてください。サムネイルは、YouTubeの投稿画面で設定します。"));
+    el("p","s",D.isNew?"変えた内容は、この作品を保存する時に一緒に残ります。":"変えた内容は「保存」で残ります。"),el("p","s","できた画像の文字は、投稿の前に必ず見比べてください。"));
+  // できた画像は、作品と一緒に残す
+  if(D.isNew)put(el("p","s","できたサムネイルは、この作品を保存すると登録できます。"));
+  else{
+    const at=thumbFile(),f=input("","file"),card=el("div","card",el("b","","できたサムネイル"));f.accept="image/*";
+    if(at){const b=el("div","big");b.append(picture(at));card.append(b)}
+    f.onchange=()=>guard(async()=>{const file=f.files[0];if(!file)return;let bytes;try{bytes=await shrink(file,1280)}catch(e){throw new Error("画像を読めませんでした。別の画像を選んでください。")}
+      say("保存しています…");const id=D.id;await commit(`${D.title.replace(/\s/g," ")} のサムネイルを登録`,async()=>({[`projects/${id}/thumbnail.jpg`]:bytes,[`projects/${id}/thumbnail.png`]:null}));again();say("サムネイルを登録しました。")});
+    card.append(field(at?"別の画像に変える":"画像を選ぶ",f));
+    if(at)card.append(btn("登録をやめる(自動の画像を使う)","link",async()=>{await commit(`${D.title.replace(/\s/g," ")} のサムネイルを外す`,async()=>({[at]:null}));again();say("サムネイルを外しました。")}));
+    put(card);
+  }
   const c=btn("指示文をコピー","btn",()=>copy(mask(area.value),area));foot(kept,c);
 };
 views.images=()=>{
@@ -1298,8 +1355,8 @@ function id3(bytes){ // BGMファイルに入っている曲名と作者名
     p+=10+n}
   return{name:out.TIT2||"",author:out.TPE1||""};
 }
-async function shrink(file){
-  const bmp=await createImageBitmap(file),k=Math.min(1,1920/Math.max(bmp.width,bmp.height)),c=el("canvas");
+async function shrink(file,most=1920){
+  const bmp=await createImageBitmap(file),k=Math.min(1,most/Math.max(bmp.width,bmp.height)),c=el("canvas");
   c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   return unb64(c.toDataURL("image/jpeg",0.9).split(",")[1]);
 }
@@ -1538,7 +1595,8 @@ views.bulk=()=>{
 views.channel=k=>{
   const c=chans[k];if(!c)return go("settings",null,true);
   const n=input(c.name),u=input(c.url||"","url"),d=el("textarea","short"),t=input((c.tags||[]).join("、"));d.value=c.description||"";
-  put(topBar(c.name,"チャンネル"),field("名前",n),field("URL",u),field("説明文に毎回入れる文",d),field("共通のタグ",t));
+  put(topBar(c.name,"チャンネル"),field("名前",n),field("URL",u),field("説明文に毎回入れる文",d),field("共通のタグ",t),
+    hasYt()&&el("p","s","YouTubeの鍵は、GitHubのSecretsに登録します。登録したら、下のボタンで確かめられます。"),hasYt()&&btn("YouTubeの接続を確かめる","btn2",async()=>{await startYt({id:k,run:""},{work:"",title:c.name});go("home");say("確かめています。結果はホームに出ます。")}));
   foot(btn("保存","btn",async()=>{if(!n.value.trim())throw new Error("名前を入力してください。");const v={...c,name:n.value.trim(),url:u.value.trim(),description:d.value.trim(),tags:t.value.split(/[、,;]/).map(x=>x.trim()).filter(Boolean)};
     await commit(`チャンネル ${k} を変更`,async()=>({[`channels/${k}/channel.json`]:JSON.stringify(v,null,2)+"\n"}));chans[k]=v;history.back();say("保存しました。")}));
 };
