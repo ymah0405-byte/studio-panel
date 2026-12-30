@@ -16,7 +16,7 @@ small{display:block;color:var(--sub);font-size:13px}em{font-style:normal;font-si
 .card{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-top:9px}.card p{margin:4px 0}.warnb{border-color:var(--warn)}.w{display:flex;gap:11px;align-items:center}.w>img,.ic{width:88px;height:62px;object-fit:cover;border-radius:7px;flex:none}.w em{display:block}
 .ic{display:flex;align-items:center;justify-content:center;font-size:13px;color:#eee;background:#3a3f3b}.en{background:#38512a}.ho{background:#3b3040}.bg{background:#2b3f52}.no{background:none;border:1px dashed var(--line);color:var(--sub)}
 .list{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:10px}.row{display:flex;gap:9px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);width:100%;min-height:50px}.row:first-child{border:0}.k{width:64px;color:var(--sub);font-size:14px;flex:none}.k:empty{display:none}.v{flex:1;line-height:1.35}.row i{font-style:normal;color:var(--sub);width:8px}.row em{white-space:nowrap}
-label{display:block;font-size:14px;color:var(--sub);margin-top:10px}input,select,textarea{display:block;width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:3px;min-height:46px}.need{color:var(--warn)}.need input,.need select{border-color:var(--warn)}textarea{min-height:52vh}textarea.short{min-height:110px}.check{display:flex;gap:9px;align-items:center;color:var(--fg)}.check input{width:22px;min-height:22px;flex:none}
+label{display:block;font-size:14px;color:var(--sub);margin-top:10px}input,select,textarea{display:block;width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:3px;min-height:46px}.need{color:var(--warn)}.need input,.need select{border-color:var(--warn)}textarea{min-height:52vh}textarea.tall{min-height:300px;font-size:15px}textarea.short{min-height:110px}.check{display:flex;gap:9px;align-items:center;color:var(--fg)}.check input{width:22px;min-height:22px;flex:none}
 .opt{display:block;width:100%;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:11px 12px;margin-top:8px}.opt.on,.bt.on{border-color:var(--act);background:var(--soft);font-weight:bold}.two{display:flex;gap:8px;margin-top:9px}.bt{flex:1;border:1px solid var(--line);border-radius:8px;text-align:center;padding:9px 3px;font-size:14px}
 .ln{display:flex;gap:10px;align-items:flex-start;width:100%;padding:10px;border-left:4px solid var(--line);background:var(--card);margin-top:6px;border-radius:0 8px 8px 0}.ln em{width:62px;flex:none;color:var(--sub)}.ln.no{border:0;border-left:4px solid var(--warn);color:var(--sub)}.ln.no span{text-decoration:line-through}.ln.he{border-color:var(--act);font-weight:bold}.ln.he em{color:var(--act)}
 .chp{display:flex;gap:10px;align-items:center;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:8px}.chp span{flex:1;line-height:1.35}.chp img,.chp .ic{width:64px;height:42px;object-fit:cover;border-radius:6px;flex:none}.open{border-color:var(--act)}.open .chp{border:0;padding:0;margin:0}
@@ -323,6 +323,38 @@ function postBlockers(post,rows,speakers){
   for(const [n,v] of Object.entries(post.speakers))if(speakers[n]?.voice!==v)out.push(`動画を作った後に、声が変わっています: ${n}`);else if(!speakers[n].checked)out.push(`声の利用条件が未確認です: ${n}(VOICEVOX:${v})`);
   return out;
 }
+// ---- Gemini用の指示文: 場面ごとに、場所・時間・物と、絵にできる文だけを抜き出す ----
+const INNER=new Set(["廊下","エレベーター","浴場","台所","食堂","駐車場","井戸"]),WEATHER=new Set(["雨","霧","雪"]);
+const SEEN=/光|灯|明か|暗|薄闇|影|窓|壁|床|天井|階段|畳|襖|障子|看板|古い|錆|埃|ホコリ|汚れ|赤い|白い|黒い|青い|並ん|並べ|置かれ|置いて|垂れ|建物|景色|空が|木々|草/;
+// 怖い物や人をそのまま描かせない
+const HIDE=/髪|血|内臓|遺体|死体|人影|誰か|顔|子ども|幽霊/;
+function imageScenes(a,scenes,talk){
+  let place="",time="";
+  return scenes.map(s=>{
+    const body=s.body.map(n=>speechText(a.lines[n-1])),counts=tagCounts([s.name,s.name,s.name,...body].join("\n"));
+    const top=kind=>[...counts].filter(([t])=>KIND_OF.get(t)===kind).sort((x,y)=>y[1]-x[1]),places=top("場所").filter(x=>!talk||x[1]>=2),times=top("時間");
+    const outer=places.find(([t])=>!INNER.has(t)),inner=places.find(([t])=>INNER.has(t)),sky=times.find(([t])=>WEATHER.has(t)),hour=times.find(([t])=>!WEATHER.has(t));
+    const kept=!places.length&&!!place;let now=place;
+    if(places.length){const out=outer?.[0]||(INNER.has(place)?"":place.split("の")[0]);
+      now=inner&&(!outer||inner[1]>=outer[1]*0.4)?(out?`${out}の`:"")+inner[0]:outer[0]}
+    place=now;const keptTime=!hour&&!!time;time=hour?.[0]||time;
+    // 会話、伏せ字のある文、長すぎる文は絵の参考に向かない
+    const lines=talk?[]:body.flatMap(t=>t.split(/(?<=[。！？!?])/)).map(t=>t.trim()).filter(t=>t.length>=6&&t.length<=70&&!/[「」『』]/.test(t)&&mask(t)===t&&!HIDE.test(t))
+      .map((t,i)=>({t,i,n:tagCounts(t).size+(SEEN.test(t)?2:0)})).sort((x,y)=>y.n-x.n||x.i-y.i),good=lines.filter(x=>x.n>=2),use=(good.length?good.slice(0,4):lines.filter(x=>/[。！？!?]$/.test(x.t)).slice(0,2)).sort((x,y)=>x.i-y.i).map(x=>x.t);
+    const name=s.name.replace(/ その\d+$/,"");
+    return{line:s.line,name:mask(name)===name&&!/^(場面\d+|背景|冒頭|導入|怪異|結末|参考|歴史的背景|序章|終章|余韻)$/.test(name)?name:"",place,kept,time,keptTime,sky:sky?.[0]||"",things:top("物").filter(([t,n])=>n>=2&&t!=="髪"&&!(t==="車"&&INNER.has(place.split("の").pop()))).slice(0,3).map(x=>x[0]),lines:use};
+  });
+}
+function imagePrompt(x,{theme,portrait,talk}){
+  const size=portrait?"9:16の縦長":"16:9の横長",common=(theme.image_prompt||[]).map(t=>t.replace("{size}",size).replace("16:9の横長",size));
+  if(!common.length)common.push(`${size}の背景画像を1枚作ってください。文字とロゴは入れない。`);
+  const own=[x.name&&`場面: ${x.name}`,`場所: ${x.place||(talk?"話の内容に合う、すっきりした室内":x.lines.length?"下の文章に合う場所":"この話に合う、人のいない静かな場所")}`,(x.time||x.sky)&&`時間・天気: ${[x.time,x.sky].filter(Boolean).join("、")}`,
+    x.things.length&&`置く物: ${x.things.join("、")}(目立たせすぎない)`,x.lines.length&&"参考にする文章(文字として画像に書かない):",...x.lines.map(t=>"- "+t)].filter(Boolean);
+  const rules=[portrait?"構図: 主役は画面の上半分。下半分は立ち絵と字幕が重なるので、細かい物を置かない。":talk?"構図: 左右の下側に立ち絵、下に字幕が重なるので、細かい物を置かない。":"構図: 少し引いた視点で、奥行きのある1枚の情景。動画でゆっくり拡大するので、四隅に大事な物を置かない。",
+    "実在の人物、作品のキャラクター、商品、店、施設に似せない。コマ割りや枠は付けない。"];
+  return{common,own,rules,text:[...common,"",...own,"",...rules].join("\n")};
+}
+const promptsTogether=list=>["次の画像を、番号の順に1枚ずつ作ってください。1回の返事では1枚だけ作り、私が「次」と送ったら次の番号へ進んでください。","全部の画像で、色合いと画風をそろえてください。","","共通の条件:",...[...list[0].common,...list[0].rules].map(t=>"- "+t),...list.flatMap((p,i)=>["",`【${i+1}枚目】`,...p.own])].join("\n");
 // ---- 分析: 台本と題名の特徴を、決まった規則だけで数える ----
 const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 const STRANGE=/怪|霊|呪|奇妙|不気味|気味が?悪|違和感|存在しな|消え|誰もいな|知らない|見知らぬ|いるはず|ないはず|おかしい|謎|噂/;
@@ -887,10 +919,24 @@ views.title=()=>{
 };
 let openScene=0,showAll=false;
 const setImage=(s,v)=>{const p=D.plan.scenes.find(x=>x.line===s.line);if(v)p.image=v;else delete p.image;D.r.generic=D.r.generic.filter(n=>n!==s.name);touch()};
-const geminiText=s=>[...(themeOf(D.genre).image_prompt||[]).map(t=>t.replace("{size}",D.plan.orientation?.value==="portrait"?"9:16の縦長":"16:9の横長")),`場面の名前: ${mask(s.name)}`,"この場面の文章(絵の参考):",...s.body.slice(0,8).map(n=>mask(D.r.a.lines[n-1]))].join("\n");
+const geminiList=()=>{const o={theme:themeOf(D.genre),portrait:D.plan.orientation?.value==="portrait",talk:isTalk()};return imageScenes(D.r.a,D.r.scenes,o.talk).map(x=>({...x,...imagePrompt(x,o)}))};
+views.prompts=({scene}={})=>{
+  if(!D)return go("home",null,true);
+  const list=geminiList(),state=new Map(D.r.scenes.map(s=>[s.line,sceneState(s)])),lack=list.filter(p=>{const t=state.get(p.line);return !t.path||t.generic});
+  put(topBar("Gemini用の指示文",mask(D.title)),el("p","s","Geminiアプリに貼ると、その場面の画像を作れます。場所・時間・物は台本の言葉から自動で選びました。違う時は、コピーの前に直せます。"));
+  if(lack.length>1){const all=btn(`画像が足りない${lack.length}場面をまとめてコピー`,"btn2",()=>copy(promptsTogether(lack),all));put(el("div","two",all),el("p","s","まとめて貼った時は、1枚できるたびに「次」と送ります。"))}
+  list.forEach((p,k)=>{
+    const s=D.r.scenes[k],t=state.get(p.line),area=el("textarea","tall"),open=scene?scene===p.line:p===(lack[0]||list[0]);area.value=p.text;
+    const box=el("details","card",el("summary","",`${k+1}. ${mask(s.name)}`,el("small",!t.path||t.generic?"warn":"",[!t.path?"画像なし":t.generic?"汎用の背景":"画像あり",[p.time,p.place].filter(Boolean).join("の")].filter(Boolean).join("・"))),
+      (p.kept||p.keptTime)&&el("p","s",`${[p.kept&&"場所",p.keptTime&&"時間"].filter(Boolean).join("と")}は、前の場面から引き継ぎました。`),area,
+      el("div","two",btn("コピー","btn2",()=>copy(area.value,area)),btn("できた画像を貼る","btn2",()=>go("asset",{type:"image",scene:p.line}))));
+    box.open=open;put(box);if(scene&&open)setTimeout(()=>box.scrollIntoView(),0);
+  });
+};
 views.images=()=>{
   if(!D)return go("home",null,true);
   put(topBar("画像",mask(D.title)));
+  put(btn("Gemini用の指示文をまとめて見る ›","link",()=>go("prompts")));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
     const st=sceneState(s),tag=st.plain?["au","無地の背景"]:st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","汎用背景"]:st.by==="manual"?["ma","変更済み"]:st.name?["au",st.name]:["au","自動"];
@@ -906,7 +952,7 @@ views.images=()=>{
     if(turn)turn.onchange=()=>{if(!turn.value)return;D.extra.push(Number(turn.value));openScene=Number(turn.value);redo();touch();show()};
     put(el("div","card open",headBtn,el("p","s","台本の言葉: "+([...counts.keys()].slice(0,6).join("、")||"なし")),rows.length?grid:el("p","s","登録済みの画像がありません。"),
       rows.length>6&&!showAll&&btn(`すべて見る(${rows.length}枚)`,"link",()=>{showAll=true;show()}),
-      el("div","two",btn("新しく貼る","btn2",()=>go("asset",{type:"image",scene:s.line})),btn("Gemini用の指示文","btn2",async()=>{const t=geminiText(s);try{await navigator.clipboard.writeText(t);say("指示文をコピーしました。")}catch(e){const a=el("textarea");a.value=t;grid.after(a);say("下の指示文を長押しでコピーしてください。")}})),
+      el("div","two",btn("新しく貼る","btn2",()=>go("asset",{type:"image",scene:s.line})),btn("Gemini用の指示文","btn2",()=>go("prompts",{scene:s.line}))),
       st.by==="manual"&&btn("自動に戻す","link",()=>{setImage(s,null);redo();show()}),
       cut&&btn(`「${line}…」から画像を変える`,"link",()=>{D.extra.push(cut);redo();touch();show()}),
       turn&&field("この台詞から画像を変える",turn),

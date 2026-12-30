@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance})",{});
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -109,4 +109,20 @@ test("分析: 各3本から比べ、20本までは「はっきりした差」と
 });
 test("分析: 偶然の割合は、順位和検定の値に近い",()=>{
   assert.equal(X.chance([1,1,1],[1,1,1]),1);assert.ok(Math.abs(X.chance([1,2,3,4,5],[6,7,8,9,10])-0.0122)<0.0005);assert.ok(X.chance([1,3,5,7],[2,4,6,8])>0.6);
+});
+const pictures=text=>{const r=X.decide({text});return J(X.imageScenes(r.a,r.scenes,r.plan.form==="dialogue"))};
+test("画像の指示文: 場所と時間を抜き出し、無い場面は前から引き継ぐ",()=>{
+  const [a,b]=pictures("■ 1. 夜の旅館\n旅館の廊下は暗い。廊下の窓が並んでいた。\n「誰かいる」\n■ 2. 物音\n静かに待っていた。");
+  assert.equal(a.place,"旅館の廊下");assert.equal(a.time,"夜");assert.equal(a.kept,false);assert.ok(a.lines.length&&!a.lines.join("").includes("「"));
+  assert.equal(b.place,"旅館の廊下");assert.ok(b.kept&&b.keptTime);assert.deepEqual(b.lines,["静かに待っていた。"]);
+});
+test("画像の指示文: 伏せ字の文、怖い物、人は入れない",()=>{
+  const [a]=pictures("■ 自殺の部屋\n暗い廊下で自殺があった。\n黒い髪が床に落ちていた。\n人影が窓に映った。\n古い扉が並んでいた。");
+  assert.equal(a.name,"");assert.deepEqual(a.lines,["古い扉が並んでいた。"]);assert.ok(!a.things.includes("髪"));
+});
+test("画像の指示文: 向きに合う大きさと構図にし、まとめる時は番号を付ける",()=>{
+  const x=pictures("■ 庭\n暗い庭があった。")[0],theme={image_prompt:["{size}の画像。","文字は入れない。"]};
+  const wide=X.imagePrompt(x,{theme}),tall=X.imagePrompt(x,{theme:{image_prompt:["16:9の横長の画像。"]},portrait:true,talk:true});
+  assert.ok(wide.text.startsWith("16:9の横長の画像。\n文字は入れない。"));assert.ok(tall.text.startsWith("9:16の縦長の画像。"));assert.ok(tall.text.includes("下半分"));
+  const t=X.promptsTogether([wide,wide]);assert.ok(t.includes("【1枚目】")&&t.includes("【2枚目】"));assert.equal(t.split("文字は入れない。").length,2);
 });
