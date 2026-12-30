@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker})",{});
+const X=vm.runInNewContext("//"+code+";({decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -73,4 +73,21 @@ test("話者: 知っている名前だけ同じ声にし、ほかは重ならな
 });
 test("題名: VOICEVOXの間は「ゆっくり」を付けない",()=>{
   const r=X.decide({text:"【ゆっくり掛け合い】旅行\n"+Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：台詞${i}`).join("\n")});assert.equal(r.titles[0],"【掛け合い】旅行");
+});
+test("投稿文: 伏せ字、目次、クレジットを必ず入れ、書き出しだけ変えられる",()=>{
+  const post={assets:["A"],unregistered:[],voices:["VOICEVOX:声"],speakers:{太郎:"声"},opening:"最初の文。",chapters:[{at:0,name:"一"},{at:75,name:"二"},{at:3700,name:"三"}]};
+  const theme={tags:["怖い話","朗読"],post_template:"## 説明文\n「{title}」です。\n\n## タグ\n{tags}"},rows=[{...ok,id:"A",credit:"素材: 作者"},{...ok,id:"B",credit:"別"}];
+  const plan={post_title:{value:"自殺の話"},tags:{value:["山"]}},t=X.postText({post,plan,title:"山",theme,rows});
+  assert.equal(t.title,"自○の話");assert.equal(t.description,"「山」です。\n最初の文。\n\n目次\n0:00 一\n1:15 二\n1:01:40 三\n\nクレジット\n- VOICEVOX:声\n- 素材: 作者\n\n#怖い話 #朗読 #山");assert.equal(t.tags,"怖い話,朗読,山");
+  const u=X.postText({post,plan:{...plan,intro:{value:"<殺害>",by:"manual"}},title:"山",theme,rows}).description;assert.ok(u.startsWith("＜○害＞\n"));assert.ok(u.includes("VOICEVOX:声")&&u.includes("素材: 作者"));
+});
+test("投稿できない理由: 今の台帳で判断する",()=>{
+  const post={assets:["A","B"],unregistered:["x.jpg"],speakers:{太郎:"声"}},n=(rows,s)=>X.postBlockers(post,rows,s).length;
+  assert.equal(n([],{}),4);assert.equal(n([{...ok,id:"A"},{...ok,id:"B",origin:"site"}],{太郎:{voice:"声",checked:""}}),3);
+  assert.equal(n([{...ok,id:"A"},{...ok,id:"B"}],{太郎:{voice:"声",checked:"2026-12-30"}}),1);
+});
+test("動画を作った後の変更: 題名やタグは数えず、画像や行の役割は数える",()=>{
+  const p=X.decide({text:"■ 旅館\n着いた。\n静かだ。"}).plan,a=X.planCore(p);
+  assert.ok(X.sameCore(J(a),X.planCore({...p,tags:{value:["x"]},post_title:{value:"y"}})));
+  assert.ok(!X.sameCore(a,X.planCore({...p,scenes:[{...p.scenes[0],image:{value:"Z"}}]})));assert.ok(!X.sameCore(a,X.planCore({...p,roles:{...p.roles,3:{value:"skip"}}})));
 });
