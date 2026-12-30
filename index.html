@@ -296,6 +296,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   if(isManual(old.channel))plan.channel=old.channel;else if(channel)plan.channel=auto(channel);
   if(old.series)plan.series=old.series;
   if(isManual(old.intro))plan.intro=old.intro;
+  if(old.thumb)plan.thumb=old.thumb;
   const names=Object.entries(old.chapters||{}).filter(([n])=>plan.scenes.some(s=>s.line===Number(n)));if(names.length)plan.chapters=Object.fromEntries(names);
   const written=a.lines.some(l=>/^#\s*BGM:/.test(l)),mood=MOOD[genre];
   const bgm=rows.filter(r=>r.type==="bgm"&&usable(r)&&tagsOf(r).includes(mood)).sort((x,y)=>usedCount(x)-usedCount(y))[0];
@@ -415,6 +416,13 @@ function thumbPrompt({lines,style,subject,time,genre,portrait,talk}){
     "- 右下の隅は動画の長さが表示されるので、文字を置かない。",
     genre==="horror"?"- 血、傷、遺体、骸骨は描かない。怖い物の正体は見せない。":false,
     talk?"- 人物とキャラクターは描かない。":false,"- 実在の人物、作品のキャラクター、商品、店、施設に似せない。ロゴと、指定した以外の文字は入れない。"].filter(x=>x!==false).join("\n");
+}
+// 画面で変えた所だけを設計書に残す。自動と同じに戻した項目は消す
+function thumbSaved(now,auto){
+  const out={};if(now.lines&&JSON.stringify(now.lines)!==JSON.stringify(auto.lines))out.lines=now.lines;
+  for(const k of ["style","subject"])if(now[k]&&now[k]!==auto[k])out[k]=now[k];
+  if(now.text?.trim())out.text=now.text;
+  return Object.keys(out).length?out:null;
 }
 const thumbFix=lines=>["絵はそのままで、文字だけを直してください。次のとおり、一字も変えずに書いてください。",...lines.map(t=>mask(t.trim())).filter(Boolean).map((t,i)=>`${i+1}行目: 「${t}」`)].join("\n");
 // ---- 動画の一時置き場(GitHubの作業結果)の整理 ----
@@ -837,7 +845,7 @@ views.work=async()=>{
   const written=D.r.a.lines.map(l=>l.match(/^#\s*BGM:\s*(.+)/)).find(Boolean);
   put(el("div","list",
     row("題名",mask(D.plan.post_title.value),D.plan.post_title.by,()=>go("title")),
-    row("サムネ",mask(thumbOf().lines.filter(Boolean).join(" / ")),"",()=>go("thumb"),"Gemini用の指示文を作れます"),
+    row("サムネ",mask(thumbOf().lines.filter(Boolean).join(" / ")),D.plan.thumb?"manual":"auto",()=>go("thumb"),"Gemini用の指示文を作れます"),
     talk&&row("話者",Object.keys(castOf(D.plan)).map(n=>`${mask(n)} ${(D.r.a.speakers.find(s=>s[0]===n)||[0,0])[1]}`).join("・"),"auto",()=>go("cast"),Object.values(castOf(D.plan)).map(x=>x.voice).join("・")+" の声"),
     talk&&row("向き",D.plan.orientation.value==="portrait"?"縦長(ショート)":"横長",D.plan.orientation.by,()=>go("shape")),
     talk&&row("画像",imgs.length===1?imgs[0].plain?"明るい無地の背景":"背景1枚":`背景${imgs.length}枚`,byImg,()=>go("images"),imgs.length===1?"見せ場で変えられます":""),
@@ -1046,28 +1054,33 @@ views.prompts=({scene}={})=>{
     box.open=open;put(box);if(scene&&open)setTimeout(()=>box.scrollIntoView(),0);
   });
 };
-// サムネイル: 直した内容は、この作品を開いている間だけ残る。題名を変えたら文字も決め直す
+// サムネイル: 変えた所だけを設計書(plan.thumb)に残し、残りは題名と台本から自動で決める
 const thumbOf=()=>{
-  const title=D.plan.post_title.value,genre=THUMB_STYLES[D.genre]?D.genre:"horror",x=thumbSubjects(D.r.a,D.r.scenes,isTalk()),t=D.thumb||={};
-  if(t.title!==title){t.title=title;t.lines=thumbLines(title)}
-  if(!THUMB_STYLES[genre].some(s=>s[0]===t.style))t.style=THUMB_STYLES[genre][0][0];
-  if(!x.list.some(s=>s[0]===t.subject))t.subject=x.list[0][0];
-  return{lines:t.lines,style:t.style,subject:t.subject,styles:THUMB_STYLES[genre],subjects:x.list,time:x.time,genre};
+  const genre=THUMB_STYLES[D.genre]?D.genre:"horror",styles=THUMB_STYLES[genre],x=thumbSubjects(D.r.a,D.r.scenes,isTalk()),t=D.plan.thumb||{},has=(list,v)=>list.some(s=>s[0]===v);
+  const auto={lines:thumbLines(D.plan.post_title.value),style:styles[0][0],subject:x.list[0][0]};
+  return{lines:t.lines||auto.lines,style:has(styles,t.style)?t.style:auto.style,subject:has(x.list,t.subject)?t.subject:auto.subject,text:t.text||"",auto,styles,subjects:x.list,time:x.time,genre};
 };
 views.thumb=()=>{
   if(!D)return go("home",null,true);
-  const now=thumbOf(),area=el("textarea","tall"),portrait=D.plan.orientation?.value==="portrait",one=input(now.lines[0]),two=input(now.lines[1]||""),note=el("p","al");note.style.whiteSpace="pre-line";
-  const fill=()=>{const t=thumbOf();D.thumb.lines=[one.value,two.value];area.value=thumbPrompt({...t,lines:D.thumb.lines,subject:t.subjects.find(s=>s[0]===t.subject)[2],portrait,talk:isTalk()});
-    const long=D.thumb.lines.some(l=>[...l.trim()].length>12),hidden=D.thumb.lines.some(l=>mask(l)!==l);
+  const now=thumbOf(),area=el("textarea","tall"),one=input(now.lines[0]),two=input(now.lines[1]||""),note=el("p","al");note.style.whiteSpace="pre-line";
+  const again=()=>{const y=scrollY;show();scrollTo(0,y)},lines=()=>[one.value.trim(),two.value.trim()];
+  const kept=D.isNew?null:btn("保存","btn2",async()=>{await save();again();say("サムネイルの内容を保存しました。")});if(kept)kept.disabled=!D.dirty;
+  const set=x=>{const v=thumbSaved({...D.plan.thumb,...x},now.auto);if(v)D.plan.thumb=v;else delete D.plan.thumb;touch();if(kept)kept.disabled=false};
+  const made=()=>{const t=thumbOf();return thumbPrompt({...t,lines:lines(),subject:t.subjects.find(s=>s[0]===t.subject)[2],portrait:D.plan.orientation?.value==="portrait",talk:isTalk()})};
+  const warn=()=>{const long=lines().some(l=>[...l].length>12),hidden=lines().some(l=>mask(l)!==l);
     note.textContent=[long&&"! 1行が12文字を超えると、小さい画面で読みにくくなります",hidden&&"! 伏せ字の対象は「○」にして渡します"].filter(Boolean).join("\n");note.hidden=!note.textContent};
-  one.oninput=two.oninput=fill;
-  const pick=(name,list)=>el("div","chips",list.map(([v,t])=>btn(t,D.thumb[name]===v?"on":"",()=>{D.thumb[name]=v;const y=scrollY;show();scrollTo(0,y)})));
+  // 文字・見た目・主役を変えたら、手で直した指示文は作り直す
+  one.oninput=two.oninput=()=>{set({lines:lines(),text:""});area.value=made();warn()};
+  area.oninput=()=>set({text:area.value===made()?"":area.value});
+  const pick=(name,list)=>el("div","chips",list.map(([v,t])=>btn(t,now[name]===v?"on":"",()=>{set({[name]:v,text:""});again()})));
   put(topBar("サムネイル",mask(D.title)),el("p","s","Geminiアプリに貼ると、文字入りのサムネイルを作れます。"),field("1行目(小さめ)",one),field("2行目(一番大きく)",two),note,
     el("p","s","見た目"),pick("style",now.styles),el("p","s","主役(台本に出てくるものから選びました)"),pick("subject",now.subjects),
-    portrait&&el("p","al","! 縦長(ショート)では、自作のサムネイルを使えないことがあります"));
-  fill();const fix=btn("文字が違った時に送る文をコピー","btn2",()=>copy(thumbFix(D.thumb.lines),fix));
-  put(el("details","card",el("summary","","指示文を見る・直す"),area),el("div","two",fix),el("p","s","できた画像の文字は、投稿の前に必ず見比べてください。サムネイルは、YouTubeの投稿画面で設定します。"));
-  const c=btn("指示文をコピー","btn",()=>copy(area.value,area));foot(c);
+    D.plan.orientation?.value==="portrait"&&el("p","al","! 縦長(ショート)では、自作のサムネイルを使えないことがあります"));
+  area.value=now.text||made();warn();const fix=btn("文字が違った時に送る文をコピー","btn2",()=>copy(thumbFix(lines()),fix));
+  const box=el("details","card",el("summary","",now.text?"指示文を見る・直す(手で直した文です)":"指示文を見る・直す"),area);box.open=!!now.text;
+  put(box,el("div","two",fix),D.plan.thumb&&btn("自動に戻す","link",()=>{delete D.plan.thumb;touch();again()}),
+    el("p","s",D.isNew?"変えた内容は、この作品を保存する時に一緒に残ります。":"変えた内容は「保存」で残ります。"),el("p","s","できた画像の文字は、投稿の前に必ず見比べてください。サムネイルは、YouTubeの投稿画面で設定します。"));
+  const c=btn("指示文をコピー","btn",()=>copy(mask(area.value),area));foot(kept,c);
 };
 views.images=()=>{
   if(!D)return go("home",null,true);

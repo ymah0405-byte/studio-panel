@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -176,4 +176,12 @@ test("サムネイル: 台本に出るものだけを主役にし、伏せ字と
   assert.doesNotMatch(X.thumbFix(["自殺"]),/自殺/);assert.doesNotMatch(p,/\n\n\n|\n- [^\n]*\n\n- /);
   const q=X.thumbPrompt({lines:["お昼",""],style:"brush",subject:"食堂",genre:"entertainment",talk:true,portrait:true});
   assert.match(q,/9:16/);assert.match(q,/ゴシック体/);assert.match(q,/人物とキャラクターは描かない/);assert.doesNotMatch(q,/2行目/);
+});
+test("サムネイル: 変えた所だけを設計書に残し、決め直しや台本の差し替えでも消さない",()=>{
+  const auto={lines:["a","b"],style:"brush",subject:"place"};
+  assert.equal(X.thumbSaved({lines:["a","b"],style:"brush",text:""},auto),null);
+  assert.deepEqual(J(X.thumbSaved({lines:["a","c"],style:"noise",subject:"place",text:"直した文"},auto)),{lines:["a","c"],style:"noise",text:"直した文"});
+  const text="廃校舎に入った。",old={...X.decide({text}).plan,thumb:{style:"noise"}};
+  assert.deepEqual(J(X.decide({text,old}).plan.thumb),{style:"noise"});assert.deepEqual(J(X.moveManual(text,"夜。\n"+text,old).thumb),{style:"noise"});
+  assert.equal("thumb" in X.decide({text}).plan,false);assert.ok(X.sameCore(X.planCore(old),X.planCore(X.decide({text}).plan)));
 });
