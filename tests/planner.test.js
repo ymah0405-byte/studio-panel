@@ -414,3 +414,7 @@ test("途中に切れ目を足しても、選んだ画像は同じ行に残る",
   one.scenes[1].image=X.manual("P");const two=X.decide({text,old:one,extra:[9,5],byLine:true}).plan.scenes;
   assert.deepEqual(J(two.map(s=>[s.line,s.image?.value||""])),[[1,""],[5,""],[9,"P"]]);
 });
+test("掛け合いの間: 言いよどみは長く、短い返事は短く、[間]の行は読まずに空ける",()=>{
+  const text="太郎：今日は寿司の話をします。\n花子：……ふしぎ。どうして？\n太郎：そこよ。だから好き。\n[間]\n花子：それはとても長い返事になります。",r=X.decide({text}),f=X.timelineOf(r.a.lines,r.plan),gap=f.clips.map(c=>Math.round((c.end-c.talkEnd)*100)/100);
+  assert.equal(f.clips.length,4);assert.deepEqual(J(gap),[0.7,0.05,1.2,0.3]);assert.ok(f.clips.every(c=>!/間/.test(c.text)));
+});

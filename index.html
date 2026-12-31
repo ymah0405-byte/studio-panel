@@ -656,6 +656,16 @@ const PLAIN="ふつう",FACES=[ // 言葉から決める順。話者に登録が
 const faceFor=(text,has)=>FACES.find(([n,re])=>has.includes(n)&&re.test(text.replace(/(?:嬉し|うれし|楽し|美味し|おいし|よ)くな[いか]/g,"")))?.[0]||"";
 const faceOf=(x,face)=>x?.faces?.[face]?.chara?x.faces[face]:x;
 const facesFor=x=>[PLAIN,...Object.keys(x?.faces||{}).filter(f=>x.faces[f]?.chara)];
+// 掛け合いで、次のセリフまで空ける秒数(studio.py の beat と同じ決まり)
+const PAUSE_SEC=1.2;
+function beat(c,next){
+  if(c.pause)return PAUSE_SEC;if(!next)return 0.3;
+  const t=next.text,same=next.who===c.who;
+  if(/^[…‥]/.test(t))return same?0.45:0.7;if(same)return 0.15;
+  if(/^(?:さて|ところで|ちなみに|そういえば|結局|そろそろ|次は|話は変わ)/.test(t)||/[…‥]+[。」』]*$/.test(c.text))return 0.6;
+  if(t.split(/[。！？!?]/)[0].length<=7&&/[。！？!?]/.test(t))return 0.05;if(/[？?]$/.test(c.text))return 0.18;
+  return(18+Math.floor(Math.min([...c.text].length,40)*6/10))/100;
+}
 function screensOf(lines,plan,{words=[],veil=t=>t}={}){
   const voiceAt=n=>plan.voices?.[n]?.value||"語り",talk=plan.form==="dialogue",tall=talk&&plan.orientation?.value==="portrait",size=talk&&tall?13:24,most=tall?4:3,fold=talk?wrapTalk:wrapRows,screens=[],starts=new Map(plan.scenes.map(s=>[s.line,s.name])),sounds=new Map();
   for(const s of plan.sounds||[])sounds.set(s.line,[...(sounds.get(s.line)||[]),s]);
@@ -673,6 +683,7 @@ function screensOf(lines,plan,{words=[],veil=t=>t}={}){
     const n=i+1;
     if(starts.has(n)){if(talk&&buf)emit();flush();scene=starts.get(n)}
     for(const s of sounds.get(n)||[])if(s.word)later.push(s);else se={id:s.asset?.value,by:s.asset?.by,line:n,word:""};
+    if((plan.roles?.[n]?.value||"body")!=="body"&&PAUSE.test(line)){if(buf)emit();const last=(cur.length?cur:screens.at(-1)?.clips||[]).at(-1);if(last)last.pause=true}
     if((plan.roles?.[n]?.value||"body")!=="body"||line.startsWith("## "))return;
     if(line.startsWith("# BGM:"))bgm=line.slice(6).trim();
     else if(line.startsWith("# SE:"))se={name:line.slice(5).trim(),line:n,word:""};
@@ -696,7 +707,7 @@ function timelineOf(lines,plan,{words,veil,rate,tail=5}={}){
     if(scenes.at(-1)?.name!==s.scene)scenes.push({start:clips.length?t:0,name:s.scene,line:planned.get(s.scene)?.line,at:clips.length});
     const from=t,mine=[],count=s.clips.reduce((n,c)=>n+c.rows.length,0);let row=0;
     for(const c of s.clips){
-      const say=Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?next&&next.who===c.who?0.15:0.3:c.text.endsWith("。")?0.9:0.5,wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
+      const say=Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?beat(c,next):(c.text.endsWith("。")?0.9:0.5)+(c.pause?PAUSE_SEC:0),wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
       const x={...c,start:t,shown,end:shown+say+gap,talkEnd:shown+say,scene:scenes.length-1,rowsAt:c.rows.map((text,k)=>({text,at:shown+wait[k],y:row++-(count-1)/2}))};
       clips.push(x);mine.push(x);t=x.end;
     }
