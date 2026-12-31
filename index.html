@@ -700,6 +700,8 @@ const sameWords=(a,b)=>{const f=t=>splitLines(cleanReply(t)).map(tidy).filter(l=
 // 言葉と並びから数える目安。本当に怖いかは分からないので、最後は人が読んで決める
 const FEAR_OK=70,TALE_MIN=[10,15];
 const HINT=/存在しな|この世に|決まりが|返事をするな|なぜか|違和感|おかしい|おかしな|見覚え|いないはず|ないはず|はずなのに|誰もい|今でも|未だに|いまだに|あれは|忘れられ|妙[にな]|気になっ|何かが|一度だけ|言われていた|見てはいけ|理由は(?:ない|分から)/;
+// 「なぜか」のような言葉を使わず、事実だけで書いた異変
+const ODD=/(?:いつも|普段|ふだん)なら|ふっと|ひとりでに|勝手に|増えて|減って|(?:位置|向き|順番)(?:を|が)[^。]{0,8}(?:変え|変わ|違)|はずの[^。]{2,}(?:が|は)|(?:冷えた|冷たい|生ぬるい)(?:空気|風)|(?:奥|底|下|裏|隅|壁|床)(?:の方)?から[^。]{0,24}(?:音|声|空気|風|におい|匂い)|一[つ人本枚段](?:多|少な|足り)/;
 const SIGN=/足音|物音|気配|視線|人影|影|暗[いくがさ]|闇|髪の毛|誰か|誰もい|はずなのに|なのに|聞こえ|囁|臭|におい|匂い|濡れ|冷た|静か|静ま|いつの間に|違った|違う|揺れ|こちらを|こっちを|立ってい|動か(?:な|ず)|ノック|(?:音|声)が|閉まっ|開いてい|増えて|減って|消えて|無くなって|なくなって|同じ(?:顔|声|服|人|場所)|近づ|後ろ|背後|隙間|覗/;
 const RAW=/恐怖|恐ろし|怖|不気味|ゾッと|ぞっと|背筋|凍りつ|戦慄|絶望|得体の知れ|悪寒|パニック|絶叫/g,ORNATE=/まるで|かのよう/g;
 const HIT=/その時|そのとき|次の瞬間|突然|目が合|掴ま|つかま|走っ|逃げ|叫|悲鳴|振り(?:返|向)|目の前|真後ろ|いた。$|なかった。$/;
@@ -748,7 +750,7 @@ function coolOf(a,all,list,told){
 function fearOf(a,flat){
   const all=taleOf(a,flat).join(""),n=all.length;if(n<200)return null;
   let at=0;const list=(all.match(/[^。！？!?」]+[。！？!?」]*/g)||[]).map(t=>{const x={t,at:at/n};at+=t.length;return x}),kilo=n/1000,per=re=>(all.match(re)||[]).length/kilo,cap=(v,top)=>Math.round(Math.max(0,Math.min(1,v))*top);
-  const first=all.search(HINT),signs=list.filter(x=>SIGN.test(x.t)),near=[0,1,2,3,4].filter(k=>signs.some(x=>Math.min(4,Math.floor(x.at/0.17))===k)).length;
+  const spots=[all.search(HINT),all.search(ODD)].filter(v=>v>=0),first=spots.length?Math.min(...spots):-1,signs=list.filter(x=>SIGN.test(x.t)),near=[0,1,2,3,4].filter(k=>signs.some(x=>Math.min(4,Math.floor(x.at/0.17))===k)).length;
   // 山場: 全体を20に分け、3つ分をならして一番強い所を見る
   const heat=Array(20).fill(0);for(const x of list)heat[Math.min(19,Math.floor(x.at*20))]+=(SIGN.test(x.t)?1:0)+(HIT.test(x.t)?2:0);
   const flow=heat.map((v,k)=>(v+(heat[k-1]??0)+(heat[k+1]??0))/3),mean=flow.reduce((s,v)=>s+v,0)/20,late=Math.max(...flow.slice(10,18)),early=Math.max(...flow.slice(0,8));
@@ -2326,7 +2328,10 @@ views.batch=()=>{
         if(x.text&&x.done&&(!g.done||was.state==="ok"&&now.state!=="ok"||was.state===now.state&&!(was.twin&&!now.twin)&&(now.score??0)<(was.score??0))){kept++;continue}
         Object.assign(x,{text:g.text,done:g.done})}
       B.reply="";keepB();show();say(`${got.length}本を読み込みました。${kept?`${kept}本は、前の台本の方が良いので残しました。`:""}`)}));
-  put(el("h2","",next?"3. 結果":"結果"),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
+  if(started&&B.items.some(x=>x.text&&!x.id&&!x.lot.着地))put(el("p","al","! 前の版の設計で作った5本です。下の「やめて、引き直す」を押すと、新しい設計になります。"));
+  // 不合格や途中の台本も、そのまま人に見せられるようにする
+  const every=()=>B.items.filter(x=>x.text).map(x=>`【${x.no}本目ここから】\n${x.text.trim()}\n【${x.no}本目ここまで】`).join("\n\n"),all=btn("","cp",()=>copy(every(),all,"台本を全部コピーしました。"));all.append(icon("copy"));all.setAttribute("aria-label","台本を全部コピー");all.title="台本を全部コピー";
+  put(el("div","hd",el("h2","",next?"3. 結果":"結果"),started&&all),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
     if(x.text)d.append(el("pre","pre",mask(x.text)));if(j.state==="weak")d.append(btn("1本だけ、自分で磨く ›","link",()=>startPolish(x.text)));if(w)d.append(btn("作品を開く ›","link",async()=>{await openWork(x.id);go("work")}));return d}));
   if(good.length)foot(btn(`合格した${good.length}本を作品にする`,"btn",async()=>{
     await refresh();await loadTables();const old=await oldWorks(),l=[];
@@ -3603,6 +3608,14 @@ views.alias=()=>{
   foot(btn("保存","btn",async()=>{const pairs=t.value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[=＝]/).map(x=>x.trim()));if(pairs.some(p=>p.length!==2||!p[0]||!p[1]))throw new Error("「元の言葉=そろえる言葉」の形で入力してください。");
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
+// ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
+const BUILD="ad4cccd07b68";let checkedAt=0;
+async function checkNew(home=location){
+  const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
+  if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
+  try{const r=await fetch(`https://api.github.com/repos/${who}/${repo}/contents/version.txt`,{cache:"no-store",headers:{Accept:"application/vnd.github.raw+json"}});if(r.ok){const v=(await r.text()).trim();if(v&&v!==BUILD&&!$("fresh")){const b=btn("","card warnb",()=>location.reload());b.id="fresh";b.append(el("b","","新しい版があります"),el("small","","押すと、画面を新しくします"));$("view").before(b)}}}catch(e){}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkNew()});checkNew();
 // ---- 始まり ----
 paint();
 for(const b of $("nav").children)b.onclick=()=>go(b.dataset.v);

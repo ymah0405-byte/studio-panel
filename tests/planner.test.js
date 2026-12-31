@@ -643,3 +643,10 @@ test("話の深み: 前提・業・着地を全部に付け、安堵と余韻を
   const old=b.map(x=>{const {前提,業,着地,...lot}=x.lot;return{...x,lot}});assert.ok(!/undefined/.test(X.batchPrompt(old,10)));assert.equal(X.deepLine(old[0].lot),"");
   assert.match(X.talePrompt({theme:"倉庫",p:b[0].p}),/着地: 後半で/);assert.match(X.polishPrompt({source:"棚。",p:b[0].p}),/人の業を1つ入れる/);assert.ok(!/人の業/.test(X.polishPrompt({source:"棚。",p:b[0].p,scare:false})));
 });
+test("異変の見つけ方: 「なぜか」と書かず、事実だけで書いた異変も数える",()=>{
+  const f=t=>{const r=X.decide({text:t+"\n"+"棚を見て、札を1枚ずつ確かめた。\n".repeat(20),genre:"horror"});return X.fearOf(r.a,r.flat).parts.find(x=>x.key==="open").got};
+  for(const t of ["倉庫の札が、昨日より増えていた。","棚の奥から、乾いた音が聞こえた。","いつもなら閉まっている戸だ。"])assert.equal(f(t),20,t);assert.equal(f("倉庫に着いて、上着を脱いだ。"),0);
+});
+test("画面の版: version.txt が、index.html の中の版と同じ",()=>{
+  const at=f=>fs.readFileSync(path.join(__dirname,"..",f),"utf8");assert.equal(at("index.html").match(/const BUILD="([0-9a-f]{12})"/)[1],at("version.txt").trim());
+});
