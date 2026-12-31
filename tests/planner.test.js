@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -417,4 +417,8 @@ test("途中に切れ目を足しても、選んだ画像は同じ行に残る",
 test("掛け合いの間: 言いよどみは長く、短い返事は短く、[間]の行は読まずに空ける",()=>{
   const text="太郎：今日は寿司の話をします。\n花子：……ふしぎ。どうして？\n太郎：そこよ。だから好き。\n[間]\n花子：それはとても長い返事になります。",r=X.decide({text}),f=X.timelineOf(r.a.lines,r.plan),gap=f.clips.map(c=>Math.round((c.end-c.talkEnd)*100)/100);
   assert.equal(f.clips.length,4);assert.deepEqual(J(gap),[0.7,0.05,1.2,0.3]);assert.ok(f.clips.every(c=>!/間/.test(c.text)));
+});
+test("画面で見る動画: 名前から種類・番号・時刻を読む",()=>{
+  assert.deepEqual(J(X.watchInfo([{name:"x.txt"},{name:"trial-9-100.mp4",sha:"a",size:5}])),{trial:true,run:"9",at:100000,sha:"a",size:5});
+  assert.equal(X.watchInfo([{name:"full-9.mp4"}]),null);assert.equal(X.watchInfo({message:"x"}),null);
 });
