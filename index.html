@@ -562,7 +562,8 @@ const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モー�
 const RUN_SEND=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["できた動画を受け取っています",/受け取る|投稿の検査/,25],["YouTubeに入れています",/YouTubeへ/,60],["記録を保存しています",/記録を保存|Complete job/,8]];
 const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["YouTubeにつないでいます",/接続を確認/,6]];
 const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
-const runParts=run=>run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
+const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Pixabayで画像を探しています",/画像を探す|Pixabayの接続/,20],["台帳に入れています",/台帳に入れる|Complete job/,8]];
+const runParts=run=>run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
 const makeSeconds=run=>Math.max(20,(run.trial?30:run.seconds||480)*(run.rate||2.5));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
 // 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
@@ -775,6 +776,18 @@ function imageScenes(a,scenes,talk){
     const name=s.name.replace(/ その\d+$/,"");
     return{line:s.line,name:mask(name)===name&&!/^(場面\d+|背景|冒頭|導入|怪異|結末|参考|歴史的背景|序章|終章|余韻)$/.test(name)?name:"",place,kept,time,keptTime,sky:sky?.[0]||"",things:top("物").filter(([t,n])=>n>=2&&t!=="髪"&&!(t==="車"&&INNER.has(place.split("の").pop()))).slice(0,3).map(x=>x[0]),lines:use};
   });
+}
+// ---- 無料画像(Pixabay)を探す言葉。AIは使わず、決まった表で英語に直す ----
+const STOCK={旅館:"japanese inn",廊下:"corridor",エレベーター:"elevator",病院:"hospital",学校:"school",山:"mountain",川:"river",海:"sea",森:"forest",道路:"road",トンネル:"tunnel",小屋:"cabin",神社:"japanese shrine",寺:"japanese temple",浴場:"hot spring",駅:"train station",駐車場:"parking lot",台所:"kitchen",店:"store",村:"village",井戸:"old well",教会:"church",自宅:"house",食堂:"restaurant",廃墟:"abandoned building",
+  朝:"morning",夕方:"evening",夜:"night",雨:"rain",霧:"fog",雪:"snow",鏡:"mirror",人形:"doll",電話:"telephone",鍵:"key",扉:"door",車:"car",魚:"fish",食べ物:"food"};
+const stockWords=rows=>({...STOCK,...Object.fromEntries((rows||[]).filter(r=>r.ja&&r.en).map(r=>[r.ja,r.en]))});
+// 場面から [くわしい言葉, 場所だけの言葉] を作る。手がかりが無い場面は空にして、無理に探さない
+function stockQuery(x,text,dict){
+  const own=Object.keys(dict).filter(k=>!KIND_OF.has(k)&&text.includes(k)).sort((a,b)=>b.length-a.length)[0];
+  const parts=(x.place||"").split("の").filter(k=>dict[k]),main=own||parts.at(-1)||x.things.find(k=>dict[k])||"",head=!own&&parts.length>1?parts[0]:"",when=[x.time,x.sky].find(k=>k&&dict[k])||"";
+  if(!main)return{words:[],tags:[]};
+  const words=[[head,main,when].filter(Boolean).map(k=>dict[k]).join(" "),dict[main]];
+  return{words:[...new Set(words)],tags:[main,head,when].filter(Boolean)};
 }
 function imagePrompt(x,{theme,portrait,talk}){
   const size=portrait?"9:16の縦長":"16:9の横長",common=(theme.image_prompt||[]).map(t=>t.replace("{size}",size).replace("16:9の横長",size));
@@ -1044,7 +1057,7 @@ async function readParts(){
   }
   arrange(JSON.parse(await read(ORDER)||"null"));
 }
-async function loadTables(){readings=await table("library/readings.csv",READ_COLS);speakers=JSON.parse(await read("library/speakers.json")||"{}");voiceRoles=JSON.parse(await read("library/voices.json")||"{}");stats=await table("brain/stats.csv",STAT_COLS);[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
+async function loadTables(){dict=stockWords((await table("library/search_words.csv",["ja","en"])).rows);readings=await table("library/readings.csv",READ_COLS);speakers=JSON.parse(await read("library/speakers.json")||"{}");voiceRoles=JSON.parse(await read("library/voices.json")||"{}");stats=await table("brain/stats.csv",STAT_COLS);[lib,sites,works]=[await table("library/assets.csv",LIB_COLS),await table("library/sites.csv",SITE_COLS),await table("brain/works.csv",WORK_COLS)]}
 const workIds=()=>[...new Set([...tree.keys()].map(p=>(p.match(/^projects\/([^/]+)\/script\.txt$/)||[])[1]).filter(Boolean))];
 const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-")};
 const channelFor=genre=>Object.keys(chans).sort().find(k=>chans[k].genres.includes(genre))||"";
@@ -1281,6 +1294,25 @@ async function make(trial){
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
+// 無料画像(Pixabay)を探して入れる仕組みも、本体に入っている時だけ出す
+const PIXABAY="Pixabay",hasStock=()=>tree.has("stock.py")&&tree.has(".github/workflows/stock.yml"),stockSite=()=>sites.rows.find(s=>s.site===PIXABAY)||{},stockOk=()=>!!stockSite().checked;
+const rawStock=async id=>{try{return JSON.parse(await read(`projects/${id}/stock.json`)||"null")}catch(e){return null}};
+const pixLink=(url,text)=>/^https:\/\/pixabay\.com\//.test(url||"")?termsLink(url,text):null;
+async function startStock(id,title,scenes){
+  const run=loadRun();if(run&&!run.done)throw new Error("ほかの作業中です。終わってから押してください。");
+  if(!stockOk())throw new Error("先に、Pixabayの規約を読んで確認してください。");
+  const last=(await api("actions/workflows/stock.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
+  await api("actions/workflows/stock.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id,scenes:scenes?JSON.stringify(scenes):""}})});
+  saveRun({after:last,at:Date.now(),wf:"stock",work:id,title});
+}
+// 追加が終わったら、開いている作品にも同じ画像を入れる。ほかの直しかけは残す
+async function takeStock(run){
+  const x=await rawStock(run.work),list=(x?.items||[]).filter(i=>i.run===String(run.id));
+  run.stock={ok:list.filter(i=>!i.note&&i.id).length,all:list.length,notes:[...new Set(list.map(i=>i.note).filter(Boolean))]};
+  if(D?.id!==run.work)return;
+  const now=JSON.parse(await read(planOf(run.work))||"null");
+  for(const i of list){if(i.note||!i.id)continue;const s=D.r.scenes.find(s=>s.line===i.line),was=D.dirty;if(!s)continue;setImage(s,manual(i.id));D.dirty=was||now?.scenes.find(s=>s.line===i.line)?.image?.value!==i.id}
+}
 // できた動画をGoogleドライブに入れる仕組みも、本体に入っている時だけ出す
 const hasDrive=()=>tree.has("drive.py"),rawDrive=async id=>{try{return JSON.parse(await read(`projects/${id}/drive.json`)||"null")}catch(e){return null}};
 const driveOf=async id=>{const x=await rawDrive(id);return x&&driveState(x,await sha256(await bytesOf(`projects/${id}/post.json`)||utf8("")))};
@@ -1301,13 +1333,13 @@ async function startYt(inputs,job){
 const rateKey="studio-rate",rates=()=>{try{return JSON.parse(localStorage.getItem(rateKey))||{}}catch(e){return{}}};
 async function checkRun(){
   const run=loadRun();if(!run||run.done)return run;
-  if(!run.id){const list=(await api(`actions/workflows/${run.wf==="youtube"?"youtube":"video"}.yml/runs?event=workflow_dispatch&per_page=10`)).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
+  if(!run.id){const list=(await api(`actions/workflows/${run.wf==="youtube"||run.wf==="stock"?run.wf:"video"}.yml/runs?event=workflow_dispatch&per_page=10`)).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
   if(!run.wf)noteRun(run);const r=await api("actions/runs/"+run.id);run.url=r.html_url;
   const jobs=(await api(`actions/runs/${run.id}/jobs`)).jobs||[],steps=jobs.flatMap(j=>j.steps||[]);
   run.steps=steps.filter(s=>s.started_at&&s.status!=="queued"&&s.status!=="pending").map(s=>({name:s.name,at:Date.parse(s.started_at),...(s.completed_at?{end:Date.parse(s.completed_at)}:{}),...(s.conclusion==="skipped"?{skip:true}:{})}));
   if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
     const rate=run.ok&&run.kind?rateOf(run):0;if(rate)try{localStorage.setItem(rateKey,JSON.stringify({...rates(),[run.kind]:rate}))}catch(e){}}
-  if(run.done){await refresh();await loadTables();if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}saveRun(run);
+  if(run.done){await refresh();await loadTables();if(run.ok&&run.wf==="stock"&&run.work)await takeStock(run);if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}saveRun(run);
   return run;
 }
 const screenName=()=>history.state?.name||"home";
@@ -1323,13 +1355,13 @@ function runCard(only){
   };
   const draw=run=>{
     paint=()=>0;box.replaceChildren();if(!run||only&&run.work!==only)return;
-    const yt=run.wf==="youtube",gd=run.wf==="drive",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt||gd?"結果の画面を開く":run.done&&run.ok?"結果の画面を開く(動画はここから保存)":run.done?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
-    const head=gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
+    const yt=run.wf==="youtube",gd=run.wf==="drive",px=run.wf==="stock",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt||gd||px?"結果の画面を開く":run.done&&run.ok?"結果の画面を開く(動画はここから保存)":run.done?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
+    const head=px?run.work?run.done?run.ok?run.stock?.ok?`「${run.title}」に画像を${run.stock.ok}枚追加しました`:`「${run.title}」に合う画像は見つかりませんでした`:`「${run.title}」の画像を追加できませんでした`:`「${run.title}」の画像を探しています`:run.done?run.ok?"Pixabayにつながりました":"Pixabayにつながりません":"Pixabayの接続を確かめています":gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
       run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
-    const next=gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
-      why=gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
+    const next=px?run.work?[run.stock?.ok?"人の顔やロゴが写っていないか、場面に合うかを、必ず目で確かめてください。":"Gemini用の指示文で作るか、探す言葉を変えてください。",run.stock&&run.stock.ok<run.stock.all&&run.stock.ok?`${run.stock.all-run.stock.ok}場面は入りませんでした(${run.stock.notes.join("、")})。`:""].join(""):"鍵は使えます。":gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
+      why=px||gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
     box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
-      run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.work&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
+      run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.wf==="stock"&&run.work&&screenName()!=="images"&&btn("画像を確かめる ›","btn2",async()=>{if(D?.id!==run.work)await openWork(run.work);go("images")}),run.done&&run.ok&&run.work&&run.wf!=="stock"&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
   };
   draw(loadRun());
   let miss=0; // 一瞬の通信切れでは知らせない。続いた時だけ知らせ、戻ったら消す
@@ -1982,6 +2014,8 @@ views.thumb=()=>{
 views.images=()=>{
   if(!D)return go("home",null,true);
   put(topBar("画像",mask(D.title)));
+  put(loadRun()?.wf==="stock"&&runCard(D.id));
+  if(hasStock()&&!D.isNew&&stockLack().length)put(btn(`足りない${stockLack().length}場面に、無料の画像を追加 ›`,"btn2",()=>go("stockpick")));
   put(btn("Gemini用の指示文をまとめて見る ›","link",()=>go("prompts")));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
@@ -1999,12 +2033,52 @@ views.images=()=>{
     put(el("div","card open",headBtn,el("p","s","台本の言葉: "+([...counts.keys()].slice(0,6).join("、")||"なし")),rows.length?grid:el("p","s","登録済みの画像がありません。"),
       rows.length>6&&!showAll&&btn(`すべて見る(${rows.length}枚)`,"link",()=>{showAll=true;show()}),
       el("div","two",btn("新しく貼る","btn2",()=>go("asset",{type:"image",scene:s.line})),btn("Gemini用の指示文","btn2",()=>go("prompts",{scene:s.line}))),
+      st.r?.site===PIXABAY&&el("p","s",`画像: Pixabay / ${st.r.author} `,pixLink(st.r.url,"元のページを見る")),
+      hasStock()&&!D.isNew&&btn(st.r?.site===PIXABAY?"別の無料画像に替える ›":"無料の画像を探す ›","link",()=>go("stockpick",{scene:s.line})),
       st.by==="manual"&&btn("自動に戻す","link",()=>{setImage(s,null);redo();show()}),
       cut&&btn(`「${line}…」から画像を変える`,"link",()=>{D.extra.push(cut);redo();touch();show()}),
       turn&&field("この台詞から画像を変える",turn),
       D.extra.includes(s.line)&&btn("この切れ目をなくす","link",()=>{D.extra=D.extra.filter(n=>n!==s.line);redo();touch();show()})));
   });
   done();
+};
+// ---- 画面: 足りない場面の画像を、Pixabayから追加 ----
+const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);return t.ng||t.plain||t.generic&&t.by==="auto"});
+views.stockpick=({scene}={})=>{
+  if(!D||D.isNew||!hasStock())return go("home",null,true);
+  put(topBar("無料の画像を追加",mask(D.title)));
+  if(!stockOk()){put(el("div","card warnb",el("b","","先に、Pixabayの規約の確認が必要です"),el("p","s","確認が済むまで、画像は探しません。"),btn("規約を確認する ›","btn2",()=>go("stock"))));return}
+  const kinds=imageScenes(D.r.a,D.r.scenes,isTalk()),again=!!scene,list=(again?D.r.scenes.filter(s=>s.line===scene):stockLack()),max=10,picks=[];
+  if(!list.length){put(el("p","s","足りない画像はありません。"));return}
+  put(el("p","s","台本の場所と時間から、探す言葉を決めました。変えることもできます。台本の文章は送りません。"));
+  list.forEach((s,k)=>{
+    const text=s.name+D.r.a.lines.filter((_,i)=>s.body.includes(i+1)).join("\n"),auto=stockQuery(kinds[D.r.scenes.indexOf(s)],text,dict),q=input(auto.words[0]||""),c=input("","checkbox");
+    c.checked=k<max&&!!auto.words.length;q.placeholder="例: old house night";q.maxLength=100;q.setAttribute("aria-label","探す言葉");q.oninput=()=>{c.checked=!!q.value.trim();draw()};c.onchange=()=>draw();
+    picks.push({s,c,q,auto});
+    put(el("div","card",el("label","check",c,el("span","",`${D.r.scenes.indexOf(s)+1}. ${mask(s.name)}`,el("small","",auto.words.length?auto.tags.join("・"):"場所の言葉が無いので、探す言葉を入れてください"))),q));
+  });
+  put(el("p","s","画像の出どころ: ",pixLink("https://pixabay.com/","Pixabay"),"。作者と元のページも台帳に残します。取るのは、選んだ場面の分だけです(1回10枚、1日30枚まで)。"),el("p","s","日本の怪談に合う写真は少なめです。人の顔やロゴを避けて探しますが、入った後に必ず目で確かめてください。"));
+  const b=btn("","btn",async()=>{
+    const use=picks.filter(x=>x.c.checked&&x.q.value.trim());
+    const bad=use.find(x=>mask(x.q.value)!==x.q.value);if(bad)throw new Error("探す言葉に、伏せ字になる言葉が入っています。変えてください。");
+    if(D.dirty)await save();
+    await startStock(D.id,D.title,use.map(({s,q,auto})=>{const w=q.value.trim(),same=w===auto.words[0];return{line:s.line,words:same?auto.words:[w],tags:same?auto.tags:[],...(again?{again:true}:{})}}));
+    go("images",null,true);say("画像を探し始めました。1〜2分で終わります。画面を閉じても続きます。")});
+  const draw=()=>{const n=picks.filter(x=>x.c.checked&&x.q.value.trim()).length,busy=loadRun()&&!loadRun().done;b.textContent=busy?"作業中です":n>max?`1回に${max}場面までです`:n?again?"この場面の画像を探す":`${n}場面の画像を探して追加`:"場面を選んでください";b.disabled=!!busy||!n||n>max};
+  foot(b);draw();
+};
+let dict=STOCK; // 探す言葉の表(library/search_words.csv で足したり変えたりできる)
+views.stock=()=>{
+  const x=stockSite(),own=t=>t.value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[=＝]/).map(s=>s.trim()));
+  put(topBar("無料画像の自動追加","足りない場面の画像を、Pixabayから探します"),loadRun()?.wf==="stock"&&runCard(""));
+  const ok=el("input");ok.type="checkbox";const yes=btn("規約を確認した","btn2",async()=>{
+    await commit("Pixabayの規約を確認",async()=>{const t=await table("library/sites.csv",SITE_COLS),r=t.rows.find(y=>y.site===PIXABAY);if(!r)throw new Error("サイトの登録がありません。");r.checked=today();return{"library/sites.csv":toCsv(t)}});await loadTables();show();say("確認日を記録しました。")});yes.disabled=true;ok.onchange=()=>yes.disabled=!ok.checked;
+  put(el("div","card"+(x.checked?"":" warnb"),el("b","",x.checked?`規約: 確認済み(${x.checked})`:"1. 規約を読む"),!x.checked&&el("p","s","確認するまで、画像は探しません。"),el("p","pre",x.rules||""),el("div","",termsLink("https://pixabay.com/ja/service/license-summary/","画像の利用条件を読む"),termsLink(x.terms_url,"利用規約を読む")),!x.checked&&[el("label","check",ok,el("span","","2つとも読み、動画に使えることを確かめました")),yes]));
+  if(x.checked)put(el("div","card",el("b","","接続"),el("p","s","鍵は、GitHubのSecretsに PIXABAY_KEY の名前で登録します。"),btn("Pixabayの接続を確かめる","btn2",async()=>{await startStock("","Pixabay",null);show();say("確かめています。1分ほどで結果が出ます。")})));
+  const t=el("textarea","tall");t.value=Object.entries(dict).map(([a,b])=>`${a}=${b}`).join("\n");
+  put(el("h2","","探す言葉の表"),el("p","s","1行に1つ「台本の言葉=英語」。台本にこの言葉があると、右の言葉で探します。足した言葉は、場所や時間より先に使います。"),t);
+  foot(btn("表を保存","btn",async()=>{const list=own(t);if(list.some(p=>p.length!==2||!p[0]||!p[1]||p[1].length>60))throw new Error("「台本の言葉=英語」の形で入力してください。");
+    const rows=list.filter(([a,b])=>STOCK[a]!==b);await commit("画像を探す言葉を変更",async()=>({"library/search_words.csv":csvLine(["ja","en"])+rows.map(csvLine).join("")}));await loadTables();history.back();say("保存しました。")}));
 };
 const soundType=f=>({wav:"audio/wav",m4a:"audio/mp4",ogg:"audio/ogg"})[f.split(".").pop()]||"audio/mpeg";
 const audio=r=>{const a=el("audio");a.controls=true;a.preload="none";fileUrl("library/"+r.file,soundType(r.file)).then(u=>a.src=u,()=>0);return a};
@@ -2376,7 +2450,7 @@ views.settings=()=>{
   put(el("p","s","掛け合いのキャラ"),speakerList());
   if(Object.keys(voiceRoles).length)put(el("p","s","朗読の声(ホラーなど、語りの台本用)"),el("div","list",Object.keys(voiceRoles).map(roleRow)));
   put(el("p","s","言葉の直し方"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","NGの言い換え","",()=>go("softs"),"例: ○体 → 亡骸")),
-    el("p","s","データ"),el("div","list",row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
+    el("p","s","データ"),el("div","list",row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),hasStock()&&row("","無料画像の自動追加","",()=>go("stock"),stockOk()?"Pixabayの接続、探す言葉の表":"先に、規約の確認が必要です"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
 };
 views.data=async()=>{
   put(topBar("データの整理","台本・素材・投稿の記録は、ここでは消えません"));const now=screen,wait=el("p","s","調べています…");put(wait);

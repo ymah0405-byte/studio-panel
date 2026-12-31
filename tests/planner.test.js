@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -372,4 +372,11 @@ test("ドライブの保存記録: 済み・古い動画・失敗を分け、変
   assert.match(X.driveState(x,"b").head,/前に作った動画/);const bad=X.driveState({...x,ok:false,note:"空きが足りません"},"a");assert.match(bad.head,/できませんでした/);assert.match(bad.note,/空きが足りません。.*7日間/);
   assert.equal(X.driveState({...x,folder:"javascript:1/../"},"a").url,"");
   assert.equal(X.progressOf({wf:"drive",at:0,steps:[{name:"ドライブの接続を確認",at:1}]},2000).label,"Googleドライブにつないでいます");
+});
+test("無料画像を探す言葉: 場所と時間を英語にし、手がかりが無ければ探さない",()=>{
+  const d=X.stockWords([{ja:"廃病院",en:"abandoned hospital"},{ja:"夜",en:"dark night"}]),x=(place,time="",things=[])=>({place,time,sky:"",things});
+  assert.deepEqual(J(X.stockQuery(x("旅館の廊下","夜"),"",X.stockWords([]))),{words:["japanese inn corridor night","corridor"],tags:["廊下","旅館","夜"]});
+  assert.deepEqual(J(X.stockQuery(x("病院","夜"),"廃病院に入った",d)),{words:["abandoned hospital dark night","abandoned hospital"],tags:["廃病院","夜"]});
+  assert.deepEqual(J(X.stockQuery(x("","夜"),"何も無い",d)),{words:[],tags:[]});assert.deepEqual(J(X.stockQuery(x("","",["人形"]),"",d).words),["doll"]);
+  assert.equal(X.progressOf({wf:"stock",work:"ep001",at:0,steps:[{name:"画像を探す",at:1}]},2000).label,"Pixabayで画像を探しています");
 });
