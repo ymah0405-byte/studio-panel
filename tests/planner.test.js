@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -421,4 +421,11 @@ test("掛け合いの間: 言いよどみは長く、短い返事は短く、[�
 test("画面で見る動画: 名前から種類・番号・時刻を読む",()=>{
   assert.deepEqual(J(X.watchInfo([{name:"x.txt"},{name:"trial-9-100.mp4",sha:"a",size:5}])),{trial:true,run:"9",at:100000,sha:"a",size:5});
   assert.equal(X.watchInfo([{name:"full-9.mp4"}]),null);assert.equal(X.watchInfo({message:"x"}),null);
+});
+test("掛け合いの背景: たまに変え、一瞬だけ戻らない。OPは横長だけ",()=>{
+  const key=n=>n==="a2"?"a":n,s=(...x)=>x.map(([start,name])=>({start,name})),f=(x,e)=>J(X.looksOf(x,key,e)).map(l=>[l.start,l.name,l.shot]);
+  assert.deepEqual(f(s([4,"a"],[10,"a2"],[20,"b"],[25,"a"],[33,"a"],[50,"a"]),60),[[0,"a",0],[20,"b",0],[33,"a",0]]);
+  assert.deepEqual(f(s([4,"a"],[30,"a"],[41,"a"],[70,"a"],[83,"a"],[125,"a"],[166,"a"]),170),[[0,"a",0],[41,"a",1],[83,"a",2],[125,"a",0]]);
+  const r=X.decide({text:Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：台詞${i}です。`).join("\n")}),head=(o,off)=>X.timelineOf(r.a.lines,{...r.plan,orientation:{value:o,by:"manual"},...(off?{opening_off:true}:{})},{opening:4}).head;
+  assert.equal(head("landscape"),4);assert.equal(head("landscape",true),.3);assert.equal(head("portrait"),.3);
 });
