@@ -883,6 +883,8 @@ const RANGE={low:["ひかえめ",0,1],mid:["標準",1,2],high:["強め",2,3]},DR
 // 番号から決まる乱数。同じ番号なら同じ並びになる
 const rollOf=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const lotLine=x=>[x.kind,...DRAW_KEYS.map(k=>x[k])].join(" | "),lotOf=memo=>{const m=(memo||"").match(/^くじ: (.+)$/m)?.[1].split(" | ");return m?.length===DRAW_KEYS.length+1?Object.fromEntries([["kind",m[0]],...DRAW_KEYS.map((k,i)=>[k,m[i+1]])]):null};
+// 設計の決まりを変えたら増やす。前の番号で作った5本は、直さずに引き直してもらう
+const DESIGN=5;
 const lotSame=(a,b)=>["kind",...DRAW_KEYS].filter(k=>a[k]===b[k]).length;
 // count 本分を引く。前の10本や、同時に引いた分と2つ以上重なる組み合わせ、最近の3本と同じ型や場所は引き直す
 function drawTales({seed,range="mid",count=5,past=[]}){
@@ -893,7 +895,7 @@ function drawTales({seed,range="mid",count=5,past=[]}){
       const x={kind:pick(TALE_KINDS)[0]};for(const k of DRAW_KEYS)x[k]=pick(DRAW[k][keys.indexOf(k)<odd?1:0]);
       const c=[...before,...out].reduce((v,y)=>v+Math.max(0,lotSame(x,y)-1),0)+(kinds.includes(x.kind)?2:0)+(spots.some(w=>x.場所.includes(w))?2:0)+(out.some(y=>y.kind===x.kind)?1:0)+(out.some(y=>y.場所===x.場所)?1:0);
       if(c<cost){cost=c;best={...x,odd}}}
-    out.push({...best,気配:3+Math.floor(roll()*2),山場:68+Math.floor(roll()*15),違和感:3+Math.floor(roll()*8)})}
+    out.push({...best,版:DESIGN,気配:3+Math.floor(roll()*2),山場:68+Math.floor(roll()*15),違和感:3+Math.floor(roll()*8)})}
   // 着地は7対3。今までの作品も数えて、嫌な余韻が3割になるように混ぜる。同じ前提と業は、続けて使わない
   const lands=past.map(x=>landUsed(x.memo)).filter(Boolean),deep=past.slice(-8).map(x=>x.memo||"").join("\n"),fresh=(l,k)=>{const no=out.map(y=>y[k]),a=l.filter(v=>!no.includes(v)&&!deep.includes(v)),b=l.filter(v=>!no.includes(v));return pick(a.length?a:b.length?b:l)};
   let bad=lands.filter(v=>v==="余韻").length;out.forEach((x,i)=>{x.前提=fresh(PREMISE,"前提");x.業=fresh(KARMA,"業");x.着地=bad+1<=(lands.length+i+1)*UNEASE+0.5?"余韻":"安堵";if(x.着地==="余韻")bad++;x.時期=roll()<0.7?"昔":"最近"});
@@ -2328,6 +2330,7 @@ function judge(x){
 const lotsBefore=()=>{try{return JSON.parse(localStorage.getItem("studio-lots"))||[]}catch(e){return[]}};
 const keepLots=l=>{try{localStorage.setItem("studio-lots",JSON.stringify([...lotsBefore(),...l.map(x=>({text:"",memo:`話の型: ${x.lot.kind}\nくじ: ${lotLine(x.lot)}\n前の設計: ${x.lot.前提} ${x.lot.業}`}))].slice(-15)))}catch(e){}};
 const batchMemo=x=>`${lotTheme(x.lot)}\n\n【決めた事】\n話の型: ${x.lot.kind}\nくじ: ${lotLine(x.lot)}${deepLine(x.lot)&&`\n深み: ${deepLine(x.lot)}`}${x.real?.trim()?`\n実際の体験: ${x.real.trim()}`:""}\n\n【ペルソナ】\n${x.p.who}`;
+const drawB=async()=>{const past=await pastTales(),l=B.real.split("\n").map(x=>x.trim()).filter(Boolean);B.items=drawBatch({seed:Math.floor(Math.random()*1e9),range:B.range,count:5,past:[...past,...lotsBefore()]}).map((x,i)=>({...x,real:l[i]||""}));keepLots(B.items);B.reply="";keepB();show();scrollTo(0,0)};
 views.batch=()=>{
   B||={range:"mid",minutes:10,real:"",items:[],reply:""};
   const top=topBar("怪談を5本まとめて作る",B.items.length?"貼って、返事を戻すだけです":"似ない5本を設計します");
@@ -2336,15 +2339,19 @@ views.batch=()=>{
     const set=(k,v)=>{B[k]=v;keepB();stay()};
     put(top,el("p","s","場所、おかしさ、語り手などを、前の作品とも5本どうしとも似ないように組み合わせます。"),el("p","s","振れ幅(意外な部品の数)"),chips(Object.entries(RANGE).map(([k,[n,lo,hi]])=>[k,`${n} ${lo}〜${hi}`]),B.range,v=>set("range",v)),
       el("p","s","1本の長さ"),chips([[5,"約5分"],[10,"約10分"],[12,"約12分"]],B.minutes,v=>set("minutes",v)),field("実際に見た・聞いた小さな事(任意。1行に1つ。上から順に1本ずつ使います)",real));
-    foot(btn("5本分を作る","btn",async()=>{const past=await pastTales(),l=B.real.split("\n").map(x=>x.trim()).filter(Boolean);B.items=drawBatch({seed:Math.floor(Math.random()*1e9),range:B.range,count:5,past:[...past,...lotsBefore()]}).map((x,i)=>({...x,real:l[i]||""}));keepLots(B.items);B.reply="";keepB();show()}));return}
+    foot(btn("5本分を作る","btn",drawB));return}
   const seen=B.items.map(x=>({x,j:x.id?{state:"saved",why:[],todo:[]}:judge(x)})),by=s=>seen.filter(y=>y.j.state===s),good=by("ok"),lack=[...by("none"),...by("cut")],weak=by("weak"),started=B.items.some(x=>x.text);
   // 次に貼る指示文: 足りない台本があれば先にそれ、無ければ基準に届かない台本の直し
   const next=lack.length?batchPrompt(lack.map(y=>y.x),B.minutes):weak.length?batchFix(weak.map(y=>({...y.x,todo:y.j.todo})),B.minutes):"",names=l=>l.map(y=>y.x.no+"本目").join("、"),ask=el("pre","pre",next),out=el("textarea","tall");
   out.value=B.reply||"";out.placeholder="Geminiの返事を、ここに貼り付け(分けて何回貼っても大丈夫です)";out.oninput=()=>{B.reply=out.value;keepB()};
   const PILL={ok:["合格","go"],weak:["直す","warn"],cut:["途中","warn"],none:["まだ","au"],saved:["保存済み","go"]};
   const at=screen;if(tales.head!==head)pastTales().then(()=>{if(at===screen&&started&&!out.value)show()}).catch(()=>0);
+  const stale=B.items.some(x=>!x.id&&x.lot.版!==DESIGN),tired=weak.some(y=>(y.x.fix||0)>1),renew=()=>btn("まったく新しい5本を作る","btn2",async()=>{if(B.items.some(x=>x.text&&!x.id)&&!confirm("今の5本のうち、作品にしていない台本は消えます。新しい5本を作りますか？"))return;B.real="";await drawB();say("新しい5本を設計しました。指示文をコピーして、Geminiの新しいチャットに貼ってください。")});
   put(top);
-  if(next)put(el("h2","","1. Geminiに貼る"),el("p","s",!started?"5本分が1つの指示文に入っています。":lack.length?`まだ無い ${names(lack)} の指示文です。`:`基準に届かない ${names(weak)} を直してもらう指示文です。直す所も入っています。`),btn("指示文をコピー","btn2",()=>copy(next,ask)),el("details","card",el("summary","","指示文を見る"),ask),
+  // 古い設計の5本や、何度直しても届かない5本を、直し続けさせない
+  if(stale)put(el("h2","","この5本は、古い設計です"),el("p","s","直しても、同じ話のままです。新しい設計で作り直してください。"),renew());
+  else if(tired)put(el("p","al","! 2回直しても届かない台本があります。新しく作る方が早いです。"),renew());
+  if(next&&!stale)put(el("h2","","1. Geminiに貼る"),el("p","s",!started?`Geminiの新しいチャットに貼ります。今回の話: ${B.items.map(x=>x.lot.場所).join("、")}`:lack.length?`まだ無い ${names(lack)} の指示文です。`:`基準に届かない ${names(weak)} を直してもらう指示文です。直す所も入っています。`),btn("指示文をコピー","btn2",()=>copy(next,ask)),el("details","card",el("summary","","指示文を見る"),ask),
     el("h2","","2. 返事を貼り戻す"),out,btn("返事を読み込む","btn2",()=>{
       if(!out.value.trim())throw new Error("Geminiの返事を貼り付けてください。");
       if(/^(?:怪談の朗読動画の台本を、|次の怪談の台本[0-9]+本を)/.test(out.value.trim()))throw new Error("指示文が貼られています。Geminiの返事を貼り付けてください。");
@@ -2352,12 +2359,11 @@ views.batch=()=>{
       let kept=0;for(const g of got){const x=B.items.find(y=>y.no===g.no),was=judge(x),now=judge({...x,...g});
         // 直した返事の方が悪ければ、前の台本を残す
         if(x.text&&x.done&&(!g.done||was.state==="ok"&&now.state!=="ok"||was.state===now.state&&!(was.twin&&!now.twin)&&(now.score??0)<(was.score??0))){kept++;continue}
-        Object.assign(x,{text:g.text,done:g.done})}
+        if(x.text&&x.done&&x.text!==g.text)x.fix=(x.fix||0)+1;Object.assign(x,{text:g.text,done:g.done})}
       B.reply="";keepB();show();say(`${got.length}本を読み込みました。${kept?`${kept}本は、前の台本の方が良いので残しました。`:""}`)}));
-  if(started&&B.items.some(x=>x.text&&!x.id&&!x.lot.着地))put(el("p","al","! 前の版の設計で作った5本です。下の「やめて、引き直す」を押すと、新しい設計になります。"));
   // 不合格や途中の台本も、そのまま人に見せられるようにする
   const every=()=>B.items.filter(x=>x.text).map(x=>`【${x.no}本目ここから】\n${x.text.trim()}\n【${x.no}本目ここまで】`).join("\n\n"),all=btn("","cp",()=>copy(every(),all,"台本を全部コピーしました。"));all.append(icon("copy"));all.setAttribute("aria-label","台本を全部コピー");all.title="台本を全部コピー";
-  put(el("div","hd",el("h2","",next?"3. 結果":"結果"),started&&all),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
+  put(el("div","hd",el("h2","",next&&!stale?"3. 結果":"結果"),started&&all),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
     if(x.text)d.append(el("pre","pre",mask(x.text)));if(j.state==="weak")d.append(btn("1本だけ、自分で磨く ›","link",()=>startPolish(x.text)));if(w)d.append(btn("作品を開く ›","link",async()=>{await openWork(x.id);go("work")}));return d}));
   if(good.length)foot(btn(`合格した${good.length}本を作品にする`,"btn",async()=>{
     await refresh();await loadTables();const old=await oldWorks(),l=[];
@@ -3635,7 +3641,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="4688b66cdffc";let checkedAt=0;
+const BUILD="e8eb0d204a8e";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
