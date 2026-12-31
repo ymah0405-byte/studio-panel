@@ -205,7 +205,7 @@ function episodes(text){
   return list.length>1&&list.every(e=>analyze(e.text).form==="dialogue")?list:[];
 }
 // 登録の無い話者に、声と色を仮に決める
-const VOICES=["四国めたん","ずんだもん","春日部つむぎ","雨晴はう","波音リツ","玄野武宏","白上虎太郎","青山龍星","冥鳴ひまり","九州そら"];
+const VOICES=["四国めたん","ずんだもん","春日部つむぎ","雨晴はう","波音リツ","玄野武宏","白上虎太郎","青山龍星","冥鳴ひまり","九州そら","剣崎雌雄"];
 const NICK={めたん:"四国めたん",つむぎ:"春日部つむぎ",はう:"雨晴はう",リツ:"波音リツ",龍星:"青山龍星",ひまり:"冥鳴ひまり",そら:"九州そら"};
 function newSpeaker(name,taken){
   const own=VOICES.find(v=>v===name||v===NICK[name]),free=["玄野武宏","青山龍星","春日部つむぎ","九州そら","白上虎太郎"].filter(v=>!taken.some(x=>x.voice===v));
