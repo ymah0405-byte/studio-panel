@@ -558,10 +558,11 @@ const FACE_PROMPT=(face,open)=>`添付した立ち絵の、表情だけを「${f
 // ---- 投稿文(studio.py の post_text、plan_core と同じ形) ----
 // 作業の進み具合。GitHubの工程を、分かる言葉のまとまりに直し、かかる時間の目安から割合を出す
 // [まとまりの名前, GitHubの工程名, 目安の秒数(動画づくりは長さで決まる)]
-const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モードを表示|apt-get|pip install|ルール検査/,110],["読み上げの声を準備しています",/VOICEVOXを起動/,40],["声と映像を作っています",/動画を作成|script\.txt/,0],["できた動画を保存しています",/upload-artifact|台帳を保存|Complete job/,10]];
+const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モードを表示|apt-get|pip install|ルール検査/,110],["読み上げの声を準備しています",/VOICEVOXを起動/,40],["声と映像を作っています",/動画を作成|script\.txt/,0],["できた動画を保存しています",/upload-artifact|ドライブに保存|台帳を保存|Complete job/,10]];
 const RUN_SEND=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["できた動画を受け取っています",/受け取る|投稿の検査/,25],["YouTubeに入れています",/YouTubeへ/,60],["記録を保存しています",/記録を保存|Complete job/,8]];
 const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["YouTubeにつないでいます",/接続を確認/,6]];
-const runParts=run=>run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
+const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
+const runParts=run=>run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
 const makeSeconds=run=>Math.max(20,(run.trial?30:run.seconds||480)*(run.rate||2.5));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
 // 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
@@ -836,6 +837,13 @@ const thumbFix=lines=>["絵はそのままで、文字だけを直してくだ�
 const ROOM=500,mb=b=>b/1048576; // 無料プランの上限の目安(MB)
 const videoMb=(seconds,talk)=>Math.ceil(seconds/60*(talk?6:13)); // できる動画の大きさの見積もり
 // items: [{id,name,size,at,work}] work は分からない時は空。消してよい理由があるものだけ why を付ける
+// ドライブに保存した記録(drive.json)を、画面の言葉に直す。sha は今の動画の記録(post.json)
+function driveState(x,sha){
+  if(!x||typeof x!=="object")return null;
+  const url=/^[\w-]{5,}$/.test(x.folder||"")?"https://drive.google.com/drive/folders/"+x.folder:"",now=x.post_sha===sha;
+  return{ok:!!x.ok,now,url,run:String(x.run||""),head:x.ok&&now?"Googleドライブに保存済み":x.ok?"Googleドライブにあるのは、前に作った動画です":"Googleドライブに保存できませんでした",
+    note:[x.at,x.note,!x.ok&&"動画は7日間、GitHubの置き場にあります"].filter(Boolean).join("。")};
+}
 function sortVideos(items,works){
   const list=items.filter(x=>x.name==="video"||x.name==="preview").sort((a,b)=>b.at.localeCompare(a.at)),seen=new Set();
   return list.map(x=>{
@@ -1273,6 +1281,17 @@ async function make(trial){
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
+// できた動画をGoogleドライブに入れる仕組みも、本体に入っている時だけ出す
+const hasDrive=()=>tree.has("drive.py"),rawDrive=async id=>{try{return JSON.parse(await read(`projects/${id}/drive.json`)||"null")}catch(e){return null}};
+const driveOf=async id=>{const x=await rawDrive(id);return x&&driveState(x,await sha256(await bytesOf(`projects/${id}/post.json`)||utf8("")))};
+const driveLink=url=>{const a=el("a","","ドライブで開く");a.href=url;a.target="_blank";a.rel="noopener";return a};
+const driveCard=x=>x&&el("div","card"+(x.ok?"":" warnb"),el("b","",x.head),el("p","s",x.note),x.url&&driveLink(x.url));
+async function checkDrive(){
+  const run=loadRun();if(run&&!run.done)throw new Error("ほかの作業中です。終わってから押してください。");
+  const last=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
+  await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{mode:"ドライブの確認"}})});
+  saveRun({after:last,at:Date.now(),wf:"drive",work:"",title:"Googleドライブ"});
+}
 async function startYt(inputs,job){
   const run=loadRun();if(run&&!run.done)throw new Error("ほかの作業中です。終わってから押してください。");
   const last=(await api("actions/workflows/youtube.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
@@ -1282,13 +1301,13 @@ async function startYt(inputs,job){
 const rateKey="studio-rate",rates=()=>{try{return JSON.parse(localStorage.getItem(rateKey))||{}}catch(e){return{}}};
 async function checkRun(){
   const run=loadRun();if(!run||run.done)return run;
-  if(!run.id){const list=(await api(`actions/workflows/${run.wf||"video"}.yml/runs?event=workflow_dispatch&per_page=10`)).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
+  if(!run.id){const list=(await api(`actions/workflows/${run.wf==="youtube"?"youtube":"video"}.yml/runs?event=workflow_dispatch&per_page=10`)).workflow_runs.filter(r=>r.id>run.after);if(!list.length)return run;run.id=Math.min(...list.map(r=>r.id))}
   if(!run.wf)noteRun(run);const r=await api("actions/runs/"+run.id);run.url=r.html_url;
   const jobs=(await api(`actions/runs/${run.id}/jobs`)).jobs||[],steps=jobs.flatMap(j=>j.steps||[]);
   run.steps=steps.filter(s=>s.started_at&&s.status!=="queued"&&s.status!=="pending").map(s=>({name:s.name,at:Date.parse(s.started_at),...(s.completed_at?{end:Date.parse(s.completed_at)}:{}),...(s.conclusion==="skipped"?{skip:true}:{})}));
   if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
     const rate=run.ok&&run.kind?rateOf(run):0;if(rate)try{localStorage.setItem(rateKey,JSON.stringify({...rates(),[run.kind]:rate}))}catch(e){}}
-  saveRun(run);if(run.done){await refresh();await loadTables()}
+  if(run.done){await refresh();await loadTables();if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}saveRun(run);
   return run;
 }
 const screenName=()=>history.state?.name||"home";
@@ -1304,13 +1323,13 @@ function runCard(only){
   };
   const draw=run=>{
     paint=()=>0;box.replaceChildren();if(!run||only&&run.work!==only)return;
-    const yt=run.wf==="youtube",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt?"結果の画面を開く":run.done&&run.ok?"結果の画面を開く(動画はここから保存)":run.done?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
-    const head=yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
+    const yt=run.wf==="youtube",gd=run.wf==="drive",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt||gd?"結果の画面を開く":run.done&&run.ok?"結果の画面を開く(動画はここから保存)":run.done?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
+    const head=gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
       run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
-    const next=yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
-      why=yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
+    const next=gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
+      why=gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
     box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
-      run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.ok&&run.work&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
+      run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.work&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
   };
   draw(loadRun());
   let miss=0; // 一瞬の通信切れでは知らせない。続いた時だけ知らせ、戻ったら消す
@@ -1780,7 +1799,7 @@ views.trait=async({id}={})=>{
 };
 views.post=async()=>{
   if(!D||D.isNew)return go("home",null,true);
-  const now=screen,[post,yt]=await Promise.all([postOf(D.id),ytOf(D.id)]),changed=!!post&&post.script_sha!==await sha256(utf8(D.text)),old=!!yt&&yt.post_sha!==await sha256(await bytesOf(`projects/${D.id}/post.json`)||utf8(""));
+  const now=screen,[post,yt,gd]=await Promise.all([postOf(D.id),ytOf(D.id),driveOf(D.id)]),changed=!!post&&post.script_sha!==await sha256(utf8(D.text)),old=!!yt&&yt.post_sha!==await sha256(await bytesOf(`projects/${D.id}/post.json`)||utf8(""));
   if(now!==screen||!D)return;const w=works.rows.find(r=>r.id===D.id)||{};
   put(topBar(D.posted?"投稿の記録":"投稿の準備",mask(D.title)));
   if(!post&&!D.posted){put(el("p","s","動画を作ると、ここに投稿文が用意されます。"));return}
@@ -1797,6 +1816,7 @@ views.post=async()=>{
     if([...t.description].length>5000)put(el("p","al","! 説明文が5000文字を超えています。書き出しを短くしてください"));
     const card=(name,text,note,more)=>{const pre=el("p","pre",text),c=btn("コピー","link",()=>copy(text,pre));c.disabled=bad.length>0;return el("div","card",el("div","hd",el("b","",name),c),pre,note&&el("p","s",note),more)};
     if(!D.posted&&hasYt())texts.append(ytCard(post,yt,old,bad,t));
+    if(gd)texts.append(driveCard(gd));
     if(!D.posted)texts.append(thumbCard());
     texts.append(card("題名",t.title,"",[btn("変更する","link",()=>go("title")),btn("サムネイルの指示文を作る ›","link",()=>go("thumb"))]),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
     const keepRules=rulesOf(post,lib.rows,sites.rows);if(keepRules.length)texts.append(el("div","card",el("b","","規約で守ること"),keepRules.map(x=>[el("p","pre",x.rules),el("p","s",x.names.slice(0,3).join("、")+(x.names.length>3?` ほか${x.names.length-3}件`:""))])));
@@ -2362,10 +2382,12 @@ views.data=async()=>{
   put(topBar("データの整理","台本・素材・投稿の記録は、ここでは消えません"));const now=screen,wait=el("p","s","調べています…");put(wait);
   const v=await videos();if(now!==screen)return;wait.remove();
   const bar=el("progress");bar.max=ROOM;bar.value=v.used;
-  put(el("div","card",el("div","hd",el("b","","動画の一時置き場"),el("b",v.used>ROOM*0.7?"warn":"",`${Math.round(v.used)} / ${ROOM}MB`)),bar,el("p","s","上限は無料プランの目安です。動画は受け渡し用なので、期限が来ると自動で消えます。残したい動画は、スマホやGoogleドライブに保存してください。")));
+  put(el("div","card",el("div","hd",el("b","","動画の一時置き場"),el("b",v.used>ROOM*0.7?"warn":"",`${Math.round(v.used)} / ${ROOM}MB`)),bar,el("p","s","上限は無料プランの目安です。動画は受け渡し用なので、期限が来ると自動で消えます。"+(hasDrive()?"":"残したい動画は、スマホやGoogleドライブに保存してください。"))));
+  if(hasDrive())put(loadRun()?.wf==="drive"&&runCard(""),el("div","card",el("b","","Googleドライブ"),el("p","s","鍵を登録すると、動画ができるたびに、ドライブの「Movie Studio」に自動で入ります。冒頭30秒の試作は入りません。ドライブの動画は、自動では消えません。"),btn("ドライブの接続を確かめる","btn2",async()=>{await checkDrive();show();say("確かめています。1分ほどで結果が出ます。")})));
   const sum=p=>mb([...sizes].filter(([k])=>k.startsWith(p)).reduce((n,x)=>n+x[1],0)),free=lib.rows.filter(r=>onDisk(r)&&!usedCount(r)).length;
   put(el("div","card",el("div","hd",el("b","","台本と素材"),el("b","",`${Math.round(sum("")*10)/10}MB`)),el("p","s",`1GBまでが目安です。素材${Math.round(sum("library/")*10)/10}MB・作品${Math.round(sum("projects/")*10)/10}MB。まだ使っていない素材は${free}件です。`)));
   if(!v.list.length){put(el("p","s","置いてある動画はありません。"));return}
+  const inDrive=new Set((await Promise.all([...new Set(v.list.map(x=>x.work).filter(Boolean))].map(rawDrive))).filter(x=>x?.ok).map(x=>String(x.run)));if(now!==screen)return;
   const picked=new Set(v.list.filter(x=>x.why).map(x=>x.id));let sure=false;
   const kill=btn("","btn",async()=>{const list=v.list.filter(x=>picked.has(x.id));if(!sure){sure=true;draw();return}
     say("消しています…");const n=await dropVideos(list);show();say(`${n}件を消しました。使用量の表示がGitHub側で変わるまで、半日ほどかかることがあります。`)});
@@ -2374,7 +2396,7 @@ views.data=async()=>{
   for(const x of v.list){
     const w=works.rows.find(r=>r.id===x.work),c=input("","checkbox");c.checked=picked.has(x.id);c.onchange=()=>{c.checked?picked.add(x.id):picked.delete(x.id);sure=false;draw()};
     const link=el("a","","開く");link.href=`https://github.com/${cfg.repo}/actions/runs/${x.run}`;link.target="_blank";link.rel="noopener";
-    put(el("div","card hd",el("label","check",c,el("span","",`${w?mask(w.title):x.work||"作品名は不明"}${x.name==="preview"?"(冒頭30秒)":""}`,el("small","",`${x.size<1048576?"1MB未満":Math.round(mb(x.size))+"MB"}・作成 ${x.at.slice(5,10)}・期限 ${x.until.slice(5,10)}`),x.why&&el("small","go",x.why))),link))}
+    put(el("div","card hd",el("label","check",c,el("span","",`${w?mask(w.title):x.work||"作品名は不明"}${x.name==="preview"?"(冒頭30秒)":""}`,el("small","",`${x.size<1048576?"1MB未満":Math.round(mb(x.size))+"MB"}・作成 ${x.at.slice(5,10)}・期限 ${x.until.slice(5,10)}${inDrive.has(String(x.run))?"・ドライブに保存済み":""}`),x.why&&el("small","go",x.why))),link))}
   foot(kill);draw();
 };
 // ---- 画面: 音の素材をまとめて追加 ----

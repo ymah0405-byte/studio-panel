@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -365,4 +365,11 @@ test("掛け合いの表情: 登録のある表情だけを言葉から付け、
   assert.equal(X.decide({text:t}).plan.faces,undefined);assert.equal("faces" in X.planCore(X.decide({text:t}).plan),false);assert.deepEqual(J(X.planCore(r.plan).faces),{4:"笑顔"});
   r.plan.faces[4]={value:"ふつう",by:"manual"};const n="太郎：前。\n"+t,m=X.decide({text:n,faces,old:X.moveManual(t,n,r.plan)});assert.deepEqual(J(m.plan.faces),{5:{value:"ふつう",by:"manual"}});assert.equal("faces" in X.planCore(m.plan),false);
   const x={chara:"A",faces:{笑顔:{chara:"B"},怒り:{chara:""}}};assert.deepEqual(J(X.facesFor(x)),["ふつう","笑顔"]);assert.equal(X.faceOf(x,"怒り").chara,"A");assert.equal(X.faceFor("えっ、うれしい！",["笑顔","驚き"]),"驚き");
+});
+test("ドライブの保存記録: 済み・古い動画・失敗を分け、変なフォルダ名はリンクにしない",()=>{
+  const x={at:"2026-12-31 10:00",run:"77",post_sha:"a",folder:"F_abc-1",ok:true,note:""};
+  assert.equal(X.driveState(null,"a"),null);assert.deepEqual(J([X.driveState(x,"a").head,X.driveState(x,"a").url]),["Googleドライブに保存済み","https://drive.google.com/drive/folders/F_abc-1"]);
+  assert.match(X.driveState(x,"b").head,/前に作った動画/);const bad=X.driveState({...x,ok:false,note:"空きが足りません"},"a");assert.match(bad.head,/できませんでした/);assert.match(bad.note,/空きが足りません。.*7日間/);
+  assert.equal(X.driveState({...x,folder:"javascript:1/../"},"a").url,"");
+  assert.equal(X.progressOf({wf:"drive",at:0,steps:[{name:"ドライブの接続を確認",at:1}]},2000).label,"Googleドライブにつないでいます");
 });
