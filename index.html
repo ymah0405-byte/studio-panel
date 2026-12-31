@@ -1379,7 +1379,7 @@ views.tidy=()=>{
     el("p","s",edit?"話の流れは変えずに、言い方をキャラ設定に合わせてもらいます。元の台本も残します。":mark?"台本の文は変えずに、セリフの行へ男女の印を付けてもらいます。":talk?"メモを、掛け合いの台本にしてもらいます。元のメモも残します。":"メモを、語りの台本にしてもらいます。元のメモも残します。"),
     !mark&&!edit&&field("メモ",src),
     !mark&&!edit&&known.length>1&&[el("p","s","形"),chips([["","語り"],["talk","掛け合い"]],T.form||"",v=>set("form",v))],
-    talk&&[el("p","s","キャラ設定(指示文に入ります)"),el("div","list",cast().map(([n,p])=>row("",mask(n),"",()=>go("speaker",{name:n,x:speakers[n]}),p?mask(p.match(/【性格】(.+)/)?.[1]||p).slice(0,40)+"…":"設定がまだありません")))],
+    talk&&[el("p","s","キャラ設定(指示文に入ります)"),el("div","list",cast().map(([n,p])=>row("",mask(n),"",()=>{spDraft=null;go("speaker",{name:n,x:speakers[n]})},p?mask(p.match(/【性格】(.+)/)?.[1]||p).slice(0,40)+"…":"設定がまだありません")))],
     !talk&&[el("p","s","語り手"),chips([["","おまかせ"],["男","男性"],["女","女性"]],T.who||"",v=>set("who",v))],
     !mark&&!edit&&[el("p","s","長さ"),chips([[3,"約3分"],[5,"約5分"],[10,"約10分"],[15,"約15分"]],T.len||(talk?3:10),v=>set("len",v)),!talk&&[el("p","s","ジャンル"),chips([["horror","ホラー"],["entertainment","エンタメ"]],T.genre||"horror",v=>set("genre",v))]],
     el("h2","","1. Geminiに貼る"),btn("指示文をコピー","btn",()=>{if(!src.value.trim())throw new Error("メモを入力してください。");return copy(prompt(),ask)}),el("details","card",el("summary","","指示文を見る"),ask),
@@ -1630,18 +1630,20 @@ views.cast=()=>{
 };
 // ---- 画面: 立ち絵 ----
 const POSE={chara:"口を閉じた絵",chara_open:"口を開けた絵"},figOf=(x,k)=>{const r=lib.rows.find(r=>r.id===x?.[k]);return r&&onDisk(r)?r:null};
+// 1人分の立ち絵。表情ごとに、口を閉じた絵と開けた絵を並べる
+function poseCard(name,x,used,title){
+  const slot=(face,k)=>{const r=figOf(face===PLAIN?x:x.faces[face],k),b=btn("","pose",()=>r?go("asset",{id:r.id}):go("figadd",{name,face,slot:k}));if(r)used.add(r.id);b.append(r?picture("library/"+r.file):el("div","none","＋"),el("span","",POSE[k]));if(r&&missing(r).length)b.append(el("small","warn","規約が未確認"));
+    return el("div","",b,r&&btn("差し替える","link",()=>go("figadd",{name,face,slot:k})))};
+  return el("div","card",title&&el("b","",title),...facesFor(x).flatMap(face=>[el("p","s",face),el("div","poses",slot(face,"chara"),slot(face,"chara_open"))]),!figOf(x,"chara")&&el("p","s","ふつうの、口を閉じた絵が無い間は、簡単な顔を出します。"),
+    figOf(x,"chara")&&btn("＋ 表情を追加","link",()=>go("figadd",{name,face:FACES.map(f=>f[0]).find(f=>!facesFor(x).includes(f))||""})));
+}
 views.figures=()=>{
   if(!tree.size)return go("settings",null,true);
   put(topBar("立ち絵","話者と表情ごとに保存します"));
   const used=new Set();
-  for(const [name,x] of Object.entries(speakers)){
-    const slot=(face,k)=>{const r=figOf(face===PLAIN?x:x.faces[face],k),b=btn("","pose",()=>r?go("asset",{id:r.id}):go("figadd",{name,face,slot:k}));if(r)used.add(r.id);b.append(r?picture("library/"+r.file):el("div","none","＋"),el("span","",POSE[k]));if(r&&missing(r).length)b.append(el("small","warn","規約が未確認"));
-      return el("div","",b,r&&btn("差し替える","link",()=>go("figadd",{name,face,slot:k})))};
-    put(el("div","card",el("b","",mask(name)),...facesFor(x).flatMap(face=>[el("p","s",face),el("div","poses",slot(face,"chara"),slot(face,"chara_open"))]),!figOf(x,"chara")&&el("p","s","ふつうの、口を閉じた絵が無い間は、簡単な顔を出します。"),
-      figOf(x,"chara")&&btn("＋ 表情を追加","link",()=>go("figadd",{name,face:FACES.map(f=>f[0]).find(f=>!facesFor(x).includes(f))||""}))));
-  }
+  for(const [name,x] of Object.entries(speakers))put(poseCard(name,x,used,mask(name)));
   const rest=lib.rows.filter(r=>r.type==="chara"&&!r.deleted&&onDisk(r)&&!used.has(r.id));
-  if(rest.length)put(el("p","s","使っていない立ち絵。「話者」の画面で選ぶと使えます"),el("div","poses",rest.map(r=>{const b=btn("","pose",()=>go("asset",{id:r.id}));b.append(picture("library/"+r.file),el("span","",r.name||r.id));return b})));
+  if(rest.length)put(el("p","s","使っていない立ち絵。キャラの画面の「登録済みの絵から選び直す」で使えます"),el("div","poses",rest.map(r=>{const b=btn("","pose",()=>go("asset",{id:r.id}));b.append(picture("library/"+r.file),el("span","",r.name||r.id));return b})));
   foot(btn("＋ 立ち絵を追加","btn",()=>go("figadd")));
 };
 // ---- 画面: 行ごとの表情 ----
@@ -1665,7 +1667,7 @@ views.figadd=({name="",slot="chara",types,face=PLAIN}={})=>{
   if(!tree.size)return go("settings",null,true);
   const NEW="+",names=Object.keys(speakers),who=select([["","選んでください"],...names.map(n=>[n,n]),[NEW,"＋ 新しい話者"]],name),own=input(""),file=input("","file"),stage=el("div","stage"),info=el("p","s"),tools=el("div");
   let bmp=null,canvas=null,ai=true,holes=true,spots=[],origin="ai",result=null,backdrop="check";file.accept="image/*";own.placeholder="台本に書く名前";
-  const pose=chips(Object.entries(POSE),slot,v=>{slot=v;[...pose.children].forEach((b,i)=>b.classList.toggle("on",Object.keys(POSE)[i]===v))}),ownBox=field("新しい話者の名前",own),names2=()=>[...new Set([...facesFor(speakers[who.value]),...FACES.map(f=>f[0]),face])].filter(Boolean),look=el("select"),fresh=input(""),freshBox=field("新しい表情の名前",fresh),looks=()=>{look.replaceChildren(...[...names2(),"+"].map(v=>{const o=el("option","",v==="+"?"＋ 新しい表情":v);o.value=v;return o}));look.value=face||"+";freshBox.hidden=look.value!=="+"},askBox=el("div"),asks=()=>{const f=look.value==="+"?fresh.value.trim()||"新しい表情":look.value;askBox.replaceChildren(ask(true,f),ask(false,f))};fresh.placeholder="例: 照れ";look.onchange=()=>{face=look.value;freshBox.hidden=face!=="+";asks()};fresh.onchange=()=>asks();ownBox.hidden=true;who.onchange=()=>{ownBox.hidden=who.value!==NEW;looks();asks()};
+  const pose=chips(Object.entries(POSE),slot,v=>{slot=v;[...pose.children].forEach((b,i)=>b.classList.toggle("on",Object.keys(POSE)[i]===v))}),ownBox=field("新しい話者の名前",own),names2=()=>[...new Set([...facesFor(speakers[who.value]),...FACES.map(f=>f[0]),face])].filter(Boolean),look=el("select"),fresh=input(""),freshBox=field("新しい表情の名前",fresh),looks=()=>{look.replaceChildren(...[...names2(),"+"].map(v=>{const o=el("option","",v==="+"?"＋ 新しい表情":v);o.value=v;return o}));look.value=face||"+";freshBox.hidden=look.value!=="+"},askBox=el("div"),asks=()=>{const f=look.value==="+"?fresh.value.trim()||"新しい表情":look.value;askBox.replaceChildren(ask(true,f),ask(false,f))};fresh.placeholder="例: 照れ";look.onchange=()=>{face=look.value;freshBox.hidden=face!=="+";asks()};fresh.onchange=()=>asks();ownBox.hidden=name!==NEW;who.onchange=()=>{ownBox.hidden=who.value!==NEW;looks();asks()};
   const paintFig=()=>{
     if(!bmp)return;const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));canvas=el("canvas");canvas.width=Math.round(bmp.width*k);canvas.height=Math.round(bmp.height*k);
     const g=canvas.getContext("2d",{willReadFrequently:true});g.drawImage(bmp,0,0,canvas.width,canvas.height);const m=g.getImageData(0,0,canvas.width,canvas.height);result=clearBack(m.data,canvas.width,canvas.height,holes,spots);g.putImageData(m,0,0);
@@ -1681,7 +1683,7 @@ views.figadd=({name="",slot="chara",types,face=PLAIN}={})=>{
   const kind=el("div"),draw=()=>kind.replaceChildren(el("p","s","どこの絵ですか"),chips([["ai","Geminiで作った"],["own","自分で描いた"],["site","サイトの素材"]],origin,v=>{origin=v;draw()}));draw();
   const ask=(open,f)=>{const t=f===PLAIN?MOUTH_PROMPT(open):FACE_PROMPT(f,open),p=el("pre","pre",t);return el("details","card",el("summary","",`${f===PLAIN?"":`「${f}」の、`}${open?"口を開けた絵":"口を閉じた絵"}を、Geminiに作ってもらう`),el("p","s","今ある立ち絵を添えて、この文を貼ってください。"),p,btn("指示文をコピー","btn2",()=>copy(t,p)))};
   looks();asks();
-  put(topBar("立ち絵を追加",name?mask(name):"背景は自動で透明にします"),types&&chips(Object.entries(TYPE),"chara",t=>go("asset",{type:t},true)),field("絵を選ぶ(背景が1色の絵か、透明なPNG)",file),stage,info,tools,field("話者",who),ownBox,field("表情",look),freshBox,pose,kind,askBox,el("p","s","ずんだもんなど、元のキャラクターがいる絵は、そのキャラクターの利用規約も読んでください。規約を読んだ日を記入するまでは、試作だけに使えます。"));
+  put(topBar("立ち絵を追加",name&&name!==NEW?mask(name):"背景は自動で透明にします"),types&&chips(Object.entries(TYPE),"chara",t=>go("asset",{type:t},true)),field("絵を選ぶ(背景が1色の絵か、透明なPNG)",file),stage,info,tools,field("話者",who),ownBox,field("表情",look),freshBox,pose,kind,askBox,el("p","s","ずんだもんなど、元のキャラクターがいる絵は、そのキャラクターの利用規約も読んでください。規約を読んだ日を記入するまでは、試作だけに使えます。"));
   foot(btn("保存","btn",async()=>{
     if(!canvas||!result)throw new Error("絵を選んでください。");if(!result.done)throw new Error("背景が透明になっていません。背景が1色の絵を選んでください。");
     const n=who.value===NEW?own.value.trim():who.value;if(!n)throw new Error("話者を選んでください。");if(who.value===NEW&&(n.length>8||/[：:\s()（）]/.test(n)))throw new Error("話者の名前は8文字まで、空白や記号なしで入力してください。");
@@ -1701,22 +1703,29 @@ views.figadd=({name="",slot="chara",types,face=PLAIN}={})=>{
     speakers=all;await loadTables();history.back();if(D?.plan?.form==="dialogue"&&!D.posted){redo();touch()}say(`「${n}」の${plain?"":f+"、"}${POSE[slot]}を保存しました。`);
   }));
 };
-const speakerRow=(name,x)=>{const r=lib.rows.find(r=>r.id===x.chara),dot=el("div","ic"),b=btn("","chp",()=>go("speaker",{name,x}));dot.style.background=x.color;
+const speakerRow=(name,x)=>{const r=lib.rows.find(r=>r.id===x.chara),dot=el("div","ic"),b=btn("","chp",()=>{spDraft=null;go("speaker",{name,x})});dot.style.background=x.color;
   b.append(r&&onDisk(r)?picture("library/"+r.file):dot,el("span","",mask(name),el("small","",`声: ${x.voice}`)),el("em",x.checked?"go":"warn",x.checked?"確認済み":"条件が未確認"));return b};
+let spDraft=null; // 書きかけ。立ち絵の画面から戻った時に消えないようにする
 views.speaker=({name,x}={})=>{
   if(!name)return go("home",null,true);x={...(speakers[name]||x)};
   const pics=lib.rows.filter(r=>r.type==="chara"&&r.commercial!=="no"&&onDisk(r)).map(r=>[r.id,`${r.name||r.id}${missing(r).length?"(出典が未記入)":""}`]);
   const voice=select([...new Set([x.voice,...VOICES])].map(v=>[v,v]),x.voice),color=input(x.color,"color"),a=select([["","なし(簡単な顔)"],...pics],x.chara||""),b=select([["","なし"],...pics],x.chara_open||""),day=input(x.checked||"","date");
   const link=el("a","","VOICEVOXの公式サイトで条件を見る");link.href="https://voicevox.hiroshiba.jp/";link.target="_blank";link.rel="noopener";
   const persona=el("textarea","short");persona.value=x.persona||"";persona.placeholder="性格、話し方、役割など";
-  voice.onchange=()=>{if(voice.value!==x.voice)day.value=""}; // 声を変えたら、条件も確認し直す
-  put(topBar(mask(name),"話者"),field("声(VOICEVOX)",voice),field("字幕の枠の色",color),field("立ち絵",a),field("口を開けた絵(任意。同じ大きさの画像)",b),btn("＋ 立ち絵を追加","btn2",()=>go("figadd",{name:speakers[name]?name:""})),
-    field("キャラ設定(任意。台本を作る・直す時の、Geminiの指示文に入ります)",persona),field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
+  if(spDraft?.name===name){voice.value=spDraft.voice;color.value=spDraft.color;persona.value=spDraft.persona;day.value=spDraft.day}
+  const keep=()=>spDraft={name,voice:voice.value,color:color.value,persona:persona.value,day:day.value};color.oninput=persona.oninput=day.oninput=keep;
+  voice.onchange=()=>{if(voice.value!==x.voice)day.value="";keep()}; // 声を変えたら、条件も確認し直す
+  const pick=el("details","card",el("summary","","登録済みの絵から選び直す"),field("立ち絵",a),field("口を開けた絵(任意。同じ大きさの画像)",b));
+  put(topBar(mask(name),"掛け合いのキャラ"),
+    el("h2","","声"),field("声(VOICEVOX)",voice),field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"),
+    el("h2","","性格と話し方"),field("キャラ設定(任意。台本を作る・直す時の、Geminiの指示文に入ります)",persona),
+    el("h2","","字幕"),field("字幕の枠の色",color),
+    el("h2","","立ち絵"),speakers[name]?poseCard(name,x,new Set()):btn("＋ 立ち絵を追加","btn2",()=>go("figadd")),pics.length&&pick);
   foot(btn("保存","btn",async()=>{
     if(b.value&&!a.value)throw new Error("口を開けた絵だけでは使えません。立ち絵も選んでください。");
     const v={...x,voice:voice.value,color:color.value,chara:a.value,chara_open:b.value,checked:day.value,persona:persona.value.trim()||undefined};say("保存しています…");
     await commit(`話者 ${name} の登録を変更`,async()=>{const all=JSON.parse(await read("library/speakers.json")||"{}");all[name]=v;return{"library/speakers.json":JSON.stringify(all,null,1)+"\n"}});
-    speakers[name]=v;history.back();say("保存しました。")}));
+    speakers[name]=v;spDraft=null;history.back();say("保存しました。")}));
 };
 // ---- 画面: 分析 ----
 const METRIC={retention:["視聴維持率",v=>`${Math.round(v*10)/10}%`],ctr:["CTR",v=>`${Math.round(v*10)/10}%`],views:["再生数",v=>`${Math.round(v).toLocaleString("ja-JP")}回`]};
@@ -2344,9 +2353,10 @@ views.settings=()=>{
   list();
   const alone=Object.keys(themes).filter(g=>genreAt(g)===99);
   if(alone.length)put(el("p","s","チャンネルが無いジャンル"),el("div","list",alone.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))));
-  if(genreAt("entertainment")===99)put(el("p","s","話者(掛け合い)"),speakerList());
-  if(Object.keys(voiceRoles).length)put(el("p","s","声(語りの台本)"),el("div","list",Object.keys(voiceRoles).map(roleRow)));
-  put(el("p","s","その他"),el("div","list",row("","立ち絵","",()=>go("figures"),"話者の絵。背景は自動で透明にします"),row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","NGの言い換え","",()=>go("softs"),"例: ○体 → 亡骸"),row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
+  put(el("p","s","掛け合いのキャラ"),speakerList());
+  if(Object.keys(voiceRoles).length)put(el("p","s","朗読の声(ホラーなど、語りの台本用)"),el("div","list",Object.keys(voiceRoles).map(roleRow)));
+  put(el("p","s","言葉の直し方"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","NGの言い換え","",()=>go("softs"),"例: ○体 → 亡骸")),
+    el("p","s","データ"),el("div","list",row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
 };
 views.data=async()=>{
   put(topBar("データの整理","台本・素材・投稿の記録は、ここでは消えません"));const now=screen,wait=el("p","s","調べています…");put(wait);
@@ -2446,7 +2456,7 @@ function artBox(k,kind){
   draw();return box;
 }
 const voiceName=t=>t?.voice==="aquestalk"?"AquesTalk(鍵を登録するまでVOICEVOX)":"VOICEVOX";
-const speakerList=()=>el("div","",el("div","list",Object.entries(speakers).map(([n,x])=>{const r=row("",n,"",()=>go("speaker",{name:n,x}),`声: ${x.voice}${x.checked?"":"・条件が未確認"}`),f=figOf(x,"chara");if(f){const i=picture("library/"+f.file);i.className="face fig1";r.prepend(i)}return r})),btn("立ち絵を保存する ›","link",()=>go("figures")));
+const speakerList=()=>el("div","",el("div","list",Object.entries(speakers).map(([n,x])=>{const r=row("",n,"",()=>{spDraft=null;go("speaker",{name:n,x})},`声: ${x.voice}${x.checked?"":"・条件が未確認"}${figOf(x,"chara")?"":"・立ち絵なし"}${x.persona?"":"・性格なし"}`),f=figOf(x,"chara");if(f){const i=picture("library/"+f.file);i.className="face fig1";r.prepend(i)}return r})),btn("＋ キャラを追加","link",()=>go("figadd",{name:"+"})));
 let chDraft=null; // 書きかけ。話者の画面などから戻った時に消えないようにする
 views.channel=k=>{
   const c=chans[k];if(!c)return go("settings",null,true);
@@ -2454,7 +2464,7 @@ views.channel=k=>{
   n.oninput=u.oninput=d.oninput=t.oninput=()=>chDraft={k,name:n.value,url:u.value,text:d.value,tags:t.value};
   put(topBar(c.name,"チャンネルの設定"),field("名前",n),field("URL",u),field("説明文に毎回入れる文",d),field("共通のタグ",t),el("p","s","ここまでは、下の「保存」で残ります。画像と話者は、変えるとすぐに残ります。"),
     el("h2","","画像"),Object.keys(CHANNEL_ART).map(kind=>artBox(k,kind)),el("p","s","YouTubeへの設定は、YouTubeのアプリかYouTube Studioの「カスタマイズ」で行います。ここで変えても、YouTubeの表示は変わりません。"),
-    el("h2","","声"),el("div","list",c.genres.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))),c.genres.includes("entertainment")&&[el("p","s","話者(掛け合い)"),speakerList()],
+    el("h2","","声"),el("div","list",c.genres.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))),c.genres.includes("entertainment")&&[el("p","s","掛け合いのキャラ"),speakerList()],
     hasYt()&&[el("h2","","YouTubeの接続"),el("p","s","鍵は、GitHubのSecretsに登録します。登録したら、下のボタンで確かめられます。"),btn("YouTubeの接続を確かめる","btn2",async()=>{await startYt({id:k,run:""},{work:"",title:c.name});go("home");say("確かめています。結果はホームに出ます。")})]);
   foot(btn("保存","btn",async()=>{if(!n.value.trim())throw new Error("名前を入力してください。");const v={...c,name:n.value.trim(),url:u.value.trim(),description:d.value.trim(),tags:t.value.split(/[、,;]/).map(x=>x.trim()).filter(Boolean)};
     await commit(`チャンネル ${k} を変更`,async()=>({[`channels/${k}/channel.json`]:JSON.stringify(v,null,2)+"\n"}));chans[k]=v;chDraft=null;history.back();say("保存しました。")}));
