@@ -681,11 +681,9 @@ const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルー�
 const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
 const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,22],["Pixabayで画像を探しています",/画像を探す|Pixabayの接続/,8],["台帳に入れています",/台帳に入れる|Complete job/,8]];
 const runParts=run=>run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
-// 試し動画の長さ(studio.py の LIGHT と同じ)
-const LIGHT_SECONDS=45;
 // 画面で見る動画の名前(watch.py の name と同じ形): 種類-作成の番号-時刻.mp4
 const watchInfo=files=>{for(const f of Array.isArray(files)?files:[]){const m=/^(trial|full)-(\d+)-(\d+)\.mp4$/.exec(f.name||"");if(m)return{trial:m[1]==="trial",run:m[2],at:m[3]*1000,sha:f.sha,size:f.size}}return null};
-const makeSeconds=run=>Math.max(20,(run.trial?LIGHT_SECONDS:run.seconds||480)*(run.rate||(run.trial?1.8:2.5)));
+const makeSeconds=run=>Math.max(20,(run.seconds||480)*(run.rate||(run.trial?0.5:2.5)));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
 // 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
 const stepName=(run,name)=>{const p=runParts(run)[partOf(run,name)];return p?`「${p[0]}」の途中(${name.replace(/^Run /,"").slice(0,30)})`:name||"不明"};
@@ -699,7 +697,7 @@ function progressOf(run,now){
   return{pct:Math.min(99,Math.floor((before+Math.min(spent,est*0.95))/total*100)),part:k+1,of,label:parts[k][0],left:Math.max(0,est-spent)+after,late:spent>est*1.15+20};
 }
 // 終わった作業から、動画の長さ1秒あたりにかかった秒数を覚える
-function rateOf(run){const s=(run.steps||[]).find(s=>partOf(run,s.name)===2&&s.at&&s.end);if(run.wf||!s||!run.trial&&!run.seconds)return 0;const r=(s.end-s.at)/1000/(run.trial?LIGHT_SECONDS:run.seconds);return r>0.1&&r<30?r:0}
+function rateOf(run){const s=(run.steps||[]).find(s=>partOf(run,s.name)===2&&s.at&&s.end);if(run.wf||!s||!run.seconds)return 0;const r=(s.end-s.at)/1000/run.seconds;return r>0.25&&r<30?r:0} // 速すぎるのは、前の声を使い回せた時。次の目安にはしない
 // ---- 時間の流れ(仮の動画とタイムライン) ----
 // 字幕の折り方と文の分け方は、本体(studio.py)の wrap / wrap_talk / pieces / parse と同じ
 const least=(list,cost)=>{let best,low=Infinity;for(const c of list){const v=cost(c);if(v<low){low=v;best=c}}return best};
@@ -1520,7 +1518,7 @@ async function makeJob({work,title,trial,talk,seconds,pics}){
   const list=await modes(),mode=trial?list.find(m=>m.includes("冒頭")):list.find(m=>m==="make"||m==="動画を作る");
   const last=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
   await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:work,...(mode?{mode}:{})}})});
-  const kind=(trial?"light":"make")+(talk?"-talk":"");saveRun({work,title,after:last,at:Date.now(),trial,seconds,...(pics?{pics}:{}),kind,rate:rates()[kind]||0});say("作成を始めました。画面を閉じても続きます。");
+  const kind=(trial?"whole":"make")+(talk?"-talk":"");saveRun({work,title,after:last,at:Date.now(),trial,seconds,...(pics?{pics}:{}),kind,rate:rates()[kind]||0});say("作成を始めました。画面を閉じても続きます。");
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
@@ -1583,7 +1581,7 @@ function watchCard(id,title){
     const run=loadRun(),late=run?.done&&run.ok&&!run.wf&&run.work===id&&String(run.id)!==x?.run; // 今回の動画を置けなかった
     if(late)box.append(el("div","card warnb",el("b","","今回の動画は、この画面に出せませんでした"),el("p","s",`動画はできています。上の「くわしい画面を開く」から保存できます。${x?"下は、前に作った動画です。":""}`)));
     if(!x)return;
-    const d=new Date(x.at),size=mb(x.size),frame=el("div","film"),more=el("div"),card=el("div","card",el("b","",x.trial?"試し動画":"できた動画"),el("p","s",`${d.getMonth()+1}月${d.getDate()}日 ${clock(d.getHours()*60+d.getMinutes())} 作成${x.trial?"・低画質":"・確認用に軽くした物"}`),frame,more);box.append(card);
+    const d=new Date(x.at),size=mb(x.size),frame=el("div","film"),more=el("div"),card=el("div","card",el("b","",x.trial?"試し動画":"できた動画"),el("p","s",`${d.getMonth()+1}月${d.getDate()}日 ${clock(d.getHours()*60+d.getMinutes())} 作成${x.trial?"・超低画質":"・確認用に軽くした物"}`),frame,more);box.append(card);
     const open=async play=>{
       frame.replaceChildren(el("p","s","動画を読み込んでいます…"));let url;
       try{url=await filmUrl(x)}catch(e){if(box.isConnected)ask();throw e}
@@ -1852,7 +1850,7 @@ views.work=async()=>{
   const run=loadRun(),busy=run&&!run.done;
   const mk=btn(busy?"作業中です":list.some(x=>/試作のみ/.test(x[0]))?"試作の動画を作る":"投稿直前まで進める","btn",()=>make(false));mk.disabled=stop||busy;
   const second=trial?btn("試し動画","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await saveWithPics();show()}):null;if(second&&trial)second.disabled=stop||busy;
-  if(second&&trial)put(el("p","s",`「試し動画」は、初めの${LIGHT_SECONDS}秒だけの軽い動画です。画質を落として、声と雰囲気を早く確かめられます。`));
+  if(second&&trial)put(el("p","s","「試し動画」は、画質をぐっと落とした、最後まで見られる動画です。声・曲・効果音は本番と同じです。2回目からは、前に作った声を使うので速くなります。"));
   foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await saveWithPics();show()}));
 };
 // ---- 画面: 時間の流れ ----

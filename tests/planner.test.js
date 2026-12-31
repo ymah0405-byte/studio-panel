@@ -270,6 +270,9 @@ test("進み具合: 分かる言葉と割合で出し、終わるまで100%に�
   const yt=f([st("Set up job",0,3),st("YouTubeへ非公開で入れる",60)],70,{...run,wf:"youtube"});assert.deepEqual(J([yt.part,yt.of,yt.label]),[3,4,"YouTubeに入れています"]);
   assert.equal(f([st("YouTubeの接続を確認",50)],51,{wf:"youtube",at:T}).of,2);
   assert.equal(X.rateOf({...run,steps:[st("動画を作成",0,960)]}),2);assert.equal(X.rateOf({...run,steps:[st("動画を作成",0)]}),0);
+  // 試し動画も最後まで作るので、目安は話の長さで決まる。前の声を使い回せて速かった時は、目安を変えない
+  assert.equal(X.rateOf({...run,trial:true,steps:[st("動画を作成",0,240)]}),0.5);assert.equal(X.rateOf({...run,trial:true,steps:[st("動画を作成",0,30)]}),0);
+  assert.ok(f([],0,{...run,trial:true,seconds:900}).left>f([],0,{...run,trial:true}).left);
   assert.equal(X.stepName(run,"ルール検査"),"「道具を準備しています」の途中(ルール検査)");assert.equal(X.stepName(run,"謎"),"謎");assert.equal(X.stepName(run,""),"不明");
 });
 test("台本を直す: 直した行、増えた行、同じ文の繰り返しでも、手で変えた所が正しい行へ移る",()=>{
