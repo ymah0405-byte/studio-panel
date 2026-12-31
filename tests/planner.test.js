@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -496,9 +496,9 @@ test("台本を磨く: 語りだけをそろえ、セリフ・見出し・読点
   assert.match(X.smoothTale(r.text,{end:"dearu",sex:"男"}).text,/俺は廊下を歩いた。\nでも、\n静かだった。/);
 });
 test("台本を磨く: 淡々と気配を重ねた話は基準を超え、気持ちの言葉と種明かしの多い話は届かない",()=>{
-  const good="夜勤明けの朝、私は駅まで歩いた。\nなぜか、鳥の声が聞こえなかった。\n"+Array.from({length:12},(_,k)=>`${k+1}階の廊下で、足音が1つ多く聞こえた。\n振り返っても、誰もいなかった。\n携帯の時計は、2時${k+10}分だった。\n`).join("")+"その時、すぐ後ろで音が止まった。\n目の前の扉が、少し開いていた。\n写真には、今も1人多く写っている。",
+  const good="夜勤明けの朝、私は駅まで歩いた。\nなぜか、鳥の声が聞こえなかった。\n"+Array.from({length:12},(_,k)=>`${"上下奥前横裏"[k%6]}の廊下で、足音が多く聞こえた。\n振り返っても、誰もいなかった。\n確か、携帯の時計は夜中のままだった。\n`).join("")+"その時、すぐ後ろで音が止まった。\n目の前の扉が、少し開いていた。\n写真には、今も1人多く写っている。",
     bad="楽しい旅行だった。\n"+"恐怖で背筋が凍りついた！まるで悪夢のようだった！\n".repeat(12)+"正体は悪霊だったという。\n呪いの原因は儀式だった。\n真相は、こういうことだ。";
-  const f=t=>{const r=X.decide({text:t,genre:"horror"});return[X.fearOf(r.a,r.flat),r]},[g]=f(good),[b,r]=f(bad);assert.ok(g.ok,String(g.score));assert.ok(b.score<40,String(b.score));assert.ok(b.cools.find(x=>x.key==="loud").weak);
+  const f=t=>{const r=X.decide({text:t,genre:"horror"});return[X.fearOf(r.a,r.flat),r]},[g]=f(good),[b,r]=f(bad);assert.ok(g.ok,String(g.score));assert.ok(!f(good.replace(/夜中のまま/g,"2時15分20秒"))[0].ok);assert.ok(b.score<40,String(b.score));assert.ok(b.cools.find(x=>x.key==="loud").weak);
   const s=X.polishSpots(bad,b,r.a,r.flat);assert.match(s.find(x=>x.name==="説明しすぎ").todo,/種明かし/);for(const x of s)for(const l of x.lines)assert.equal(bad.split("\n")[l.n-1],l.text);
   assert.equal(f("短い話だった。")[0],null);
 });
@@ -534,8 +534,8 @@ test("ありきたりを防ぐ: よくある型、同じ見出しの流れ、過
   const k=X.TALE_KINDS.map(x=>x[0]),m=n=>`話の型: ${n}`;assert.equal(X.nextKind([]),k[0]);assert.equal(X.nextKind([m(k[0]),""]),k[1]);assert.equal(X.nextKind([...k,k[0]].map(m)),k[1]);
 });
 test("ありきたりを防ぐ: 指示文に、種・型・実体験・使わない型を入れる。お題にある型は禁止しない",()=>{
-  const p={who:"",end:"dearu",sex:"",me:""},a=X.talePrompt({theme:"鏡に知らない人が映る",p,kind:"記録で進む",seed:"鏡の中だけ時計が進む",real:"祖父の時計"});
-  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 仕事の日誌","自然に入れる: 祖父の時計","最後に置く事実も、その種に関わる物にする","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
+  const p={who:"",end:"dearu",sex:"",me:""},a=X.talePrompt({theme:"鏡に知らない人が映る",p,kind:"残っていた物で思い出す",seed:"鏡の中だけ時計が進む",real:"祖父の時計"});
+  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 写真、もらい物","自然に入れる: 祖父の時計","最後に置く事実も、その種に関わる物にする","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
   const ban=a.match(/よくある型は使わない: (.*)/)[1];assert.ok(!ban.includes("鏡に映る"));assert.ok(ban.includes("非通知の電話"));
   assert.match(X.talePrompt({theme:"夜",p}),/「おかしな事実」を1つ決め/);
   const b=X.polishPrompt({source:"夜。",p,stock:["鏡に映る"],seed:"時計"});assert.match(b,/よくある型になっている。.*: 鏡に映る/);assert.match(b,/この話だけの種: 時計/);assert.ok(!X.polishPrompt({source:"夜。",p,scare:false,stock:["鏡に映る"]}).includes("鏡に映る"));
@@ -573,7 +573,7 @@ test("冷め係数: ありえない場面、露骨な怖がらせ、説明が重
 test("話のくじ: 同じ番号なら同じ結果。振れ幅の数を守り、前の作品と似た組み合わせを避ける",()=>{
   assert.deepEqual(J(X.drawTales({seed:5})),J(X.drawTales({seed:5})));
   for(const [range,lo,hi] of [["low",0,1],["mid",1,2],["high",2,3]])for(let seed=1;seed<40;seed++){const l=X.drawTales({seed,range});
-    for(const x of l){const n=Object.keys(X.DRAW).filter(k=>X.DRAW[k][1].includes(x[k])).length;assert.equal(n,x.odd);assert.ok(n>=lo&&n<=hi);assert.ok(x.山場>=68&&x.山場<=82&&x.気配>=4&&x.気配<=7)}
+    for(const x of l){const n=Object.keys(X.DRAW).filter(k=>X.DRAW[k][1].includes(x[k])).length;assert.equal(n,x.odd);assert.ok(n>=lo&&n<=hi);assert.ok(x.山場>=68&&x.山場<=82&&x.気配>=3&&x.気配<=4)}
     assert.equal(new Set(l.map(x=>x.kind)).size,5);for(let i=0;i<5;i++)for(let j=0;j<i;j++)assert.ok(X.lotSame(l[i],l[j])<=1)}
   const past=X.drawTales({seed:3}).map(x=>({text:"",memo:`お題\n\n【決めた事】\n話の型: ${x.kind}\nくじ: ${X.lotLine(x)}`}));assert.equal(X.lotOf(past[0].memo).場所,X.drawTales({seed:3})[0].場所);assert.equal(X.lotOf("くじ: a | b"),null);
   for(let seed=1;seed<20;seed++)for(const x of X.drawTales({seed,count:2,past}))for(const y of past)assert.ok(X.lotSame(x,X.lotOf(y.memo))<=2);
@@ -654,5 +654,11 @@ test("設計の書き写し: 前提や業の文を写した所だけを見つけ
   const lot={kind:"先回り",前提:"数えれば、数は合う",業:"最後の頼みを、後回しにした",着地:"安堵"};
   assert.equal(X.leaksOf("棚を見た。\n数えれば数は合うものだと思っていた。\n最後の頼みを後回しにしたのは兄だった。",lot).length,2);
   assert.deepEqual(J(X.leaksOf("札を3回数えた。\n兄は電話に出なかった。\n棚の数が合わない。",lot)),[]);assert.deepEqual(J(X.leaksOf("数えれば、数は合う。",{...lot,着地:undefined})),[]);
-  const q=X.batchPrompt(X.drawBatch({seed:5}),10);assert.match(q,/作者だけの覚え書き/);assert.match(q,/場面は7つにし、1場面を500字より短くしない/);
+  const q=X.batchPrompt(X.drawBatch({seed:5}),10);assert.match(q,/作者だけの覚え書き/);assert.match(q,/場面は5つだけにし、1場面を700字より短くしない/);
+});
+test("具体的すぎる話: 細かい数字が多いと下がり、昔の話には、うろ覚えの話し方を頼む",()=>{
+  const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(15)+"今も、音は続いている。",genre:"horror"});return X.fearOf(r.a,r.flat).cools.find(x=>x.key==="exact").rate};
+  assert.equal(f("夜中に、倉庫で札を何枚か見た。\n誰もいなかったと思う。\n"),1);assert.ok(f("22時15分、倉庫の3番で札を12枚見た。\n誰もいなかった。\n")<0.8);
+  let old=0,n=0;for(let seed=1;seed<80;seed++)for(const x of X.drawTales({seed})){n++;if(x.時期==="昔")old++}assert.ok(old/n>0.6&&old/n<0.8,String(old/n));
+  const q=X.batchPrompt(X.drawBatch({seed:5}),10);assert.match(q,/いつの話か: 何年か前か/);assert.match(q,/全体で5つまで/);assert.ok(!/日誌、メモ|細かい事実を足す/.test(q));assert.ok("確か、夏だったと思う。".match(X.RECALL).length>1);
 });
