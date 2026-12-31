@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -504,6 +504,15 @@ test("台本を磨く: 淡々と気配を重ねた話は基準を超え、気持
 });
 test("台本を磨く: 指示文に語り手・長さ・弱い所を入れ、メモの行は渡さない",()=>{
   const r=X.decide({text:"歴史的背景\n古い建物／手記／廊下／消えた人\n\n## 廊下\n私は廊下を歩いた。\n音がした。\n誰もいなかった。\n私は帰った。",genre:"horror"}),s=X.storyOf(r.a,r.flat);assert.ok(!s.includes("手記"));assert.match(s,/^## 廊下\n私は/m);
-  const p=X.polishPrompt({source:s,p:{end:"desu",age:"50代",sex:"男",work:"警備員",me:""},minutes:10,weak:[{name:"終わり方",tip:"短く"}]});for(const w of ["50代、男性、警備員","「私」だけ","です・ます","約10分","終わり方: 短く","写さない"])assert.ok(p.includes(w),w);
+  const p=X.polishPrompt({source:s,p:{end:"desu",who:"50代の男性。警備員",sex:"",me:""},minutes:10,weak:[{name:"終わり方",tip:"短く"}]});for(const w of ["50代の男性。警備員","「私」だけ","です・ます","約10分","終わり方: 短く","写さない"])assert.ok(p.includes(w),w);
   const q=X.polishPrompt({source:s,p:{end:"dearu",sex:"男"},scare:false});assert.match(q,/「俺」だけ/);assert.match(q,/足さない、削らない/);assert.ok(!q.includes("undefined"));
+});
+test("ペルソナ: 自由に書いた文から、性別と一人称を読み取る",()=>{
+  for(const [who,end,sex,me] of [["34歳の女性。夜勤の看護師","dearu","女","私"],["22歳の男。コンビニ店員","dearu","男","俺"],["58歳男性、元警備員","dearu","男","私"],["１９歳、男子学生","desu","男","僕"],["45歳の男性","desu","男","私"],["主婦。40代","desu","女","私"],["40代。妻がいる男性。一人称は「自分」","dearu","男","自分"],["長距離の運転手","dearu","","私"],["彼女と暮らす","dearu","","私"],["30歳、母親と同居","dearu","","私"],["30歳の男性。母親と同居","dearu","男","俺"],["男性の上司がいる26歳の女性","dearu","女","私"],["","dearu","","私"]]){const p={who,end,sex:"",me:""};assert.equal(X.sexFor(p),sex,who);assert.equal(X.meFor(p),me,who)}
+  assert.equal(X.meFor({who:"22歳の男",end:"dearu",sex:"",me:"僕"}),"僕");assert.equal(X.sexFor({who:"22歳の男",sex:"女"}),"女");
+});
+test("お題から台本を作る指示文: 短いお題は出来事から考え、長いメモは出来事を足さない",()=>{
+  const p={who:"34歳の女性。夜勤の看護師\n幽霊は信じていない",end:"desu",sex:"",me:""},a=X.talePrompt({theme:"4階で止まるエレベーター",p,minutes:12}),b=X.talePrompt({theme:"夜勤の話。".repeat(60),p:{who:"",end:"dearu",sex:"男",me:""},minutes:10});
+  for(const w of ["34歳の女性。夜勤の看護師\n幽霊は信じていない","「私」だけ","「です・ます」","約12分(3,600〜4,200字","書いていない出来事は","【お題】\n4階で止まるエレベーター","写さない","題名で、先の展開を明かさない"])assert.ok(a.includes(w),w);
+  assert.match(b,/メモに無い大事な出来事を勝手に足さない/);assert.match(b,/・男性\n/);assert.match(b,/「俺」だけ/);assert.ok(!/undefined|null/.test(a+b));
 });
