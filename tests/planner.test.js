@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -524,4 +524,30 @@ test("メモを要素に分け、足りない要素を出す。埋めた事と�
   const theme="深夜の病院のエレベーター",parts=X.partsOf(theme,{fill:{people:"先輩が1人\n何か知っている",where:"5階建ての古い病院"}}),a=X.talePrompt({theme,p:{who:"",end:"dearu",sex:"",me:""},parts});
   assert.match(a,/【決めた事】\n・どこ: 5階建ての古い病院\n・出てくる人: 先輩が1人。何か知っている$/);assert.match(a,/まだ決まっていないので、話に合うように考えて決める: そこにいた理由、最初の違和感/);assert.ok(!/決めて?る: .*(?:いつ|どこ|出てくる人)/.test(a));
   assert.ok(!/決めた事|まだ決まっていない/.test(X.talePrompt({theme,p:{who:"",end:"dearu",sex:"",me:""}})));
+});
+test("ありきたりを防ぐ: よくある型、同じ見出しの流れ、過去作との重なりを見つける",()=>{
+  assert.deepEqual(J(X.clichesIn("鏡の中に誰かが映っていた。\n住職が事情を話してくれた。\n影は光となって消えた。")),["鏡に映る","光って消える・成仏する","霊感のある人が説明役"]);
+  assert.deepEqual(J(X.clichesIn("合鍵が、昨日より1本多い。\n朝ごはんは、いつもと同じだった。")),[]);
+  const sc=l=>l.map(name=>({name}));assert.equal(X.stockHeads(sc(["導入","穏やかな日常","伏線回収","まとめ"])),true);assert.equal(X.stockHeads(sc(["渡り廊下","朝","まとめ"])),false);
+  const a="病院の廊下。病院の鏡に影が映っていた。\n古い手記を見つけた。",past=[{title:"い",text:"病院だった。病院の鏡に顔が映った。",memo:"夜\n\n【決めた事】\n話の型: 後で気づく"},{title:"ろ",text:"川と川。",memo:""}];
+  assert.deepEqual(J(X.overlaps(a,past,"後で気づく")),[{title:"い",same:["場所(病院)","話の型(後で気づく)","鏡に映る"]}]);
+  const k=X.TALE_KINDS.map(x=>x[0]),m=n=>`話の型: ${n}`;assert.equal(X.nextKind([]),k[0]);assert.equal(X.nextKind([m(k[0]),""]),k[1]);assert.equal(X.nextKind([...k,k[0]].map(m)),k[1]);
+});
+test("ありきたりを防ぐ: 指示文に、種・型・実体験・使わない型を入れる。お題にある型は禁止しない",()=>{
+  const p={who:"",end:"dearu",sex:"",me:""},a=X.talePrompt({theme:"鏡に知らない人が映る",p,kind:"記録で進む",seed:"鏡の中だけ時計が進む",real:"祖父の時計"});
+  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 仕事の日誌","自然に入れる: 祖父の時計","最後の1文は、必ずその種で終える","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
+  const ban=a.match(/よくある型は使わない: (.*)/)[1];assert.ok(!ban.includes("鏡に映る"));assert.ok(ban.includes("非通知の電話"));
+  assert.match(X.talePrompt({theme:"夜",p}),/「おかしな事実」を1つ決め/);
+  const b=X.polishPrompt({source:"夜。",p,stock:["鏡に映る"],seed:"時計"});assert.match(b,/よくある型になっている。.*: 鏡に映る/);assert.match(b,/この話だけの種: 時計/);assert.ok(!X.polishPrompt({source:"夜。",p,scare:false,stock:["鏡に映る"]}).includes("鏡に映る"));
+});
+test("貼り付け: 男1「…」の形、見出しの字数、台本という題名の札をそろえる",()=>{
+  const long="夜の道を歩いていた。".repeat(8),t=X.plainNames(`# ホラー台本（読み上げ用・6000字）\n## 1. 導入（約450字）\n男1「${long}\n静かだった。」\n男1「誰かいるのか」\n店主「いないよ」\n男1「${long}」`);
+  assert.equal(t,`# 語り手: 男\n# ホラー台本\n## 1. 導入\n${long}\n静かだった。\n男：「誰かいるのか」\n「いないよ」\n${long}`);
+  const r=X.decide({text:t,genre:"horror"});assert.deepEqual(J(r.scenes.map(s=>s.name)),["導入"]);assert.ok(!r.plan.post_title.value.includes("台本"));
+  assert.ok(!X.decide({text:"【本編】\n\n夜道を歩いていた。\n誰もいなかった。\n足音がした。",genre:"horror"}).plan.post_title.value.includes("本編"));
+  assert.equal(X.analyze("【ナレーション台本】赤い箱\n\n箱があった。").title,"赤い箱");assert.equal(X.plainNames("男「一度だけ」\n夜だった。"),"男「一度だけ」\n夜だった。");
+});
+test("怖さの目安: 同じ話でも、終わりに種明かしが続くと点が下がる",()=>{
+  const base="夜、誰もいないはずの部屋で足音がした。\n"+"廊下の扉が開いていた。\n私は2階の窓を見た。\n".repeat(8),f=e=>{const r=X.decide({text:base+e,genre:"horror"});return X.fearOf(r.a,r.flat)};
+  const good=f("朝、扉は閉まっていた。\n今も、足音は続いている。"),bad=f("つまり、正体は怨念だったのだ。\n呪いの原因は儀式だった。\n".repeat(5));assert.ok(good.score-bad.score>=15,`${good.score} ${bad.score}`);
 });
