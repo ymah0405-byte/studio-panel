@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -401,4 +401,16 @@ test("[名前] の形の掛け合い: 名前だけをそろえ、前後の説明
 test("エンタメの話に、名前で怖いと分かる画像は選ばない",()=>{
   const row={id:"IMG001",type:"image",file:"image/IMG001.jpg",name:"朽ちた教会",tags:"山;海",origin:"own",commercial:"yes",used_in:""},t="あお：山の話。\nみどり：海も山も好き。\nあお：山へ行く。\nみどり：海がいい。\n",img=rows=>X.decide({text:t,rows}).plan.scenes[0].image?.value;
   assert.equal(img([row]),undefined);assert.equal(img([{...row,name:"青い海"}]),"IMG001");
+});
+test("無料画像: 長い掛け合いは話題が変わる所で区切り、場面ごとに違う言葉で探す",()=>{
+  const say=(w,t)=>`${w}：${t}`,fill="それは前にも聞いた気がするけれど、もう少しくわしく教えてほしいところだ。",talk=["紅茶","猫","自転車"].flatMap(k=>[say("めたん",`${k}の話をするわ。${k}はいいものよ。`),say("ずんだもん",`${k}なのだ。${fill}`),say("めたん",fill),say("ずんだもん",fill)]).join("\n");
+  const r=X.decide({text:talk}),d=X.stockWords([]),cuts=X.splitTopics(r.a,r.scenes,d,true);assert.equal(r.scenes.length,1);assert.deepEqual(J(cuts),[5,9]);
+  const all=X.buildScenes(r.a.lines,r.flat,cuts,true);assert.deepEqual(J(X.stockQueries(r.a,all,d,true).map(x=>x.words[0])),["black tea","cat","bicycle"]);
+  assert.deepEqual(J(X.stockQueries(r.a,all,X.stockWords([{ja:"猫",en:"black cat"}]),true)[1].words),["black cat"]);
+  const short=X.decide({text:talk.split("\n").slice(0,4).join("\n")});assert.equal(X.splitTopics(short.a,short.scenes,d,true).length,0);
+});
+test("途中に切れ目を足しても、選んだ画像は同じ行に残る",()=>{
+  const text=Array.from({length:12},(_,i)=>(i%2?"ずんだもん":"めたん")+`：これは${i+1}番目のセリフです。`).join("\n"),one=X.decide({text,extra:[9]}).plan;
+  one.scenes[1].image=X.manual("P");const two=X.decide({text,old:one,extra:[9,5],byLine:true}).plan.scenes;
+  assert.deepEqual(J(two.map(s=>[s.line,s.image?.value||""])),[[1,""],[5,""],[9,"P"]]);
 });

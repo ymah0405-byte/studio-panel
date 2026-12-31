@@ -429,7 +429,7 @@ function similarity(a,b){
 }
 // ---- 全部を決める。by が manual の項目は変えない ----
 const auto=value=>({value,by:"auto"}),manual=value=>({value,by:"manual"}),isManual=x=>x?.by==="manual";
-function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false,veil=t=>t,faces={}}){
+function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false,veil=t=>t,faces={},byLine=false}){
   const a=analyze(text),roles={};
   for(const [n,r] of Object.entries(a.roles))roles[n]=auto(r);
   for(const [n,r] of Object.entries(old.roles||{}))if(isManual(r)&&n<=a.lines.length)roles[n]=r;
@@ -438,8 +438,9 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   genre=genre||(a.form==="dialogue"?"entertainment":"horror");
   a.lines=a.lines.map(l=>veil(l,genre));a.title=veil(a.title,genre);
   const talk=a.form==="dialogue",scenes=buildScenes(a.lines,flat,extra,talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),generic=[];
-  const before=new Map((old.scenes||[]).filter(s=>isManual(s.image)).map(s=>[s.name,s.image]));
-  for(const s of scenes)if(before.has(s.name))busy.set(before.get(s.name).value,1);
+  // 台本が同じなら行で、台本が変わった時は場面の名前で、人が選んだ画像を引き継ぐ(途中に切れ目を足しても、画像がずれない)
+  const own=(old.scenes||[]).filter(s=>isManual(s.image)),before=new Map(scenes.map(s=>[s.name,own.find(o=>byLine?o.line===s.line:o.name===s.name)?.image]).filter(x=>x[1]));
+  for(const image of before.values())busy.set(image.value,1);
   for(const s of scenes){
     if(before.has(s.name)){s.image=before.get(s.name);continue}
     if(hasFile(s.name))continue; // 作品フォルダなどに同じ名前の画像がある
@@ -588,7 +589,7 @@ const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モー�
 const RUN_SEND=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["できた動画を受け取っています",/受け取る|投稿の検査/,25],["YouTubeに入れています",/YouTubeへ/,60],["記録を保存しています",/記録を保存|Complete job/,8]];
 const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["YouTubeにつないでいます",/接続を確認/,6]];
 const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
-const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Pixabayで画像を探しています",/画像を探す|Pixabayの接続/,20],["台帳に入れています",/台帳に入れる|Complete job/,8]];
+const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,22],["Pixabayで画像を探しています",/画像を探す|Pixabayの接続/,8],["台帳に入れています",/台帳に入れる|Complete job/,8]];
 const runParts=run=>run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
 const makeSeconds=run=>Math.max(20,(run.trial?30:run.seconds||480)*(run.rate||2.5));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
@@ -809,6 +810,52 @@ const STOCK={旅館:"japanese inn",廊下:"corridor",エレベーター:"elevato
 // 場所も物の手がかりも無い時だけ使う、食べ物の言葉(怪談の場所の言葉より優先しない)
 const STOCK_FOOD={寿司:"sushi",ラーメン:"ramen",うどん:"udon",そば屋:"soba",カレー:"curry rice",焼肉:"yakiniku",弁当:"bento",おにぎり:"onigiri",コーヒー:"coffee",ケーキ:"cake",パン屋:"bakery"};
 const stockWords=rows=>({...STOCK,...Object.fromEntries((rows||[]).filter(r=>r.ja&&r.en).map(r=>[r.ja,r.en]))});
+// 掛け合いで、話題に合わせた画像を探す言葉。「|」の後ろは、見つからない時に使う広い言葉
+const STOCK_TALK={...STOCK_FOOD,サーモン:"salmon sushi|salmon",マグロ:"tuna sashimi|sashimi",刺身:"sashimi",ガリ:"pickled ginger|ginger",生姜:"ginger",わさび:"wasabi",醤油:"soy sauce",枝豆:"edamame",味噌汁:"miso soup",ご飯:"rice bowl",紅茶:"black tea",緑茶:"green tea",お茶:"green tea",日本酒:"sake",ビール:"beer",パン:"bread",チョコ:"chocolate",アイス:"ice cream",果物:"fruits",野菜:"vegetables",
+  スーパー:"supermarket",冷蔵庫:"refrigerator",港:"harbor",会社:"office",公園:"park",空港:"airport",飛行機:"airplane",新幹線:"bullet train japan|train",自転車:"bicycle",温泉:"hot spring",城:"japanese castle|castle",橋:"bridge",祭り:"japanese lantern|lantern",桜:"cherry blossom",紅葉:"autumn leaves",花火:"fireworks",宇宙:"space galaxy|space",星空:"starry sky",地図:"map",時計:"clock",手紙:"letter",図書館:"library",パソコン:"computer desk|computer",ゲーム:"game controller",音楽:"music instrument",カメラ:"camera",猫:"cat",犬:"dog"};
+const topicEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALK[k]||dict[k];
+// 文に出る話題: Map(言葉 → 重み×回数)。同じ文字を2回数えず、食べ物や物は場所より重くみる
+function topicsIn(text,dict){
+  const out=new Map(),keys=[...new Set([...Object.keys(STOCK_TALK),...Object.keys(dict).filter(k=>KIND_OF.get(k)!=="時間"&&k!=="食べ物"&&k!=="店")])].sort((a,b)=>b.length-a.length);
+  text=text.replace(/ガリガリ|アイスブレイク/g,"");
+  for(const k of keys){const p=text.split(k);if(p.length>1){out.set(k,(p.length-1)*(STOCK_TALK[k]||!STOCK[k]?2:1));text=p.join("\u0001")}}
+  return out;
+}
+// 長い場面を、話題(朗読では場所)が変わる所で区切る。区切る行の番号だけを返し、台本は変えない
+function splitTopics(a,scenes,dict,talk,max=8){
+  const aim=talk?170:380,cuts=[];
+  for(const s of scenes){
+    const said=s.body.map(n=>speechText(a.lines[n-1])),size=said.map(t=>t.length),seen=new Set();
+    const words=said.map(t=>talk?topicsIn(t,dict):new Map([...tagCounts(t)].filter(([k])=>KIND_OF.get(k)==="場所")));
+    const calm=k=>!a.lines[s.body[k]-2]||/[。！？!?」…]$/.test(a.lines[s.body[k]-2]),rest=k=>size.slice(k).reduce((x,y)=>x+y,0);
+    // その行から始めると、新しい話題がどれだけ続くか
+    const worth=k=>{let best=0,end=k,sum=0;while(end<said.length&&sum<aim)sum+=size[end++];for(const w of words[k].keys())if(!seen.has(w))best=Math.max(best,words.slice(k,end).reduce((x,m)=>x+(m.get(w)||0),0));return best};
+    let got=0;
+    for(let k=0;k<said.length&&cuts.length<max;k++){
+      if(got>=aim*0.6&&rest(k)>=aim*0.45){
+        let pick=-1,top=0,sum=got;const kept=new Set(seen);
+        for(let m=k;m<said.length&&sum<=aim*1.5&&rest(m)>=aim*0.45;m++){const v=calm(m)?worth(m):0;if(v>top){top=v;pick=m}for(const w of words[m].keys())seen.add(w);sum+=size[m]}
+        seen.clear();for(const w of kept)seen.add(w);
+        if(pick<0&&!talk)for(let m=k,x=got;m<said.length&&rest(m)>=aim*0.45;x+=size[m++])if(x>=aim*1.2&&calm(m)){pick=m;break}
+        if(pick>=0){for(;k<pick;k++)for(const w of words[k].keys())seen.add(w);cuts.push(s.body[k]);got=0}
+      }
+      for(const w of words[k].keys())seen.add(w);got+=size[k];
+    }
+  }
+  return cuts;
+}
+// 場面ごとの探す言葉。掛け合いでは、前の場面と違う話題を選ぶ
+function stockQueries(a,scenes,dict,talk){
+  const kinds=imageScenes(a,scenes,talk),used=new Set();
+  return scenes.map((s,k)=>{
+    const body=s.body.map(n=>a.lines[n-1]),text=[s.name,...body].join("\n");
+    if(talk&&scenes.length>1){
+      const first=topicsIn(speechText(body[0]||""),dict),all=[...topicsIn(body.map(speechText).join("\n"),dict)].map(([w,n])=>[w,n+(first.has(w)?2:0)]).sort((x,y)=>y[1]-x[1]),best=(all.find(x=>!used.has(x[0]))||all[0])?.[0];
+      if(best){used.add(best);return{words:topicEn(best,dict).split("|"),tags:[best]}}
+    }
+    return stockQuery(kinds[k],text,dict,talk);
+  });
+}
 // 場面から [くわしい言葉, 場所だけの言葉] を作る。手がかりが無い場面は空にして、無理に探さない
 function stockQuery(x,text,dict,talk){
   // 掛け合いで3回以上出る食べ物は、話の中心とみて場所より先に使う
@@ -1153,7 +1200,7 @@ const rootFile=name=>["jpg","jpeg","png","webp"].map(e=>`images/${name}.${e}`).f
 const onDisk=r=>tree.has("library/"+r.file);
 function redo(){ // 自動の項目だけ決め直す
   const rows=lib.rows.filter(onDisk),r=decide({text:D.text,faces:Object.fromEntries(Object.entries(speakers).map(([n,x])=>[n,facesFor(x).slice(1)])),old:D.plan||{},genre:D.genreBy==="manual"?D.genre:"",rows,channel:"",rules:themeOf(D.genre||"horror").title_rules,extra:D.extra,known:D.known||(D.isNew?"":D.title),
-    veil,hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});
+    veil,byLine:D.seen===D.text,hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});D.seen=D.text;
   D.genre=r.genre;D.plan=r.plan;D.r=r;r.seconds=Math.round(flowOf().total);
   if(!isManual(D.plan.channel)){const c=channelFor(D.genre);if(c)D.plan.channel=auto(c);else delete D.plan.channel}
   if(D.titleBy!=="manual")D.title=shortTitle(r.titles[0]||"無題");
@@ -1400,7 +1447,7 @@ function runCard(only){
   const LOST="進み具合を確かめられません。作業は続いています。電波が戻ると、また表示します。";
   const tick=async()=>{if(!box.isConnected)return;const was=loadRun();if(!was||was.done)return;
     try{const r=await checkRun();if(!box.isConnected)return;if(r?.done)return show();draw(r);if(miss>=3&&$("msg").textContent===LOST)say("");miss=0}catch(e){if(!e.offline)say(e.message,true);else if(++miss===3)say(LOST,true)}
-    setTimeout(tick,15000)};
+    setTimeout(tick,loadRun()?.wf==="stock"?4000:15000)};
   const beat=()=>{if(!box.isConnected||loadRun()?.done)return;paint();setTimeout(beat,1000)};
   setTimeout(tick,300);setTimeout(beat,1000);return box;
 }
@@ -2047,7 +2094,8 @@ views.images=()=>{
   if(!D)return go("home",null,true);
   put(topBar("画像",mask(D.title)));
   put(loadRun()?.wf==="stock"&&runCard(D.id));
-  if(hasStock()&&stockLack().length)put(btn(`足りない${stockLack().length}場面に、無料の画像を追加 ›`,"btn2",()=>toStock()),D.isNew&&el("p","s","押すと、先にこの作品を保存します。"));
+  const wants=hasStock()?stockWants():null;
+  if(wants?.list.length)put(btn(wants.cuts.length?`話題ごとに、無料の画像を${Math.min(10,wants.list.length)}枚まとめて追加 ›`:`足りない${wants.list.length}場面に、無料の画像を追加 ›`,"btn2",()=>toStock()),D.isNew&&el("p","s","押すと、先にこの作品を保存します。"));
   put(btn("Gemini用の指示文をまとめて見る ›","link",()=>go("prompts")));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
@@ -2076,24 +2124,30 @@ views.images=()=>{
 };
 // ---- 画面: 足りない場面の画像を、Pixabayから追加 ----
 const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);return t.ng||t.plain||t.generic&&t.by==="auto"});
+// 画像が要る場面。長い場面は、話題が変わる所で区切った形で出す(追加を押すまで、作品には入れない)
+function stockWants(){
+  const cuts=splitTopics(D.r.a,D.r.scenes,dict,isTalk()),all=cuts.length?buildScenes(D.r.a.lines,D.r.flat,[...D.extra,...cuts],isTalk()):D.r.scenes,lack=new Set(stockLack().map(s=>s.line));
+  return{cuts,all,list:all.filter(s=>cuts.includes(s.line)||lack.has(s.line))};
+}
 const toStock=async to=>{if(D.isNew)await save();go("stockpick",to)};
 views.stockpick=({scene}={})=>{
   if(!D||D.isNew||!hasStock())return go("home",null,true);
   put(topBar("無料の画像を追加",mask(D.title)));
   if(!stockOk()){put(el("div","card warnb",el("b","","先に、Pixabayの規約の確認が必要です"),el("p","s","確認が済むまで、画像は探しません。"),btn("規約を確認する ›","btn2",()=>go("stock"))));return}
-  const kinds=imageScenes(D.r.a,D.r.scenes,isTalk()),again=!!scene,list=(again?D.r.scenes.filter(s=>s.line===scene):stockLack()),max=10,picks=[];
+  const again=!!scene,{cuts,all,list}=again?{cuts:[],all:D.r.scenes,list:D.r.scenes.filter(s=>s.line===scene)}:stockWants(),asks=stockQueries(D.r.a,all,dict,isTalk()),max=10,picks=[];
   if(!list.length){put(el("p","s","足りない画像はありません。"));return}
-  put(el("p","s","台本の場所と時間から、探す言葉を決めました。変えることもできます。台本の文章は送りません。"));
+  put(el("p","s",cuts.length?"話が長いので、話題が変わる所で画像を分けます。いらない所はチェックを外してください。探す言葉も変えられます。台本の文章は送りません。":"台本の内容から、探す言葉を決めました。変えることもできます。台本の文章は送りません。"));
   list.forEach((s,k)=>{
-    const text=s.name+D.r.a.lines.filter((_,i)=>s.body.includes(i+1)).join("\n"),auto=stockQuery(kinds[D.r.scenes.indexOf(s)],text,dict,isTalk()),q=input(auto.words[0]||""),c=input("","checkbox");
+    const auto=asks[all.indexOf(s)],talkOf=mask(speechText(D.r.a.lines[s.body[0]-1])),q=input(auto.words[0]||""),c=input("","checkbox");
     c.checked=k<max&&!!auto.words.length;q.placeholder="例: old house night";q.maxLength=100;q.setAttribute("aria-label","探す言葉");q.oninput=()=>{c.checked=!!q.value.trim();draw()};c.onchange=()=>draw();
     picks.push({s,c,q,auto});
-    put(el("div","card",el("label","check",c,el("span","",`${D.r.scenes.indexOf(s)+1}. ${mask(s.name)}`,el("small","",auto.words.length?auto.tags.join("・"):"場所の言葉が無いので、探す言葉を入れてください"))),q));
+    put(el("div","card",el("label","check",c,el("span","",`${all.indexOf(s)+1}. ${auto.words.length?auto.tags.join("・"):mask(s.name)}`,el("small","",auto.words.length?`「${talkOf.slice(0,22)}${talkOf.length>22?"…":""}」から`:"手がかりが無いので、探す言葉を入れてください"))),q));
   });
   put(el("p","s","画像の出どころ: ",pixLink("https://pixabay.com/","Pixabay"),"作者と元のページも台帳に残します。取るのは、選んだ場面の分だけです(1回10枚、1日30枚まで)。"),el("p","s","人の顔やロゴを避けて探しますが、入った後に必ず目で確かめてください。"));
   const b=btn("","btn",async()=>{
     const use=picks.filter(x=>x.c.checked&&x.q.value.trim());
     const bad=use.find(x=>mask(x.q.value)!==x.q.value);if(bad)throw new Error("探す言葉に、伏せ字になる言葉が入っています。変えてください。");
+    const add=use.map(x=>x.s.line).filter(n=>cuts.includes(n));if(add.length){D.extra.push(...add);redo();touch()}
     if(D.dirty)await save();
     await startStock(D.id,D.title,use.map(({s,q,auto})=>{const w=q.value.trim(),same=w===auto.words[0];return{line:s.line,words:same?auto.words:[w],tags:same?auto.tags:[],...(again?{again:true}:{})}}));
     go("images",null,true);say("画像を探し始めました。1〜2分で終わります。画面を閉じても続きます。")});
