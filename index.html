@@ -591,7 +591,9 @@ const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルー�
 const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
 const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,22],["Pixabayで画像を探しています",/画像を探す|Pixabayの接続/,8],["台帳に入れています",/台帳に入れる|Complete job/,8]];
 const runParts=run=>run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
-const makeSeconds=run=>Math.max(20,(run.trial?30:run.seconds||480)*(run.rate||2.5));
+// 試し動画の長さ(studio.py の LIGHT と同じ)
+const LIGHT_SECONDS=45;
+const makeSeconds=run=>Math.max(20,(run.trial?LIGHT_SECONDS:run.seconds||480)*(run.rate||(run.trial?1.8:2.5)));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
 // 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
 const stepName=(run,name)=>{const p=runParts(run)[partOf(run,name)];return p?`「${p[0]}」の途中(${name.replace(/^Run /,"").slice(0,30)})`:name||"不明"};
@@ -605,7 +607,7 @@ function progressOf(run,now){
   return{pct:Math.min(99,Math.floor((before+Math.min(spent,est*0.95))/total*100)),part:k+1,of,label:parts[k][0],left:Math.max(0,est-spent)+after,late:spent>est*1.15+20};
 }
 // 終わった作業から、動画の長さ1秒あたりにかかった秒数を覚える
-function rateOf(run){const s=(run.steps||[]).find(s=>partOf(run,s.name)===2&&s.at&&s.end);if(run.wf||!s||!run.trial&&!run.seconds)return 0;const r=(s.end-s.at)/1000/(run.trial?30:run.seconds);return r>0.1&&r<30?r:0}
+function rateOf(run){const s=(run.steps||[]).find(s=>partOf(run,s.name)===2&&s.at&&s.end);if(run.wf||!s||!run.trial&&!run.seconds)return 0;const r=(s.end-s.at)/1000/(run.trial?LIGHT_SECONDS:run.seconds);return r>0.1&&r<30?r:0}
 // ---- 時間の流れ(仮の動画とタイムライン) ----
 // 字幕の折り方と文の分け方は、本体(studio.py)の wrap / wrap_talk / pieces / parse と同じ
 const least=(list,cost)=>{let best,low=Infinity;for(const c of list){const v=cost(c);if(v<low){low=v;best=c}}return best};
@@ -1369,7 +1371,7 @@ async function make(trial){
   const list=await modes(),mode=trial?list.find(m=>m.includes("冒頭")):list.find(m=>m==="make"||m==="動画を作る");
   const last=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
   await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:D.id,...(mode?{mode}:{})}})});
-  saveRun({work:D.id,title:D.title,after:last,at:Date.now(),trial:!!trial,seconds:D.r.seconds,kind:(trial?"trial":"make")+(isTalk()?"-talk":""),rate:rates()[(trial?"trial":"make")+(isTalk()?"-talk":"")]||0});say("作成を始めました。画面を閉じても続きます。");show();
+  saveRun({work:D.id,title:D.title,after:last,at:Date.now(),trial:!!trial,seconds:D.r.seconds,kind:(trial?"light":"make")+(isTalk()?"-talk":""),rate:rates()[(trial?"light":"make")+(isTalk()?"-talk":"")]||0});say("作成を始めました。画面を閉じても続きます。");show();
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
@@ -1615,7 +1617,8 @@ views.work=async()=>{
   if(!D.isNew)put(btn("自動で決め直す(変更済みは残します)","link",()=>{redo();touch();show();say("自動の項目を決め直しました。")}));
   const run=loadRun(),busy=run&&!run.done;
   const mk=btn(busy?"作業中です":list.some(x=>/試作のみ/.test(x[0]))?"試作の動画を作る":"投稿直前まで進める","btn",()=>make(false));mk.disabled=stop||busy;
-  const second=trial?btn("冒頭30秒","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await save();show()}):null;if(second&&trial)second.disabled=stop||busy;
+  const second=trial?btn("試し動画","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await save();show()}):null;if(second&&trial)second.disabled=stop||busy;
+  if(second&&trial)put(el("p","s",`「試し動画」は、初めの${LIGHT_SECONDS}秒だけの軽い動画です。画質を落として、声と雰囲気を早く確かめられます。`));
   foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await save();show()}));
 };
 // ---- 画面: 時間の流れ ----
@@ -2544,7 +2547,7 @@ views.data=async()=>{
   const v=await videos();if(now!==screen)return;wait.remove();
   const bar=el("progress");bar.max=ROOM;bar.value=v.used;
   put(el("div","card",el("div","hd",el("b","","動画の一時置き場"),el("b",v.used>ROOM*0.7?"warn":"",`${Math.round(v.used)} / ${ROOM}MB`)),bar,el("p","s","上限は無料プランの目安です。動画は受け渡し用なので、期限が来ると自動で消えます。"+(hasDrive()?"":"残したい動画は、スマホやGoogleドライブに保存してください。"))));
-  if(hasDrive())put(loadRun()?.wf==="drive"&&runCard(""),el("div","card",el("b","","Googleドライブ"),el("p","s","鍵を登録すると、動画ができるたびに、ドライブの「Movie Studio」に自動で入ります。冒頭30秒の試作は入りません。ドライブの動画は、自動では消えません。"),btn("ドライブの接続を確かめる","btn2",async()=>{await checkDrive();show();say("確かめています。1分ほどで結果が出ます。")})));
+  if(hasDrive())put(loadRun()?.wf==="drive"&&runCard(""),el("div","card",el("b","","Googleドライブ"),el("p","s","鍵を登録すると、動画ができるたびに、ドライブの「Movie Studio」に自動で入ります。試し動画は入りません。ドライブの動画は、自動では消えません。"),btn("ドライブの接続を確かめる","btn2",async()=>{await checkDrive();show();say("確かめています。1分ほどで結果が出ます。")})));
   const sum=p=>mb([...sizes].filter(([k])=>k.startsWith(p)).reduce((n,x)=>n+x[1],0)),free=lib.rows.filter(r=>onDisk(r)&&!usedCount(r)).length;
   put(el("div","card",el("div","hd",el("b","","台本と素材"),el("b","",`${Math.round(sum("")*10)/10}MB`)),el("p","s",`1GBまでが目安です。素材${Math.round(sum("library/")*10)/10}MB・作品${Math.round(sum("projects/")*10)/10}MB。まだ使っていない素材は${free}件です。`)));
   if(!v.list.length){put(el("p","s","置いてある動画はありません。"));return}
@@ -2557,7 +2560,7 @@ views.data=async()=>{
   for(const x of v.list){
     const w=works.rows.find(r=>r.id===x.work),c=input("","checkbox");c.checked=picked.has(x.id);c.onchange=()=>{c.checked?picked.add(x.id):picked.delete(x.id);sure=false;draw()};
     const link=el("a","","開く");link.href=`https://github.com/${cfg.repo}/actions/runs/${x.run}`;link.target="_blank";link.rel="noopener";
-    put(el("div","card hd",el("label","check",c,el("span","",`${w?mask(w.title):x.work||"作品名は不明"}${x.name==="preview"?"(冒頭30秒)":""}`,el("small","",`${x.size<1048576?"1MB未満":Math.round(mb(x.size))+"MB"}・作成 ${x.at.slice(5,10)}・期限 ${x.until.slice(5,10)}${inDrive.has(String(x.run))?"・ドライブに保存済み":""}`),x.why&&el("small","go",x.why))),link))}
+    put(el("div","card hd",el("label","check",c,el("span","",`${w?mask(w.title):x.work||"作品名は不明"}${x.name==="preview"?"(試し動画)":""}`,el("small","",`${x.size<1048576?"1MB未満":Math.round(mb(x.size))+"MB"}・作成 ${x.at.slice(5,10)}・期限 ${x.until.slice(5,10)}${inDrive.has(String(x.run))?"・ドライブに保存済み":""}`),x.why&&el("small","go",x.why))),link))}
   foot(kill);draw();
 };
 // ---- 画面: 音の素材をまとめて追加 ----
