@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -483,4 +483,27 @@ test("題名の後ろに、ジャンルの決まった言葉を必ず1回だけ�
   assert.equal(X.fullTitle("怪談朗読の夜",E),"怪談朗読の夜｜"+E);assert.equal(X.fullTitle("聖堂の話",""),"聖堂の話");assert.equal(X.bareTitle("聖堂の話｜"+E,E),"聖堂の話");assert.equal(X.shortTitle("聖堂の話｜"+E),"聖堂の話");
   const text="ある夜、古い廃校舎に入った。\n赤い人形が笑った。",r=X.decide({text,ends:{horror:E}});assert.equal(r.genre,"horror");assert.ok(r.titles.length>1&&r.titles.every(t=>t.endsWith("｜"+E)&&t.split("怪談朗読").length===2));assert.equal(r.plan.post_title.value,r.titles[0]);
   assert.ok(X.decide({text,genre:"entertainment",ends:{horror:E}}).titles.every(t=>!t.includes("怪異録")));assert.deepEqual(J(X.thumbLines("あの廃校舎、何だったんだ｜"+E)),["あの廃校舎","何だったんだ"]);
+});
+const pairs=t=>t.split(" ").map(x=>x.split(">"));
+test("台本を磨く: 文の終わりを、です・ます と だ・である に変える",()=>{
+  for(const [x,y] of pairs("歩いた>歩きました 見た>見ました だった>でした 夜だった>夜でした 怖かった>怖かったです 分かった>分かりました 分からなかった>分かりませんでした いなかった>いませんでした 何もなかった>何もありませんでした 髪の毛だった>髪の毛でした 曲がらなかった>曲がりませんでした 立っていた>立っていました いた>いました 行った>行きました 思った>思いました 言った>言いました 踏んだ>踏みました 叫んだ>叫びました 着いた>着きました 閉じた>閉じました 冬だ>冬です 動かない>動きません いない>いません 分からない>分かりません 暗い>暗いです 薄暗い>薄暗いです 続いている>続いています 聞かなかった>聞きませんでした しなかった>しませんでした 来なかった>来ませんでした かもしれない>かもしれません 誰だろう>誰でしょう あった>ありました 消えた>消えました 見えた>見えました 気がした>気がしました 急いだ>急ぎました 良くなかった>良くありませんでした ではなかった>ではありませんでした 近づかない>近づきません 少なかった>少なかったです なくなった>なくなりました 乗らなかった>乗りませんでした 降りた>降りました 飲んだ>飲みました"))assert.equal(X.toPolite(x),y,x);
+  for(const [x,y] of pairs("歩きました>歩いた 見ました>見た 夜でした>夜だった 怖かったです>怖かった 分かりました>分かった 分かりませんでした>分からなかった いませんでした>いなかった ありませんでした>なかった 立っていました>立っていた 行きました>行った 思いました>思った 踏みました>踏んだ 着きました>着いた 閉じました>閉じた 降りました>降りた 起きました>起きた 落ちました>落ちた できました>できた 冬です>冬だ 動きません>動かない いません>いない ありません>ない 暗いです>暗い 続いています>続いている 話します>話す 確認します>確認する しました>した 誰でしょう>誰だろう 消えました>消えた 急ぎました>急いだ 聞きませんでした>聞かなかった 話しませんでした>話さなかった しませんでした>しなかった 食べました>食べた 過ぎました>過ぎた 来ました>来た 歩きましたが>歩いたが 夜でしたが>夜だったが あります>ある 叫びました>叫んだ 声ではありませんでした>声ではなかった いました>いた"))assert.equal(X.toPlain(x),y,x);
+});
+test("台本を磨く: 語りだけをそろえ、セリフ・見出し・読点で続く行は変えない",()=>{
+  const t="## 廊下\n俺は廊下を歩いた！\nでも、\n静かだった……\n「俺は見た」と友人が言った。\n男：「俺も行くよ！」\n翌朝。",r=X.smoothTale(t,{end:"desu",sex:"女"});
+  assert.equal(r.text,"## 廊下\n私は廊下を歩きました。\nでも、\n静かでした。\n「俺は見た」と友人が言いました。\n男：「俺も行くよ！」\n翌朝。");assert.deepEqual(J(r.count),{end:3,me:1,mark:2});assert.equal(r.left.length,0);
+  const again=X.smoothTale(r.text,{end:"desu",sex:"女"});assert.equal(again.text,r.text);assert.deepEqual(J(again.count),{end:0,me:0,mark:0});
+  assert.match(X.smoothTale(r.text,{end:"dearu",sex:"男"}).text,/俺は廊下を歩いた。\nでも、\n静かだった。/);
+});
+test("台本を磨く: 淡々と気配を重ねた話は基準を超え、気持ちの言葉と種明かしの多い話は届かない",()=>{
+  const good="夜勤明けの朝、私は駅まで歩いた。\nなぜか、鳥の声が聞こえなかった。\n"+Array.from({length:12},(_,k)=>`${k+1}階の廊下で、足音が1つ多く聞こえた。\n振り返っても、誰もいなかった。\n携帯の時計は、2時${k+10}分だった。\n`).join("")+"その時、すぐ後ろで音が止まった。\n目の前の扉が、少し開いていた。\n写真には、今も1人多く写っている。",
+    bad="楽しい旅行だった。\n"+"恐怖で背筋が凍りついた！まるで悪夢のようだった！\n".repeat(12)+"正体は悪霊だったという。\n呪いの原因は儀式だった。\n真相は、こういうことだ。";
+  const f=t=>{const r=X.decide({text:t,genre:"horror"});return[X.fearOf(r.a,r.flat),r]},[g]=f(good),[b,r]=f(bad);assert.ok(g.ok,String(g.score));assert.ok(b.score<40,String(b.score));assert.ok(b.parts.find(x=>x.key==="calm").weak);
+  const s=X.polishSpots(bad,b,r.a,r.flat);assert.match(s.find(x=>x.name==="終わり方").todo,/種明かし/);for(const x of s)for(const l of x.lines)assert.equal(bad.split("\n")[l.n-1],l.text);
+  assert.equal(f("短い話だった。")[0],null);
+});
+test("台本を磨く: 指示文に語り手・長さ・弱い所を入れ、メモの行は渡さない",()=>{
+  const r=X.decide({text:"歴史的背景\n古い建物／手記／廊下／消えた人\n\n## 廊下\n私は廊下を歩いた。\n音がした。\n誰もいなかった。\n私は帰った。",genre:"horror"}),s=X.storyOf(r.a,r.flat);assert.ok(!s.includes("手記"));assert.match(s,/^## 廊下\n私は/m);
+  const p=X.polishPrompt({source:s,p:{end:"desu",age:"50代",sex:"男",work:"警備員",me:""},minutes:10,weak:[{name:"終わり方",tip:"短く"}]});for(const w of ["50代、男性、警備員","「私」だけ","です・ます","約10分","終わり方: 短く","写さない"])assert.ok(p.includes(w),w);
+  const q=X.polishPrompt({source:s,p:{end:"dearu",sex:"男"},scare:false});assert.match(q,/「俺」だけ/);assert.match(q,/足さない、削らない/);assert.ok(!q.includes("undefined"));
 });

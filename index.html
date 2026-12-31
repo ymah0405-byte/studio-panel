@@ -650,6 +650,157 @@ function talkPrompt({source,edit=false,minutes=3,cast}){
 }
 // 印を付けただけの返事か。印・改行・空白・見出しの記号を除いて比べる
 const sameWords=(a,b)=>{const f=t=>splitLines(cleanReply(t)).map(tidy).filter(l=>!TELLER.test(l)).map(l=>l.replace(VOICE_MARK,"")).join("").replace(/\s/g,"");return f(a)===f(b)};
+// ---- 台本を磨く: 怖さの目安を数え、足りない所をGeminiへの指示文にする ----
+// 言葉と並びから数える目安。本当に怖いかは分からないので、最後は人が読んで決める
+const FEAR_OK=70,TALE_MIN=[10,15];
+const HINT=/なぜか|違和感|おかしい|おかしな|見覚え|いないはず|ないはず|はずなのに|誰もい|今でも|未だに|いまだに|あれは|忘れられ|妙[にな]|気になっ|何かが|一度だけ|言われていた|見てはいけ|理由は(?:ない|分から)/;
+const SIGN=/足音|物音|気配|視線|人影|影|暗[いくがさ]|闇|髪の毛|誰か|誰もい|はずなのに|なのに|聞こえ|囁|臭|におい|匂い|濡れ|冷た|静か|静ま|いつの間に|違った|違う|揺れ|こちらを|こっちを|立ってい|動か(?:な|ず)|ノック|(?:音|声)が|閉まっ|開いてい|増えて|減って|消えて|無くなって|なくなって|同じ(?:顔|声|服|人|場所)|近づ|後ろ|背後|隙間|覗/;
+const RAW=/恐怖|恐ろし|怖|不気味|ゾッと|ぞっと|背筋|凍りつ|戦慄|絶望|得体の知れ|悪寒|パニック|絶叫/g,ORNATE=/まるで|かのよう/g;
+const HIT=/その時|そのとき|次の瞬間|突然|目が合|掴ま|つかま|走っ|逃げ|叫|悲鳴|振り(?:返|向)|目の前|真後ろ|いた。$|なかった。$/;
+const REAL=[/朝|昼|夕方|夜中|深夜|明け方|夜/,/[0-9０-９一二三四五六七八九十]+(?:時|分)/,/翌[日朝]|次の日|数[日週か]|先週|昨日/,/[0-9０-９一二三四五六七八九十]+(?:人|回|階|年|月|本|枚|号|歳|メートル|キロ)/,/仕事|会社|職場|バイト|学校|出勤|通勤|夜勤/,/車|電車|バス|自転車|信号|駅/,/スマホ|携帯|電話|テレビ|パソコン|メール|ニュース/,/部屋|アパート|マンション|実家|玄関|台所|風呂|廊下|階段|窓/,/友人|友達|同僚|先輩|上司|母|父|祖母|祖父|兄|姉|弟|妹|妻|夫/,/におい|臭|匂い/,/冷た|寒|暑|湿|濡れ/,/音が|声が|聞こえ/,/コンビニ|弁当|コーヒー|煙草|タバコ|ビール|ご飯|飯/,/雨|曇|雪|風/];
+const EXPLAIN=/正体|真相|真実|実は|呪い|儀式|教団|封印|怨念|悪霊|成仏|原因|(?:だった|いた|れた)という|とのことだ|ということ(?:だ|です)|仮説|記録/,LINGER=/今も|今でも|まだ|分からな|わからな|それ以上|以来|あれから|二度と|聞かなかった|聞けな|残って|増えて|そのまま|また/;
+const taleOf=(a,flat)=>a.lines.map((l,i)=>isBody(a.lines,flat,i+1)?speechText(l).replace(/^!/,""):"").filter(Boolean);
+function fearOf(a,flat){
+  const all=taleOf(a,flat).join(""),n=all.length;if(n<200)return null;
+  let at=0;const list=(all.match(/[^。！？!?」]+[。！？!?」]*/g)||[]).map(t=>{const x={t,at:at/n};at+=t.length;return x}),kilo=n/1000,per=re=>(all.match(re)||[]).length/kilo,cap=(v,top)=>Math.round(Math.max(0,Math.min(1,v))*top);
+  const first=all.search(HINT),signs=list.filter(x=>SIGN.test(x.t)),near=[0,1,2,3,4].filter(k=>signs.some(x=>Math.min(4,Math.floor(x.at/0.17))===k)).length;
+  // 山場: 全体を20に分け、3つ分をならして一番強い所を見る
+  const heat=Array(20).fill(0);for(const x of list)heat[Math.min(19,Math.floor(x.at*20))]+=(SIGN.test(x.t)?1:0)+(HIT.test(x.t)?2:0);
+  const flow=heat.map((v,k)=>(v+(heat[k-1]??0)+(heat[k+1]??0))/3),mean=flow.reduce((s,v)=>s+v,0)/20,late=Math.max(...flow.slice(10,18)),early=Math.max(...flow.slice(0,8));
+  const tail=list.filter(x=>x.at>0.85).map(x=>x.t),back=list.filter(x=>x.at>0.6),told=back.filter(x=>EXPLAIN.test(x.t)).length/Math.max(1,back.length),last=(list.at(-1)?.t||"").length;
+  const loud=Math.max(0,per(RAW)-1.5)*0.18+Math.max(0,per(/[！!]|…+|‥+/g)-2)*0.06+Math.max(0,per(ORNATE)-0.8)*0.2;
+  const parts=[
+    ["open","出だしの引っかかり",cap(first<0?0:first<=150?1:first<=300?0.75:first<=500?0.4:0.15,15),15,"最初の3文のうちに、理由の分からない小さな違和感を1つ置く"],
+    ["sign","気配の積み重ね",cap(signs.length/kilo/9,13)+cap(near/5,12),25,"音、におい、温度、物の位置の変化など、小さな気配を話の前半から3つ以上置き、だんだん近く、大きくする"],
+    ["peak","山場の強さ",cap(mean?late/mean/2:0,12)+cap(late?1.25-early/late*0.5:0,8),20,"一番怖い出来事を、全体の7〜8割の所に1つだけ置く。その直前は静かにし、短い文を続ける"],
+    ["calm","淡々とした語り",cap(1-loud,15),15,"「怖い」「恐怖」「不気味」などの気持ちの言葉、「！」「…」、「まるで〜のように」を減らし、見た事と聞いた事だけを書く"],
+    ["real","本当にあった感じ",cap(REAL.filter(re=>re.test(all)).length/10,15),15,"時刻、数、仕事や部屋の様子、手に持っていた物など、普段の暮らしの細かい事実を足す"],
+    ["end","終わり方",cap(0.3+(tail.some(t=>LINGER.test(t))?0.4:0)+(last<=30?0.3:0)-told*2.5,10),10,"正体や原因を説明し切らない。最後は、まだ終わっていないと分かる事実を、短い1文で書いて終える"],
+  ].map(([key,name,got,max,tip])=>({key,name,got,max,tip,weak:got<max*0.65}));
+  return{score:parts.reduce((s,x)=>s+x.got,0),parts,ok:parts.reduce((s,x)=>s+x.got,0)>=FEAR_OK};
+}
+// 語り手の人物像 {end:"desu"|"dearu", age, sex, work, me}。空の項目は話から決めてもらう
+const AGES=["10代","20代","30代","40代","50代","60代以上"],JOBS=["会社員","大学生","看護師","介護の仕事","運転手","警備員","店員","主婦・主夫","自営業"];
+const SELF=["俺","僕","私","自分","あたし","わし"],selfCount=t=>SELF.map(w=>[w,(t.match(new RegExp(w==="自分"?"自分(?=[はがもの])":w==="わし"?"(?<![ぁ-ん])わし(?=[はがもの])":`${w}(?!たち|達|的|物|用)`,"g"))||[]).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
+const meFor=p=>p.me||(p.sex==="女"?"私":p.sex==="男"?p.end==="dearu"?AGES.indexOf(p.age)>3?"私":"俺":/^[12]0代/.test(p.age||"")?"僕":"私":"私");
+const taleText=lines=>lines.filter(l=>!VOICE_MARK.test(l)&&!/^「/.test(l)).join("").replace(/「[^」]*」/g,"");
+// 「です・ます」で終わる文の割合。セリフは数えない
+const politeOf=lines=>{const s=(taleText(lines).match(/[^。！？!?]+[。！？!?]/g)||[]);return s.length?s.filter(t=>/(?:です|ます|でした|ました|ません|ませんでした|でしょう|ましょう|ください)(?:か|ね|よ|が|けど)*[。！？!?]$/.test(t)).length/s.length:0};
+function personaOf(a,flat,narrator=""){
+  const lines=taleOf(a,flat),me=selfCount(taleText(lines))[0]?.[0]||"";
+  return{end:politeOf(lines)>=0.5?"desu":"dearu",sex:narrator||(/俺|僕|わし/.test(me)?"男":me==="あたし"?"女":""),age:"",work:"",me:""};
+}
+// Geminiに渡すのは、読み上げる文と場面の行だけ。メモや前置きは入れない
+function storyOf(a,flat,voices={}){
+  const out=[];let head="";
+  a.lines.forEach((l,i)=>{const n=i+1,v=voices[n]?.value;
+    if(isBody(a.lines,flat,n)){if(head)out.push(head);head="";out.push((v&&!markOf(l)?v+"：":"")+l)}
+    else if(flat[n]==="heading"||l.startsWith("## "))head=SIDE_SECTION.test(l)||KNOWN_HEADS.includes(l.replace(/^#+\s*/,""))?"":/^#/.test(l)?l:"## "+l.replace(/■/g,"").trim()});
+  return out.join("\n");
+}
+function polishPrompt({source,p,minutes=0,scare=true,weak=[]}){
+  const me=meFor(p),desu=p.end==="desu",who=[p.age,p.sex&&p.sex+"性",p.work].filter(Boolean).join("、"),size=n=>(n*300).toLocaleString("ja-JP");
+  return[scare?"次の怪談の台本を、もっと怖くなるように書き直してください。":"次の怪談の台本を、話の中身は変えずに、文章だけ整えてください。","","【語り手】",
+    ...[who?`${who}。`:"年齢、性別、仕事は、台本から読み取って決め、最後まで変えない",`一人称は「${me}」だけ。ほかの呼び方を混ぜない`,`語りの文の終わりは「${desu?"です・ます":"だ・である"}」にそろえる。セリフは、話す人に合わせて自由`,
+      "言葉選び、物の見方、気がつく所を、この人物らしくする。自己紹介のように年齢や経歴を並べず、出来事の中で自然に分かるようにする",...(p.work?[`この仕事や立場の人なら知っている手順や道具、時間の流れを、2〜3か所だけ入れる。説明は長くしない`]:[])].map(x=>"・"+x),
+    "","【書き方】",...["ネットの掲示板に書き込まれた、本当にあった怖い話のような、淡々とした体験談にする。ただし掲示板の用語、あいさつ、書き込み番号は書かない","語り手が見た事、聞いた事、した事だけを書く。その場にいなかった事は「〜と聞いた」のように書く","「怖い」「恐怖」「不気味」「ゾッとした」などの気持ちの言葉は、全体で3回まで。語りの文に「！」と「…」は使わない","1文は40字くらいまで。1文ごとに改行する",
+      ...(scare?["初めの3文で、理由の分からない小さな違和感を出す","気配は、弱いものから強いものへ、だんだん近づける。一番怖い所は、全体の7〜8割の所に1つだけ","怖い物をはっきり見せず、正体や原因を説明し切らない。最後は、まだ終わっていないと分かる短い1文で終える"]:[])].map(x=>"・"+x),
+    ...(scare&&weak.length?["","【今の台本の弱い所。ここを一番に直す】",...weak.map(x=>`・${x.name}: ${x.tip}`)]:[]),
+    "","【守ること】",...[...(scare?["話の筋、出てくる人、結末の出来事は変えない。足してよいのは、気配、間、細かい描写、つなぎの出来事。種明かしや説明の文は、減らしてよい"]:["出来事、順番、セリフの中身は変えない。足さない、削らない"]),
+      minutes?`長さは、読み上げて約${minutes}分(${size(minutes)}〜${size(minutes+2)}字くらい)。同じ事のくり返しや、関係の無い話で長くしない`:"長さは、元の台本と同じくらい",
+      "書く前に、時刻、場所、出てくる人、持ち物の順番を頭の中で並べ、食い違いが無いか確かめる。結果は書かない",/^## /m.test(source)?"「## 」の行は、そのまま残す。場面を足した時だけ「## 場面の名前」の行を足す":"場面が変わる所に「## 場面の名前」の行を入れる。全部で5〜8つ。先の展開が分かる名前にしない","一番上の行に「# 語り手: 男」か「# 語り手: 女」と書く",...MARK_RULES.slice(0,3),"実在の地名、店名、人の名前は使わない。すでにある怪談や、ほかの人の書き込みを写さない、似せない","死、殺 の字と、その字を使う言葉は書かない(例: 亡くなった、命を落とした、に言いかえる)"].map(x=>"・"+x),
+    "返事は、できあがった台本だけにしてください。前置き、説明、感想、``` の記号は書かないでください。","","【台本】",source.trim()].join("\n");
+}
+// 語り手の決め方と長さに合っているか [合っているか, 説明]
+function polishCheck(a,flat,{p,seconds}){
+  const lines=taleOf(a,flat),rate=politeOf(lines),me=meFor(p),other=selfCount(taleText(lines)).filter(x=>x[0]!==me&&x[0]!=="自分"),m=seconds/60,ng=lines.filter(l=>mask(l)!==l).length,desu=p.end==="desu",[lo,hi]=TALE_MIN,long=m>=lo-0.5&&m<=hi+0.5;
+  return[[long,`長さ 約${Math.round(m*10)/10}分${long?"":m<lo?`(${lo}〜${hi}分より短い)`:`(${lo}〜${hi}分より長い)`}`],
+    [desu?rate>=0.7:rate<=0.15,desu?`です・ます の文が ${Math.round(rate*100)}%${rate>=0.7?"":"しかありません"}`:rate<=0.15?"だ・である にそろっています":`です・ます が ${Math.round(rate*100)}% 混ざっています`],
+    [!other.length,other.length?`一人称に「${other[0][0]}」が混ざっています`:`一人称は「${me}」`],...(ng?[[false,`NGの言葉がある行 ${ng}`]]:[])];
+}
+// ---- AIなしで語りをそろえる。確かに分かる言い方だけを変え、分からない文はそのまま残して知らせる ----
+const ROW={り:"らるっ",ち:"たつっ",い:"わうっ",き:"かくい",ぎ:"がぐい",し:"さすし",み:"まむん",び:"ばぶん",に:"なぬん"},A2I=Object.fromEntries(Object.entries(ROW).map(([i,r])=>[r[0],i])),U2I=Object.fromEntries(Object.entries(ROW).map(([i,r])=>[r[1],i]));
+// 「た」の前が「っ・ん・い」になる動詞の、もとの形
+const PAST={っ:{ち:/(?:待|立|持|打|勝|育|保|放|経)$/,い:/(?:思|言|会|買|拾|使|笑|向か|違|吸|追|払|従|しま|洗|歌|もら|願|扱|失|誘|狙|漂|疑|伺|襲|救|縫|迷|合|習|味わ|手伝|雇|舞|争|戦|覆|通りか?か?らず)$/,り:/(?:入|戻|帰|走|止ま|閉ま|終わ|残|座|取|撮|乗|知|分か|わか|始ま|な|あ|光|鳴|降|振|触|切|握|曲が|通|黙|見つか|上が|下が|去|登|送|語|祈|怒|眠|渡|変わ|伝わ|集ま|固ま|寄|かか|移|贈|写|映|広が|繋が|つなが|起こ|泊ま|減|回|困|余|頼|作|売|塗|掘|測|参|当た|ぶつか|ひっかか|引っ掛か|絡ま|静ま|高ま|始|遡|潜|滑|巡|関わ|断|向き直|見守|くぐ|たど|こも|しゃが?|治|直|折|凍|散|織|刈|貼|張|破|蹴|罵|去|至|被|香|謝|やって来|まわ|さわ)$/,き:/(?:^|[^っ])行$/},
+  い:{き:/(?:歩|聞|着|続|開|書|置|泣|抱|動|気づ|気付|引|弾|届|働|驚|覗|のぞ|近づ|つ|囁|呟|つぶや|ささや|うなず|頷|傾|叩|たた|描|巻|敷|履|吐|吹|磨|拭|解|説|除|招|築|導|嘆|輝|響|焼|抜|裂|咲|向|乾|浮|退|揺らめ|つまず|うつむ)$/,ぎ:/^$/},
+  ん:{み:/(?:読|踏|進|沈|挟|悩|包|飲|住|込|掴|つか|噛|積|組|休|盗|頼|澄|滲|にじ|編|頼|刻|痛|悲し|楽し|拝|しゃが|うず|膨ら|緩|望|恨|歪|ゆが|絡|微笑|生|囲)$/,び:/(?:飛|呼|並|叫|転|運|選|遊|浮か|結|学|喜|及)$/,に:/^$/}};
+const ONE="見来出寝居着得経似煮",KANA_I="いきしちにひみりぎじびぴ",KANA_E="えけせてねへめれげぜでべぺ";
+// 送りがなだけでは五段活用に見える、一段活用の動詞
+const ICHI=/(?:降り|借り|足り|懲り|下り|できて?|起き|生き|尽き|飽き|過ぎ|落ち|満ち|朽ち|用い|率い|老い|悔い|強い|浴び|伸び|延び|滅び|帯び|詫び|錆び|試み|顧み|(?:て|で|は|が|に|も|と|、)い|^い|見|来|出|寝|着|得|似|煮)$/;
+const SU=/(?:話|出|押|探|消|返|隠|示|指|差|過ご|思い出|動か|渡|照ら|離|放|壊|直|残|移|起こ|鳴ら|落と|濡ら|揺ら|濁|流|回|倒|外|許|乱|冒|繰り返|見渡|取り出|見回|こぼ|ずら|なく|下ろ|降ろ|飛ば|澄ま|覚ま|冷ま|悩ま|驚か|震わ|聞き返|飛び出|走り出|歩き出)し$/;
+const ichidan=st=>ICHI.test(st)||KANA_E.includes(st.at(-1))||st.at(-1)==="じ";
+function toPolite(t){ // 文の終わり(句点の前)だけを変える。分からなければ null
+  let m;const end=(re,fn)=>(m=t.match(re))&&(typeof fn==="string"?t.replace(re,fn):fn(m));
+  if(/(?:です|ます|でした|ました|ません|でしょう|ましょう|ください)(?:か|ね|よ)*$/.test(t))return t;
+  if(/(?:少|危|汚|幼|切|儚)なかった$/.test(t))return t+"です";
+  const neg=(x,past)=>{const e=past?"でした":"",c=x.at(-1)||"";if(/く$/.test(x)||/(?:では|じゃ|とは)$/.test(x))return x.replace(/じゃ$/,"では")+"ありません"+e;if(!x||/[はがもの、に]$/.test(x)&&!/(?:しま|死)[な]$/.test(x))return x+"ありません"+e;
+    if(A2I[c])return x.slice(0,-1)+A2I[c]+"ません"+e;if(KANA_E.includes(c)||KANA_I.includes(c)||ONE.includes(c))return x+"ません"+e;return null};
+  if(m=t.match(/^(.*)なかった$/))return neg(m[1],true);
+  if(m=t.match(/^(.*[^少危汚幼切])ない$/))return neg(m[1],false);if(t==="ない")return"ありません";
+  if(m=t.match(/^(.*)(っ|ん|い)[ただ]$/)){
+    if(m[2]==="っ"&&/だった$/.test(t))return t.replace(/だった$/,"でした");
+    if(m[2]==="い"&&/(?:^|[てではがにもと、])いた$/.test(t))return t.replace(/いた$/,"いました");
+    if(m[2]==="い"&&/(?:泳|急|騒|脱|仰|防|注|塞|稼|継|嗅)いだ$/.test(t))return t.replace(/いだ$/,"ぎました");
+    if(/[てで]いった$/.test(t))return t.replace(/った$/,"きました");
+    const tb=PAST[m[2]];if(m[2]!=="ん"||t.endsWith("だ"))for(const [i,re] of Object.entries(tb))if(re.source!=="^$"&&re.test(m[1])&&(m[2]!=="い"||t.endsWith("た")))return m[1]+i+"ました";
+    if(m[2]==="っ"&&/かった$/.test(t))return t+"です";
+    if(m[2]==="ん"&&/[のもなる]んだ$/.test(t))return t.replace(/だ$/,"です");
+    if(m[2]==="ん")return null;if(m[2]==="っ")return null;
+    if(m[2]==="い")return t.endsWith("だ")?t.replace(/だ$/,"です"):null}
+  if(/である$/.test(t))return t.replace(/である$/,"です");if(/だろう$/.test(t))return t.replace(/だろう$/,"でしょう");if(/だろうか$/.test(t))return t.replace(/だろうか$/,"でしょうか");
+  if(m=t.match(/^(.*[^ただ])た$/)){const c=m[1].at(-1);return c==="し"||KANA_E.includes(c)||KANA_I.includes(c)||ONE.includes(c)?m[1]+"ました":null}
+  if(/だ$/.test(t))return t.replace(/だ$/,"です");
+  if(/(?:^|[てで])くる$/.test(t))return t.replace(/くる$/,"きます");if(/[てで]いく$/.test(t))return t.replace(/いく$/,"いきます");if(/という$/.test(t))return t.replace(/という$/,"といいます");if(/のか$/.test(t))return t.replace(/のか$/,"のでしょうか");
+  if(/(?:^|[てで])いる$/.test(t))return t.replace(/る$/,"ます");if(/(?:^|[がはもに、])(?:いる|ある)$/.test(t))return t.replace(/いる$/,"います").replace(/ある$/,"あります");
+  if(/[一-龥ァ-ヶー]する$/.test(t)||/(?:^|[をがはもにとく])する$/.test(t))return t.replace(/する$/,"します");
+  if((m=t.match(/^(.*)る$/))&&(KANA_E.includes(m[1].at(-1)||"_")||ONE.includes(m[1].at(-1)||"_")))return m[1]+"ます";
+  if((m=t.match(/^(.*)る$/))&&PAST["っ"].り.test(m[1]))return m[1]+"ります";
+  if((m=t.match(/^(.*[一-龥])([くぐすつむぶ])$/)))return m[1]+U2I[m[2]]+"ます";
+  if(/(?:し|怖|暗|寒|暑|重|古|長|高|低|近|遠|白|黒|赤|青|早|遅|強|弱|冷た|小さ|大き|多|悪|良|よ|な)い$/.test(t))return t+"です";
+  return null;
+}
+function toPlain(t){
+  let m;const k=t.match(/^(.*?)((?:が|けど|けれど|から)?)$/),tail=k[2];t=k[1];const done=x=>x===null?null:x+tail;
+  if(!/(?:です|ます|でした|ました|ません|でしょう)$/.test(t))return t+tail;
+  const stem=x=>x.at(-1)||"",a=(x)=>{const c=stem(x);if(x.endsWith("あり")&&!/(?:で|じゃ)?.あり$/.test("_"))return null;if(ichidan(x)||ONE.includes(c))return x+"な";if(x.endsWith("し"))return SU.test(x)?x.slice(0,-1)+"さな":x+"な";return ROW[c]?x.slice(0,-1)+ROW[c][0]+"な":null};
+  if(m=t.match(/^(.*)ませんでした$/)){if(m[1].endsWith("あり"))return done(m[1].slice(0,-2)+"なかった");const x=a(m[1]);return x===null?null:done(x+"かった")}
+  if(m=t.match(/^(.*)ません$/)){if(m[1].endsWith("あり"))return done(m[1].slice(0,-2)+"ない");const x=a(m[1]);return x===null?null:done(x+"い")}
+  if(m=t.match(/^(.*)ました$/)){const x=m[1],c=stem(x);if(!x)return null;if(ichidan(x)||ONE.includes(c)||c==="し")return done(x+"た");if(/行き$/.test(x))return done(x.slice(0,-1)+"った");
+    return ROW[c]?done(x.slice(0,-1)+ROW[c][2]+(/[みびにぎ]/.test(c)?"だ":"た")):null}
+  if(m=t.match(/^(.*)ます$/)){const x=m[1],c=stem(x);if(!x)return null;if(ichidan(x)||ONE.includes(c))return done(x+"る");if(c==="し")return done(SU.test(x)?x.slice(0,-1)+"す":x.slice(0,-1)+"する");return ROW[c]?done(x.slice(0,-1)+ROW[c][1]):null}
+  if(/でしょう$/.test(t))return done(t.replace(/でしょう$/,"だろう"));if(/でした$/.test(t))return done(t.replace(/でした$/,"だった"));
+  if(/(?:ない|かった|[しくたきさ]い|[怖暗寒暑重古長高低近遠白黒赤青早遅強弱多悪良]い)です$/.test(t))return done(t.replace(/です$/,""));
+  return done(t.replace(/です$/,"だ"));
+}
+// セリフ以外の文だけをそろえる。{text, count:{end,me,mark}, left:[変えられなかった文]}
+function smoothTale(text,p){
+  const me=meFor(p),desu=p.end==="desu",count={end:0,me:0,mark:0},left=[];
+  const plain=t=>{ // カギカッコの外
+    let x=t.replace(/(?<![一-龥])(俺|僕|私|あたし)(?!的|物|用|服|立|道|語|信|有|設|財|室|鉄|見)/g,w=>{if(w===me||me==="自分"&&w==="私")return w;count.me++;return me});
+    x=x.replace(/[！!](?![？?])/g,()=>{count.mark++;return"。"}).replace(/(?:…+|‥+)([。、！？!?」]?)/g,(_,e,at)=>{count.mark++;return e||(at===0?"":"\uE002")}).replace(/\uE002$/,"。").replace(/\uE002/g,"、");
+    return x.replace(/([^。！？!?、]+(?:、[^。！？!?、]+)*)([。！？!?]|$)/g,(all,s,e)=>{
+      if(!e&&!/(?:た|だ|る|い|です|ます|せん)$/.test(s))return all;const cut=s.lastIndexOf("、")+1;
+      if(!desu)s=s.replace(/[^、]+(?:が|けど|けれど|から)(?=、)/g,c=>{const v=toPlain(c);if(v&&v!==c){count.end++;return v}return c});
+      const last=s.slice(cut),v=desu?toPolite(last):toPlain(last);if(v===null||desu&&v===last&&!/(?:です|ます|した|せん|しょう|さい)(?:か|ね|よ)*$/.test(v)){if(v===null&&/[るくうすむつぶぐたい]$/.test(last))left.push(s+e);return s+e}
+      if(v!==last)count.end++;return s.slice(0,cut)+v+e})};
+  const out=text.split("\n").map(l=>{
+    if(!l.trim()||/^#/.test(l)||VOICE_MARK.test(l)||/^「[^」]*」$/.test(l))return l;
+    const from=left.length,keep=[],x=plain(l.replace(/「[^」]*」|『[^』]*』/g,q=>{keep.push(q);return`\uE000${keep.length-1}\uE001`}));const back=y=>y.replace(/\uE000(\d+)\uE001/g,(_,i)=>keep[+i]);for(let i=from;i<left.length;i++)left[i]=back(left[i]);return back(x).replace(/。{2,}/g,"。")});
+  return{text:out.join("\n"),count,left};
+}
+// 弱い所ごとに、台本のどこを直すか。lines は、その場所の行番号(1から)
+function polishSpots(text,fear,a,flat){
+  if(!fear)return[];
+  const body=a.lines.map((l,i)=>({n:i+1,t:l})).filter(x=>isBody(a.lines,flat,x.n)),size=body.reduce((s,x)=>s+x.t.length,0);let at=0;for(const x of body){x.at=at/size;at+=x.t.length}
+  const near=v=>body.findLast(x=>x.at<=v)||body[0],hit=(re,from=0)=>body.filter(x=>x.at>=from&&new RegExp(re.source).test(x.t)),pick={
+    open:()=>["この辺りに、理由の分からない違和感を1つ足す",[body.find(x=>/[。！？!?]$/.test(x.t))||body[0]]],
+    sign:()=>{const no=[0,1,2,3,4].filter(k=>!body.some(x=>x.at>=k*0.17&&x.at<(k+1)*0.17&&SIGN.test(x.t))),ks=no.length?no:[1,3];return["この辺りに、音、におい、物の位置の変化などの小さな気配を足す",ks.slice(0,3).map(k=>near(k*0.17+0.08))]},
+    peak:()=>["この辺りに、一番怖い出来事を置く。直前は静かに、文は短く",[near(0.74)]],
+    calm:()=>["気持ちの言葉や飾りを消して、見た事と聞いた事に書き換える",body.filter(x=>new RegExp(RAW.source+"|"+ORNATE.source).test(x.t)).slice(0,6)],
+    real:()=>["この辺りに、時刻、数、手に持っていた物など、普段の暮らしの細かい事実を足す",[near(0.1),near(0.4)]],
+    end:()=>{const l=hit(EXPLAIN,0.6);return l.length>1?["種明かしの文を減らす",l.slice(0,6)]:["最後を、まだ終わっていないと分かる短い1文で終える",[body.at(-1)]]}};
+  return fear.parts.filter(x=>x.weak).map(x=>{const [todo,l]=pick[x.key]();return{name:x.name,todo,lines:[...new Map(l.map(y=>[y.n,{n:y.n,text:y.t}])).values()]}});
+}
 // ---- 立ち絵: 1色の背景を透明にする。px は RGBA の並び(書き換える)。外とつながる背景と、腕や髪のすき間を消す ----
 function clearBack(px,w,h,holes=true,spots=[]){
   const N=w*h,edge=[];for(let x=0;x<w;x++)edge.push(x,N-1-x);for(let y=0;y<h;y++)edge.push(y*w,y*w+w-1);
@@ -1356,7 +1507,7 @@ function useSaved(){ // 保存済みの設計書はそのまま使い、表示�
   D.r.scenes=buildScenes(D.r.a.lines,D.r.flat,D.extra,plan.form==="dialogue");D.r.seconds=Math.round(flowOf().total);
 }
 // 何秒に何が出るか(今の決定から、その場で計算する)
-const flowOf=()=>timelineOf(D.r.a.lines,D.plan,{words:readings.rows.map(r=>r.word),veil:t=>veil(t,D.genre),rate:themeOf(D.genre).voice_rate,tail:themeOf(D.genre).visual?.ending_duration,opening:themeOf(D.genre).talk?.opening});
+const flowWith=(g,lines,plan)=>timelineOf(lines,plan,{words:readings.rows.map(r=>r.word),veil:t=>veil(t,g),rate:themeOf(g).voice_rate,tail:themeOf(g).visual?.ending_duration,opening:themeOf(g).talk?.opening}),flowOf=()=>flowWith(D.genre,D.r.a.lines,D.plan);
 function sceneState(s){
   const p=D.plan.scenes.find(x=>x.line===s.line),id=p?.image?.value;
   if(id){const r=lib.rows.find(r=>r.id===id);
@@ -1731,7 +1882,8 @@ views.paste=()=>{
   const t=el("textarea");t.placeholder="ここに台本を貼り付け";let busy=false;
   const run=async()=>{if(busy)return;busy=true;try{await startFrom(t.value)}finally{busy=false}};
   put(topBar("台本を貼り付け","貼ると、新規か作成済みかを調べて自動で決めます"),t,
-    T?.source&&btn("整えている途中の台本があります ›","link",()=>go("tidy")),btn("メモから台本を作る(Geminiに貼る文を作ります) ›","link",()=>{T={mode:"write",source:t.value.trim()||T?.source||""};keepT();go("tidy")}));
+    T?.source&&btn("整えている途中の台本があります ›","link",()=>go("tidy")),btn("メモから台本を作る(Geminiに貼る文を作ります) ›","link",()=>{T={mode:"write",source:t.value.trim()||T?.source||""};keepT();go("tidy")}),
+    P?.source?btn("磨いている途中の台本があります ›","link",()=>go("polish")):btn("怪談の台本を磨く(怖さの目安を出します) ›","link",()=>{const v=plainNames(t.value);if(!v.trim())throw new Error("台本を貼り付けてから押してください。");if(analyze(v).form==="dialogue")throw new Error("掛け合いの台本です。「自動で決める」で開き、「台本を直す」の「キャラ設定に合わせて直してもらう」を使ってください。");startPolish(v)}));
   t.onpaste=()=>setTimeout(()=>guard(run));foot(btn("自動で決める","btn",run));t.focus();
 };
 // ---- 画面: 台本を整える(Gemini) ----
@@ -1770,6 +1922,77 @@ views.tidy=()=>{
   if(!mark&&!edit&&src.value.trim())put(btn("整えずに、このまま台本にする","link",()=>startFrom(src.value,true)));
   put(btn("やめる","link del",()=>{T=null;keepT();history.back()}));
 };
+// ---- 画面: 台本を磨く(怪談) ----
+// AIなしで、怖さの目安・直す所・語りの統一まで行う。大きく書き直す時だけ、指示文を人がGeminiに貼る
+// 途中でほかのアプリへ移っても消えないよう、この端末に残す。{id, saved, source, first, text, was:[前の文], p, minutes, scare, reply, ask, base}
+let P=null;try{P=JSON.parse(localStorage.getItem("studio-polish"))}catch(e){}if(P&&!P.was)P=null;
+const keepP=()=>{try{P?localStorage.setItem("studio-polish",JSON.stringify(P)):localStorage.removeItem("studio-polish")}catch(e){}};
+const polishable=()=>D.genre==="horror"&&!isTalk()&&!D.posted;
+const readTale=(text,work)=>{const r=work?{a:D.r.a,flat:D.r.flat,seconds:D.r.seconds}:decide({text,genre:"horror",veil:t=>veil(t,"horror")});if(!work)r.seconds=Math.round(flowWith("horror",r.a.lines,r.plan).total);return{...r,fear:fearOf(r.a,r.flat)}};
+function startPolish(text,work){
+  const r=readTale(text,work),story=storyOf(r.a,r.flat,work?D.plan.voices:{}),now=readTale(story);
+  P={id:work?D.id:"",saved:!!work,source:text,first:story,text:story,was:[],p:personaOf(r.a,r.flat,work?D.plan.narrator?.value||"":""),minutes:now.seconds<TALE_MIN[0]*60?10:now.seconds<=TALE_MIN[1]*66?0:15,scare:true,reply:"",ask:false,base:now.fear?.score??null};
+  keepP();go("polish");
+}
+// 怖さの目安の表。始めた時の点があれば、上がり下がりも出す
+const fearCard=(f,was)=>{
+  if(!f)return el("div","card",el("b","","怖さの目安"),el("p","s","台本が短すぎるので、測れません(200文字から)。"));
+  const bar=el("progress"),d=was===null||was===undefined?0:f.score-was;bar.max=100;bar.value=f.score;bar.setAttribute("aria-label","怖さの目安");
+  return el("div","card meter",el("div","hd",el("p","",el("b","",f.ok?"怖さの目安は、基準を超えています":`怖さの目安は、基準まであと${FEAR_OK-f.score}点`),el("small","",`基準は${FEAR_OK}点${d?`・始めた時より${d>0?"+":""}${d}点`:""}`)),el("b","pct",f.score+"点")),bar,
+    el("p","s",f.parts.map(x=>`${x.name} ${x.got}/${x.max}`).join("・")));
+};
+const badReply=v=>!v.trim()?"Geminiの返事を貼り付けてください。":/^次の(?:怪談の)?台本を/.test(v.trim())?"指示文が貼られています。Geminiの返事を貼り付けてください。":analyze(v).form==="dialogue"?"掛け合いの形になっています。Geminiに、もう一度頼んでください。":"";
+views.polish=()=>{
+  if(!P)return go("paste",null,true);
+  const who=(k,v)=>{P.p[k]=v;keepP();show()},title=P.saved&&D?.id===P.id?mask(D.title):"",box=el("textarea","script"),top=el("div"),spots=el("div"),swap=v=>{P.was=[...P.was,P.text].slice(-5);P.text=v;keepP()};
+  let now,timer;const work=input(P.p.work),jobs=el("datalist"),ask=el("pre","pre"),prompt=()=>polishPrompt({source:P.text,p:P.p,minutes:P.minutes,scare:P.scare,weak:now.fear?.parts.filter(x=>x.weak)||[]});
+  jobs.id="jobs";jobs.append(...JOBS.map(j=>{const o=el("option");o.value=j;return o}));work.setAttribute("list","jobs");work.placeholder="例: 夜勤の警備員、2年目の看護師";work.oninput=()=>{P.p.work=work.value.trim().slice(0,40);keepP();ask.textContent=prompt()};
+  // 押した行を、台本の欄で選んで見せる
+  const jump=n=>{const l=box.value.split("\n"),at=l.slice(0,n-1).join("\n").length+(n>1?1:0);box.focus({preventScroll:true});box.setSelectionRange(at,at+l[n-1].length);box.scrollTop=Math.max(0,box.scrollHeight*at/Math.max(1,box.value.length)-box.clientHeight/3);box.scrollIntoView({block:"center"})};
+  const judge=()=>{now=readTale(P.text);ask.textContent=prompt();
+    top.replaceChildren(fearCard(now.fear,P.base),el("div","card",polishCheck(now.a,now.flat,{p:P.p,seconds:now.seconds}).map(([ok,t])=>el("p",ok?"":"al",(ok?"✓ ":"! ")+t))));
+    const list=polishSpots(P.text,now.fear,now.a,now.flat);
+    spots.replaceChildren(...(list.length?list.map(x=>el("div","card",el("b","",x.name),el("p","s",x.todo),x.lines.map(l=>{const b=btn("","ln",()=>jump(l.n));b.append(el("span","",mask(l.text.length>42?l.text.slice(0,42)+"…":l.text)));return b}))):[el("p","s",now.fear?"弱い所は見つかりませんでした。":"")]))};
+  box.value=P.text;box.oninput=()=>{P.text=box.value;keepP();clearTimeout(timer);timer=setTimeout(()=>{if(box.isConnected)judge()},500)};judge();
+  put(topBar("台本を磨く",[title,minutes(now.seconds)].filter(Boolean).join("・")),top,
+    el("h2","","1. 語り手"),el("p","s","話し方"),chips([["desu","です・ます"],["dearu","だ・である"]],P.p.end,v=>who("end",v)),
+    el("p","s","性別"),chips([["","決めない"],["男","男性"],["女","女性"]],P.p.sex,v=>who("sex",v)),
+    el("p","s","年齢"),chips([["","決めない"],...AGES.map(a=>[a,a])],P.p.age,v=>who("age",v)),
+    el("p","s","一人称"),chips([["",`おまかせ(${meFor({...P.p,me:""})})`],...SELF.slice(0,4).map(a=>[a,a])],P.p.me,v=>who("me",v)),
+    jobs,field("経歴・仕事(任意)",work),
+    btn("語りをこの形にそろえる","btn2",()=>{const r=smoothTale(P.text,P.p),c=r.count,n=c.end+c.me+c.mark;if(!n)return say("もう、そろっています。");swap(r.text);show();
+      say([c.end&&`文の終わり${c.end}か所`,c.me&&`一人称${c.me}か所`,c.mark&&`「！」「…」${c.mark}か所`].filter(Boolean).join("、")+"をそろえました。"+(r.left.length?`${r.left.length}つの文は変えていません。読んで確かめてください。`:""))}),
+    el("p","s","文の終わり、一人称、「！」「…」を直します。セリフは変えません。年齢と仕事は、下のGemini用の指示文にだけ使います。"),
+    el("h2","","2. 直すとよい所"),el("p","s","行を押すと、台本のその場所へ移ります。"),spots,
+    el("h2","","3. 台本"),box,P.was.length>0&&btn("1つ前に戻す","link",()=>{P.text=P.was.pop();keepP();show()}),
+    el("p","s","点数は、言葉と並びから数えた目安です。話の辻褄と、本当に怖いかは、読んで確かめてください。"));
+  // 大きく書き直す時だけ開く
+  const out=el("textarea","short"),big=el("details","card",el("summary","","Geminiに大きく書き直してもらう(使う時だけ)")),set=(k,v)=>{P[k]=v;keepP();show()};
+  big.open=P.ask;big.ontoggle=()=>{P.ask=big.open;keepP()};out.value=P.reply;out.placeholder="Geminiの返事を、ここに貼り付け";out.oninput=()=>{P.reply=out.value;keepP()};
+  big.append(...[el("p","s","場面を足して怖くする、10分以上に伸ばす、人物らしい言葉にする時に使います。指示文をGeminiのアプリに貼り、返事をここに貼り戻します。"),
+    chips([[true,"怖くする"],[false,"文章だけ整える"]],P.scare,v=>set("scare",v)),P.scare&&chips([[0,"今の長さ"],[10,"約10分"],[12,"約12分"],[15,"約15分"]],P.minutes,v=>set("minutes",v)),
+    el("p","s","自分で書いた話だけに使ってください。ほかの人の投稿や本の話は、直しても使えません。"),btn("指示文をコピー","btn2",()=>copy(prompt(),ask)),el("details","",el("summary","s","指示文を見る"),ask),out,
+    btn("返事を台本に入れる","btn2",()=>{const v=plainNames(cleanReply(out.value)),bad=badReply(v);if(bad)throw new Error(bad);const old=now.fear?.score,r=readTale(v);swap(storyOf(r.a,r.flat));if(!P.p.sex&&/^#\s*語り手?/m.test(v))P.p.sex=/^#\s*語り手?\s*[：:]\s*女/m.test(v)?"女":"男";P.reply="";P.ask=false;keepP();show();
+      say(`返事を台本に入れました。${old!==undefined&&r.fear?`怖さの目安は ${old}点 → ${r.fear.score}点です。`:""}`)})].filter(Boolean));put(big);
+  const use=async()=>{
+    const v=plainNames(P.text);if(!analyze(v).lines.some(l=>l))throw new Error("台本が空です。");if(analyze(v).form==="dialogue")throw new Error("掛け合いの形になっています。「名前：」の行を直してください。");if(v.length>60000)throw new Error("台本が長すぎます(6万文字まで)。");
+    if(P.saved&&v===P.first)throw new Error("まだ何も直していません。");
+    if(now.fear&&P.base!==null&&now.fear.score<P.base&&!confirm(`怖さの目安が、${P.base}点から${now.fear.score}点に下がっています。この台本に変えますか？`))return;
+    if(P.saved){
+      if(D?.id!==P.id)await openWork(P.id);
+      if(!D||D.id!==P.id||D.text!==P.source)throw new Error("元の台本が変わっています。もう一度始めてください。");
+      if(D.posted)throw new Error("投稿済みの作品は、台本を変えられません。");
+      D.memo=D.memo||P.source;if(P.p.sex)D.plan.narrator=manual(P.p.sex);const lost=changeText(v);P=null;keepP();go("work",null,true);
+      say(`磨いた台本に変えました。元の文は「台本を直す」で見られます。${lost?`文が無くなった所の音を${lost}つ外しました。`:""}`);return}
+    const keep=T,src=P.source;await startFrom(v,false,src===v?"":src);T=keep;keepT();if(D&&D.text===v){if(P.p.sex){D.plan.narrator=manual(P.p.sex);redo();touch()}P=null;keepP();show()}
+  };
+  foot(btn("この台本に変える","btn",use));
+  put(btn("やめる","link del",()=>{if(P.text!==P.first&&!confirm("磨いた内容を消して、やめますか？"))return;P=null;keepP();history.back()}));
+};
+const polishCard=()=>{const f=fearOf(D.r.a,D.r.flat),m=D.r.seconds/60,b=btn("","card w",async()=>{
+    if(P?.saved&&P.id===D.id&&P.source===D.text&&D.id)return go("polish");if(D.typing!==undefined)throw new Error("直しかけの台本があります。先に「台本を直す」で反映してください。");
+    if(P?.source&&!confirm("ほかの台本を磨いている途中です。それを消して、この台本を磨きますか？"))return;if(D.isNew||D.dirty)await save();startPolish(D.text,true)});
+  b.append(el("div","ic",f?f.score+"点":"-"),el("div","",el("b","","台本を磨く ›"),el("small","",[f?f.ok?"怖さの目安は、基準を超えています":`怖さの目安が、基準(${FEAR_OK}点)に届いていません`:"怖さは、台本が短いので測れません",m<TALE_MIN[0]*0.9?"10〜15分より短めです":m>TALE_MIN[1]*1.1?"10〜15分より長めです":""].filter(Boolean).join("。"))));return b};
 // ---- 画面: 声(語りの台本) ----
 views.voices=()=>{
   if(!D||isTalk())return go("home",null,true);
@@ -1831,7 +2054,7 @@ views.work=async()=>{
   put(topBar(mask(D.title),[D.isNew?"新規":D.status,genreName(D.genre),talk?"掛け合い":"",D.plan.orientation?.value==="portrait"?"縦長":"横長",minutes(D.r.seconds)].filter(Boolean).join("・")),runCard(D.id||"-"),!D.isNew&&hasWatch()&&watchCard(D.id,mask(D.title)));
   if(!D.isNew){D.status=works.rows.find(r=>r.id===D.id)?.status||D.status;
     if(tree.has(`projects/${D.id}/post.json`)||D.posted){const b=btn("","card w",()=>go("post"));b.append(el("div","",el("b","",D.posted?"投稿の記録と数字 ›":"投稿の準備 ›"),el("small","",D.posted?`${D.posted} に投稿`:hasYt()?"YouTubeに非公開で入れます":"題名・説明文・タグをコピーできます")));put(b)}}
-  put(el("div","two tool",btn(D.typing===undefined?"台本を直す":"台本を直す(直しかけ)","btn2",()=>go("script")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait"))));
+  put(el("div","two tool",btn(D.typing===undefined?"台本を直す":"台本を直す(直しかけ)","btn2",()=>go("script")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait"))),polishable()&&polishCard());
   if(D.plan.scenes.length&&D.r.scenes.length){const f=flowOf(),b=btn("","card flow",()=>go("flow")),first=sceneState(f.scenes[0]);b.append(el("div","w",first.path?picture(first.path):el("div","ic","▶"),el("div","",el("b","","仮の動画と、時間の流れ ›"),el("small","","何秒に、どの画像と音が出るかを見られます"))),flowStrip(f));put(b)}
   if(D.similar)put(el("div","card",el("b","",`「${mask(D.similar.title)}」と似ています(${Math.min(99,Math.floor(D.similar.score*100))}%)`),el("p","s","新しい作品として用意しました。過去の作品は変わりません。"),btn("この作品の更新に変える","link",becomeUpdate)));
   const list=notices(),stop=list.some(x=>x[2]);
