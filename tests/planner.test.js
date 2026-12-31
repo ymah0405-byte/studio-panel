@@ -662,3 +662,8 @@ test("具体的すぎる話: 細かい数字が多いと下がり、昔の話に
   let old=0,n=0;for(let seed=1;seed<80;seed++)for(const x of X.drawTales({seed})){n++;if(x.時期==="昔")old++}assert.ok(old/n>0.6&&old/n<0.8,String(old/n));
   const q=X.batchPrompt(X.drawBatch({seed:5}),10);assert.match(q,/いつの話か: 何年か前か/);assert.match(q,/全体で5つまで/);assert.ok(!/日誌、メモ|細かい事実を足す/.test(q));assert.ok("確か、夏だったと思う。".match(X.RECALL).length>1);
 });
+test("物の異変ばかりの話: 点が下がり、人の気配が中心なら下がらない。くじにも出さない",()=>{
+  const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(15)+"今も、よく分からない。",genre:"horror"});return X.fearOf(r.a,r.flat).cools.find(x=>x.key==="thing")};
+  const bad=f("箱が元の所に戻っていた。\n床が少し濡れていた。\n");assert.ok(bad.rate<0.8&&bad.weak,String(bad.rate));assert.equal(f("箱が元の所に戻っていた。\n廊下で足音がした。\n知らない女がこちらを見ていた。\n").rate,1);
+  assert.ok(!/貸し倉庫|釣り堀|コインランドリー|元の場所に戻/.test(JSON.stringify(X.DRAW)));assert.match(X.batchPrompt(X.drawBatch({seed:5}),10),/怖さの中心は、人にする/);
+});
