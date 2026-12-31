@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -379,4 +379,16 @@ test("無料画像を探す言葉: 場所と時間を英語にし、手がかり
   assert.deepEqual(J(X.stockQuery(x("病院","夜"),"廃病院に入った",d)),{words:["abandoned hospital dark night","abandoned hospital"],tags:["廃病院","夜"]});
   assert.deepEqual(J(X.stockQuery(x("","夜"),"何も無い",d)),{words:[],tags:[]});assert.deepEqual(J(X.stockQuery(x("","",["人形"]),"",d).words),["doll"]);
   assert.equal(X.progressOf({wf:"stock",work:"ep001",at:0,steps:[{name:"画像を探す",at:1}]},2000).label,"Pixabayで画像を探しています");
+});
+test("[名前] の形の掛け合い: 名前だけをそろえ、前後の説明と[間]は読まない",()=>{
+  const t="document:\n短い会話の改訂版です。\nタイトル案：傘の行方\n[あお] 傘がないのだ。\n【みどり】 また忘れたの？\n[あお] 雨が止んだから、つい。\n[間]\n**[みどり]** 名前を書きなさいよ。\n[あお] 書いた傘を、忘れたのだ。\n[みどり] それは困るわね。\n[あお] 次は長靴に書くのだ。\n効かせたポイント\n * 傘：忘れ物の話にしました。\n次は、この原稿で画像も作りますか？\n",v=X.plainNames(t),a=X.analyze(v);
+  assert.match(v,/^あお：傘がないのだ。$/m);assert.match(v,/^みどり：また忘れたの？$/m);assert.match(v,/^みどり：名前を/m);assert.match(v,/^\[間\]$/m);
+  assert.equal(a.form,"dialogue");assert.equal(a.title,"傘の行方");assert.deepEqual(J(Object.keys(a.speech)),["4","5","6","8","9","10","11"]);for(const n of [1,2,3,7,12,13,14])assert.equal(a.roles[n],"skip",n);
+  assert.equal(X.decide({text:v,rows:[]}).genre,"entertainment");
+  for(const same of ["[注意] 夜の話です。\n私は山へ行った。\n","【題名】\n[1] 初め\n[1] 次\n","[公式](https://example.com)\n[公式](https://example.com)\n[別](https://example.com)\n[別](https://example.com)\n","あお：はい。\nみどり：いいえ。\n"])assert.equal(X.plainNames(same),same);
+  const b=X.analyze("あお：一。\nみどり：二。\nあお：三。\nみどり：四だと思って\n続きの言葉。\n");assert.equal(b.speech[5],null);assert.equal(b.roles[5],undefined); // 説明でない続きの行は、今までどおり読む
+});
+test("エンタメの話に、名前で怖いと分かる画像は選ばない",()=>{
+  const row={id:"IMG001",type:"image",file:"image/IMG001.jpg",name:"朽ちた教会",tags:"山;海",origin:"own",commercial:"yes",used_in:""},t="あお：山の話。\nみどり：海も山も好き。\nあお：山へ行く。\nみどり：海がいい。\n",img=rows=>X.decide({text:t,rows}).plan.scenes[0].image?.value;
+  assert.equal(img([row]),undefined);assert.equal(img([{...row,name:"青い海"}]),"IMG001");
 });

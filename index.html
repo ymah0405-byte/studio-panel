@@ -93,6 +93,20 @@ const placeRule=(()=>{let was=null,rule=null;return list=>{if(list!==was){was=li
   rule=parts.length?{names,re:new RegExp("(?:[一-龥ヶケ]{1,4}郡)?("+parts.join("|")+")(?![場画]|(?<=町)村)((?<=市)[一-龥々ヶ]{1,4}?区(?![画間切分別]))?","g")}:null}return rule}})();
 function hidePlaces(text,list){const r=placeRule(list);return r?text.replace(r.re,(m,name,ward)=>r.names.get(name)+(ward?"某区":"")):text}
 const placesIn=(text,list)=>{const r=placeRule(list),out=new Map();if(r)for(const m of text.matchAll(r.re))out.set(m[1],r.names.get(m[1]));return[...out]};
+// 「[めたん] セリフ」「【めたん】セリフ」の形を、「めたん：セリフ」にそろえる。2人以上が、2回以上ずつ話す時だけ。言葉は変えない
+const NAME_BOX=/^\s*(?:\*\*)?[\[［【〔<＜]\s*([^\s：:、。\[\]［］【】〔〕<>＜＞「」『』（）()！？!?#*・\-]{1,10})\s*[\]］】〕>＞](?:\*\*)?[：:]?[ \t　]*(?=\S)(?!\(https?:)/;
+function plainNames(text){
+  const lines=text.split("\n"),n=new Map();for(const l of lines){const m=l.match(NAME_BOX);if(m)n.set(m[1],(n.get(m[1])||0)+1)}
+  const who=new Set([...n].filter(x=>x[1]>=2).map(x=>x[0]));if(who.size<2)return text;
+  return lines.map(l=>{const m=l.match(NAME_BOX);return m&&who.has(m[1])?`${m[1]}：${l.slice(m[0].length)}`:l}).join("\n");
+}
+const PAUSE=/^[\[［【〔（(]\s*(?:間|ポーズ|沈黙|無音|暗転)[^\]］】〕）)]{0,8}[\]］】〕）)]$/,TITLE_LINE=/^(?:動画の?)?(?:タイトル|題名)案?\s*[0-9０-９]?\s*[：:]\s*(.{2,60})$/;
+// 掛け合いの最後のセリフの後ろに付いた、AIの説明が始まる行(無ければ-1)
+const AFTER_TALK=/ポイント|解説|意図|工夫|狙い|補足|^次は、|この(?:原稿|台本)|(?:ますか|ましょうか|でしょうか)[？?。]?$/;
+function tailFrom(lines,who){
+  const last=lines.findLastIndex(l=>{const m=l.match(SPEECH);return m&&who.has(m[1])}),rest=lines.map((l,i)=>[l,i]).filter(([l,i])=>i>last&&l);
+  return rest.length>=2&&rest.some(([l])=>/^[*＊・●\-]\s*\S/.test(l))&&AFTER_TALK.test(rest[0][0])||rest.length&&/(?:この(?:原稿|台本)|ご希望|必要であれば).*(?:ますか|ましょうか|でしょうか|ください)[？?。]?$/.test(rest[0][0])?rest[0][1]:-1;
+}
 function analyze(text,keepSide=false){
   const lines=splitLines(text).map(tidy),filled=lines.map((l,i)=>l?i:-1).filter(i=>i>=0);
   const names=new Map();
@@ -111,6 +125,8 @@ function analyze(text,keepSide=false){
     const l=lines[i];
     if(/^(#+\s*)?【/.test(l)&&!SPEECH.test(l)){title=cleanTitle(l).replace(/^【([^】]+)】$/,"$1");titleLine=i;break}
   }
+  if(titleLine<0)for(const i of filled.slice(0,10)){const m=lines[i].match(TITLE_LINE);if(m){title=cleanTitle(m[1]).replace(/^[「『](.+)[」』]$/,"$1");titleLine=i;break}}
+  const cutAt=dialogue?tailFrom(lines,who):-1;
   const f=filled[0];
   if(titleLine<0&&f!==undefined&&!dialogue&&filled.length>3&&lines[f].length<=30&&!/[。、…」：:]/.test(lines[f])&&!isHead(f)&&!isMemo(lines[f])&&lines[f+1]===""){title=cleanTitle(lines[f]);titleLine=f}
   const firstHead=filled.find(i=>i!==titleLine&&isHead(i)),tail=new Set(filled.slice(-3));
@@ -119,6 +135,8 @@ function analyze(text,keepSide=false){
     const l=lines[i],set=(r,g)=>{roles[i+1]=r;if(g)guessed.push(i+1)};
     if(!l){open=false;continue}
     if(i===titleLine){set("skip");continue}
+    if(cutAt>=0&&i>=cutAt){set("skip",true);continue}
+    if(PAUSE.test(l)){set("skip");continue}
     if(isHead(i)){side=SIDE_SECTION.test(l)&&!keepSide;after=SIDE_SECTION.test(l)?0:99;set(side?"skip":"heading");open=false;continue}
     after++;if(side)dropped+=l.length;
     if(side||URL_LINE.test(l)||isMemo(l)){set("skip");continue}
@@ -257,8 +275,11 @@ const usedCount=r=>(r.used_in||"").split(";").filter(Boolean).length;
 const MOOD_WORDS={怖い:/^(不気味|不穏|恐怖|恐い|こわい|ホラー|怪談|暗い|不吉|ダーク)$/,楽しい:/^(明るい|陽気|コミカル|ほのぼの|かわいい|ポップ|元気)$/,切ない:/^(悲しい|哀しい|寂しい|しんみり|感動)$/,不思議:/^(神秘的?|幻想的?|ミステリアス|ミステリー)$/};
 const moodTag=t=>Object.keys(MOOD_WORDS).find(k=>MOOD_WORDS[k].test(t))||t;
 const tagsOf=r=>(r.tags||"").split(";").map(canon).map(moodTag).filter(Boolean);
+// 雰囲気のタグが無くても、名前で怖いと分かる画像
+const DARK=/朽ち|廃墟|廃屋|廃病院|廃校|心霊|幽霊|呪|怪談|墓|不気味|血/;
 function scoreAsset(r,counts,genre){
   const tags=tagsOf(r),mood=MOOD[genre];
+  if(r.type==="image"&&mood&&mood!=="怖い"&&!tags.includes(mood)&&DARK.test([r.name,...tags].join(" ")))return -1;
   if(mood&&tags.some(t=>MOODS.includes(t))&&!tags.includes(mood))return -1;
   let s=0;for(const t of new Set(tags))if(counts.has(t))s+=({場所:3,時間:1.5,物:1.5}[KIND_OF.get(t)]||2)*Math.min(2,1+counts.get(t)/6);
   return s;
@@ -1207,6 +1228,7 @@ let S=null; // 話が分かれた台本 {text,list,title,seconds}
 async function oldWorks(){const out=[];for(const id of workIds()){const old=await read(`projects/${id}/script.txt`);out.push({id,old,s:spoken(old||"")})}return out}
 const draft=(text,more={})=>({id:"",isNew:true,text,plan:null,title:"",titleBy:"auto",genre:"",genreBy:"auto",extra:[],dirty:true,status:"未保存",...more});
 async function startFrom(text,whole=false,source=""){
+  text=plainNames(text);
   if(!analyze(text).lines.some(l=>l))throw new Error("台本を貼り付けてください。");
   if(text.length>60000)throw new Error("台本が長すぎます(6万文字まで)。");
   say("過去の台本と比べています…");await refresh();await loadTables();
@@ -1436,7 +1458,7 @@ views.tidy=()=>{
     el("h2","","1. Geminiに貼る"),btn("指示文をコピー","btn",()=>{if(!src.value.trim())throw new Error("メモを入力してください。");return copy(prompt(),ask)}),el("details","card",el("summary","","指示文を見る"),ask),
     el("h2","","2. 返事を貼り戻す"),out);
   const use=async()=>{
-    const v=cleanReply(out.value);if(!v.trim())throw new Error("Geminiの返事を貼り付けてください。");
+    const v=plainNames(cleanReply(out.value));if(!v.trim())throw new Error("Geminiの返事を貼り付けてください。");
     if(v.trim()===prompt().trim()||v.startsWith("次のメモから")||/^次の台本[にを]/.test(v))throw new Error("指示文が貼られています。Geminiの返事を貼り付けてください。");
     if(talk&&analyze(v).form!=="dialogue")throw new Error("「名前：セリフ」の形の行が見つかりません。Geminiの返事を、全部貼り付けてください。");
     if(mark||edit){
@@ -2165,7 +2187,7 @@ views.script=()=>{
   put(topBar("台本を直す",mask(D.title)));
   if(D.posted){t.readOnly=true;put(el("p","s","投稿済みの作品なので、台本は変えられません。直した台本で作る時は、ホームの「台本を貼り付ける」から新しい作品にしてください。"),t);foot(btn("戻る","btn2",()=>history.back()));return}
   t.oninput=()=>{if(t.value===now)delete D.typing;else D.typing=t.value;draw()};
-  const apply=()=>{const v=t.value;if(v===now){delete D.typing;return""}
+  const apply=()=>{const v=plainNames(t.value);if(v===now){delete D.typing;return""}
     if(!analyze(v).lines.some(l=>l))throw new Error("台本が空です。");if(v.length>60000)throw new Error("台本が長すぎます(6万文字まで)。");
     const lost=changeText(v);return`台本を直しました。${lost?`文が無くなった所の音を${lost}つ外しました。`:""}`};
   put(el("p","s","直した後も、画像や音など手で変えた所は引き継ぎます。伏せ字とピー音は、動画を作る時に自動で付きます。"+(themeOf(D.genre).hide_places&&places.length?"市区町村や都道府県の名前は、動画では「N市」のように伏せます。":"")),count,t,
