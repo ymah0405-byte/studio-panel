@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -578,4 +578,19 @@ test("話のくじ: 同じ番号なら同じ結果。振れ幅の数を守り、
   const past=X.drawTales({seed:3}).map(x=>({text:"",memo:`お題\n\n【決めた事】\n話の型: ${x.kind}\nくじ: ${X.lotLine(x)}`}));assert.equal(X.lotOf(past[0].memo).場所,X.drawTales({seed:3})[0].場所);assert.equal(X.lotOf("くじ: a | b"),null);
   for(let seed=1;seed<20;seed++)for(const x of X.drawTales({seed,count:2,past}))for(const y of past)assert.ok(X.lotSame(x,X.lotOf(y.memo))<=2);
   const lot=X.drawTales({seed:9})[0],q=X.talePrompt({theme:X.lotTheme(lot),p:{who:"",end:"dearu",sex:"",me:""},lot,kind:lot.kind});for(const w of [`場所: ${lot.場所}`,`全体の${lot.山場}%`,"現実に起こらない事は、話全体で1つだけ"])assert.ok(q.includes(w),w);
+});
+test("5本まとめて作る: 語り手を重ねず、番号の付いた指示文にする",()=>{
+  const l=X.drawBatch({seed:4});assert.deepEqual(J(l.map(x=>x.no)),[1,2,3,4,5]);assert.equal(new Set(l.map(x=>x.p.who)).size,5);l[1].real="蛇口が濡れている";
+  const q=X.batchPrompt(l,10);for(const x of l)assert.ok(q.includes(`■ ${x.no}本目`)&&q.includes(x.p.who)&&q.includes(x.lot.場所));assert.match(q,/自然に入れる: 蛇口/);assert.ok(!X.batchPrompt(l.slice(2),10).includes("■ 1本目"));
+  const f=X.batchFix([{...l[1],text:"夜だった。",todo:["短すぎる"]}],10);assert.match(f,/■ 2本目/);assert.match(f,/・短すぎる/);assert.match(f,/夜だった。/);
+  assert.deepEqual(J(X.splitBatch(q)),[]);
+});
+test("5本まとめて作る: 返事を番号で分け、途中で切れた台本と書き直しを見分ける",()=>{
+  const r=J(X.splitBatch("はい、作ります。\n**【1本目ここから】**\n【朝の道】\n歩いた。\n**【1本目ここまで】**\n\n---\n【２本目ここから】\n夜だった。\n続き\n【2本目ここから】\n夜だった。\n誰もいない。\n【2本目ここまで】\n【3本目ここから】\n途中"));
+  assert.deepEqual(r.map(x=>[x.no,x.done]),[[1,true],[2,true],[3,false]]);assert.equal(r[0].text,"【朝の道】\n歩いた。\n");assert.match(r[1].text,/誰もいない/);assert.ok(!/続き/.test(r[1].text));
+  assert.deepEqual(J(X.splitBatch("【1本目ここから】\n全部。\n【1本目ここまで】\n【1本目ここから】\n半分")).map(x=>[x.text.trim(),x.done]),[["全部。",true]]);
+});
+test("5本まとめて作る: 同じ話の書き直しは似すぎ、別の話は似ていないと見る",()=>{
+  const mk=(a,b)=>Array.from({length:40},(_,i)=>`${a[i%8]}と${a[(i*3+1)%8]}${b[(i*5+(i>>3))%5]}。`).join("\n"),x=mk("古い倉庫 台車 伝票 休憩所 段ボール 検品台 作業灯 裏口".split(" "),["の音が止まった","を閉め忘れた","に札が付いていた","だけ冷えている","は昨日と逆だ"]),y=x.replace(/止まった/g,"消えていた"),z=mk("改札口 切符 時刻表 待合室 売店 跨線橋 傘立て 線路".split(" "),["へ急ぐ人がいる","を母が見ていた","が夕方に濡れた","から声がする","には誰も座らない"]);
+  assert.ok(X.alike(x,y)>=X.ALIKE);assert.ok(X.alike(x,z)<X.ALIKE);assert.equal(X.alike("短い。","短い。"),0);
 });
