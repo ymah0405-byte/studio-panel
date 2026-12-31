@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -535,7 +535,7 @@ test("ありきたりを防ぐ: よくある型、同じ見出しの流れ、過
 });
 test("ありきたりを防ぐ: 指示文に、種・型・実体験・使わない型を入れる。お題にある型は禁止しない",()=>{
   const p={who:"",end:"dearu",sex:"",me:""},a=X.talePrompt({theme:"鏡に知らない人が映る",p,kind:"記録で進む",seed:"鏡の中だけ時計が進む",real:"祖父の時計"});
-  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 仕事の日誌","自然に入れる: 祖父の時計","最後の1文は、必ずその種で終える","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
+  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 仕事の日誌","自然に入れる: 祖父の時計","最後に置く事実も、その種に関わる物にする","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
   const ban=a.match(/よくある型は使わない: (.*)/)[1];assert.ok(!ban.includes("鏡に映る"));assert.ok(ban.includes("非通知の電話"));
   assert.match(X.talePrompt({theme:"夜",p}),/「おかしな事実」を1つ決め/);
   const b=X.polishPrompt({source:"夜。",p,stock:["鏡に映る"],seed:"時計"});assert.match(b,/よくある型になっている。.*: 鏡に映る/);assert.match(b,/この話だけの種: 時計/);assert.ok(!X.polishPrompt({source:"夜。",p,scare:false,stock:["鏡に映る"]}).includes("鏡に映る"));
@@ -603,7 +603,7 @@ test("「#」が消えた返事: 語り手と見出しの印を付け直す。�
 });
 test("怖さ: 自己紹介の書き出しと、意味をまとめる文を見つける",()=>{
   const a=t=>X.analyze(t);
-  assert.ok(X.selfIntro(a("# 語り手: 男\n## 朝\n私は今年で五十になります。\n棚を数えた。")));assert.ok(!X.selfIntro(a("## 朝\n棚の数が、昨日より1つ多かった。")));
+  assert.ok(X.selfIntro(a("# 語り手: 男\n## 朝\n私は今年で五十になります。\n倉庫で働いています。\n二十年目です。\n棚を数えた。")));assert.ok(!X.selfIntro(a("## 朝\n私は今年で五十になります。\n倉庫で働いています。\n棚の数が、昨日より1つ多かった。")));assert.ok(!X.selfIntro(a("## 朝\n棚の数が、昨日より1つ多かった。")));
   for(const t of ["これで、すべてが繋がりました。","私はようやく気づいたのです。"])assert.ok(X.SPELL.test(t),t);
   for(const t of ["棚は、また1つ増えていた。","全部で六段ある。"])assert.ok(!X.SPELL.test(t),t);
 });
@@ -624,4 +624,15 @@ test("怪談の画像: 話に出てこない建物や、食べ物だけの画像
   assert.deepEqual(pics("## 台所\n夜、アパートの台所に立った。寿司と寿司の皿が並んでいた。\n怖い影が見えた。"),[""]);
   assert.deepEqual(pics("## 丘\n夜、聖堂の扉の前に立った。\n誰もいない。"),["IMG001"]);
   assert.equal(J(X.decide({text:Array.from({length:6},(_,i)=>`${i%2?"甲":"乙"}：寿司がおいしいですね。`).join("\n"),genre:"entertainment",rows}).plan.scenes[0].image.value),"IMG002");
+});
+test("つまらない所: 場所の説明の書き出し、だるい日常、自分が変だった落ちを見つける",()=>{
+  assert.ok(X.placeIntro(X.analyze("## 倉庫\n倉庫は築二十年です。\n外壁は白く、棚が八段あります。\n棚を数えた。")));assert.ok(!X.placeIntro(X.analyze("## 倉庫\n棚の数が合わないはずなのに、紙には丸があった。\n倉庫は築二十年です。\n外壁は白い。")));
+  for(const t of ["ずれていたのは私の方だった。","全部、夢だった。"])assert.ok(X.SELF_TWIST.test(t),t);for(const t of ["棚は私の方へ傾いていた。","夢の中で棚を見た。"])assert.ok(!X.SELF_TWIST.test(t),t);
+  const odd="棚の奥で物音がした。\n誰もいない通路の札が1枚減っていた。\n".repeat(12),f=e=>{const r=X.decide({text:odd+e+"札は今も1枚足りない。",genre:"horror"});return X.fearOf(r.a,r.flat)},rate=(x,k)=>x.cools.find(c=>c.key===k).rate;
+  assert.equal(rate(f(""),"dull"),1);assert.ok(!X.LIVING.test("休憩室の掃除道具入れが開いた。"));const slow=f("昼に弁当を食べた。\n夕方に洗濯をして、テレビをつけた。\n".repeat(4));assert.ok(rate(slow,"dull")<0.9);assert.ok(slow.score<f("").score);
+  assert.ok(rate(f("おかしかったのは、私の方だった。\n"),"self")<0.9);
+});
+test("怪談の指示文: 日常で字数を埋めさせず、30秒以内におかしな事を出させる",()=>{
+  const l=X.drawBatch({seed:7}),lot=l[0].lot;for(const q of [X.batchPrompt(l,10),X.talePrompt({theme:"倉庫",p:l[0].p,lot,kind:lot.kind}),X.polishPrompt({source:"棚を数えた。",p:l[0].p})]){assert.ok(!/描写を全体の6割|ずれていたのは語り手/.test(q));assert.match(q,/30秒\(150字\)までに出す/);assert.match(q,/後で意味が変わる物だけ/);assert.match(q,/前に出た何気ない物/)}
+  for(let seed=1;seed<30;seed++)for(const x of X.drawTales({seed}))assert.ok(x.違和感*15<=150);
 });
