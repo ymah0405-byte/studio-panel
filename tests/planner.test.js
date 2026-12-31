@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -606,4 +606,22 @@ test("怖さ: 自己紹介の書き出しと、意味をまとめる文を見つ
   assert.ok(X.selfIntro(a("# 語り手: 男\n## 朝\n私は今年で五十になります。\n棚を数えた。")));assert.ok(!X.selfIntro(a("## 朝\n棚の数が、昨日より1つ多かった。")));
   for(const t of ["これで、すべてが繋がりました。","私はようやく気づいたのです。"])assert.ok(X.SPELL.test(t),t);
   for(const t of ["棚は、また1つ増えていた。","全部で六段ある。"])assert.ok(!X.SPELL.test(t),t);
+});
+test("設計書を合わせる: 片方だけの変更は両方残し、両方が変えた所は知らせる",()=>{
+  const v=(value,by="auto")=>({value,by}),base={version:1,scenes:[{line:1,name:"朝"},{line:5,name:"夜",image:v("IMG001")}],tags:v(["夜"]),bgm:v("BGM001"),sounds:[]},J=x=>JSON.parse(JSON.stringify(x));
+  const mine=J(base),their=J(base);mine.bgm=v("BGM002","manual");their.scenes[0].image=v("IMG009");their.tags=v(["朝"]);
+  let r=J(X.mergePlan(base,mine,their));assert.deepEqual(r.clash,[]);assert.equal(r.plan.bgm.value,"BGM002");assert.equal(r.plan.scenes[0].image.value,"IMG009");assert.equal(r.plan.scenes[1].image.value,"IMG001");assert.deepEqual(r.plan.tags.value,["朝"]);
+  mine.scenes[0].image=v("IMG003","manual");their.bgm=v("BGM005");r=J(X.mergePlan(base,mine,their));assert.deepEqual(r.clash.sort(),["bgm","scenes"]);assert.equal(r.plan.scenes[0].image.value,"IMG003");assert.equal(r.plan.bgm.value,"BGM002");
+  const m2=J(base),t2=J(base);t2.sounds=[{line:3,asset:v("SE001")}];assert.deepEqual(J(X.mergePlan(base,m2,t2)).clash,[]);assert.deepEqual(J(X.mergePlan(base,m2,t2,true)).clash,["sounds"]);
+  assert.deepEqual(J(X.mergePlan(base,base,{...J(base),tags:{by:"auto",value:["夜"]}})).clash,[]);
+});
+test("同じ名前の関数が2つ無い(後の方が、黙って前を消すため)",()=>{
+  const names=[...fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8").matchAll(/^(?:async )?function \*?([\w$]+)/gm)].map(m=>m[1]);
+  assert.ok(names.length>50);assert.deepEqual(names.filter((n,i)=>names.indexOf(n)!==i),[]);
+});
+test("怪談の画像: 話に出てこない建物や、食べ物だけの画像を自動で入れない",()=>{
+  const im=(id,name,tags)=>({id,type:"image",origin:"own",name,tags,used_in:"",commercial:"yes"}),rows=[im("IMG001","山奥の聖堂","教会;自宅;夜;怖い"),im("IMG002","寿司","寿司")],pics=t=>J(X.decide({text:t,genre:"horror",rows}).plan.scenes.map(s=>s.image?.value||""));
+  assert.deepEqual(pics("## 台所\n夜、アパートの台所に立った。寿司と寿司の皿が並んでいた。\n怖い影が見えた。"),[""]);
+  assert.deepEqual(pics("## 丘\n夜、聖堂の扉の前に立った。\n誰もいない。"),["IMG001"]);
+  assert.equal(J(X.decide({text:Array.from({length:6},(_,i)=>`${i%2?"甲":"乙"}：寿司がおいしいですね。`).join("\n"),genre:"entertainment",rows}).plan.scenes[0].image.value),"IMG002");
 });

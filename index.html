@@ -334,8 +334,16 @@ function scoreAsset(r,counts,genre){
 function rankImages(rows,counts,genre){
   return rows.map(r=>({r,s:scoreAsset(r,counts,genre)})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s||usedCount(a.r)-usedCount(b.r));
 }
-function pickImage(rows,counts,genre,busy){
-  const ranked=rankImages(rows.filter(usable),counts,genre).map(x=>({...x,s:x.s-(busy.get(x.r.id)||0)*1.5-usedCount(x.r)*0.1})).sort((a,b)=>b.s-a.s);
+// 怪談で、自動では入れない画像。写っている建物が話に出てこない物(台所の場面に聖堂など)と、場所も時間も怖さも無い物(食べ物など)
+// 合わない画像が1枚あるだけで冷めるので、無いままにして、足りない画像として探す
+const BUILT=["教会","寺","神社","病院","学校","駅","旅館","店","トンネル","小屋","エレベーター","食堂","浴場","台所","井戸","駐車場","自宅"];
+function misfit(r,story){
+  const tags=tagsOf(r),named=[...tagCounts(r.name||"").keys()].filter(t=>BUILT.includes(t)),seen=named.length?named:tags.filter(t=>BUILT.includes(t));
+  if(seen.length&&!seen.some(t=>story.has(t)))return true;
+  return !tags.includes("怖い")&&!tags.some(t=>["場所","時間"].includes(KIND_OF.get(t))||GENERAL.test(t));
+}
+function pickImage(rows,counts,genre,busy,story=counts){
+  const ranked=rankImages(rows.filter(r=>usable(r)&&!(genre==="horror"&&misfit(r,story))),counts,genre).map(x=>({...x,s:x.s-(busy.get(x.r.id)||0)*1.5-usedCount(x.r)*0.1})).sort((a,b)=>b.s-a.s);
   if(ranked[0]&&ranked[0].s>=2)return{id:ranked[0].r.id,generic:false};
   const all=ranked.filter(x=>tagsOf(x.r).some(t=>GENERAL.test(t))),talk=all.find(x=>forTalk(x.r)),general=talk||all[0];
   return general?{id:general.r.id,generic:!talk}:null;
@@ -568,14 +576,14 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   const all=a.lines.filter((_,i)=>isBody(a.lines,flat,i+1)).map(speechText).join("\n"),scary=(all.match(/怪|霊|呪|気味|血|死|闇|影|恐|怖|悪寒|異様|幽|不気味/g)||[]).length;
   genre=genre||(a.form==="dialogue"?"entertainment":"horror");
   a.lines=a.lines.map(l=>veil(l,genre));a.title=veil(a.title,genre);
-  const talk=a.form==="dialogue",scenes=buildScenes(a.lines,flat,extra,talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),generic=[];
+  const talk=a.form==="dialogue",scenes=buildScenes(a.lines,flat,extra,talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),story=tagCounts(all),generic=[];
   // 台本が同じなら行で、台本が変わった時は場面の名前で、人が選んだ画像を引き継ぐ(途中に切れ目を足しても、画像がずれない)
   const own=(old.scenes||[]).filter(s=>isManual(s.image)),before=new Map(scenes.map(s=>[s.name,own.find(o=>byLine?o.line===s.line:o.name===s.name)?.image]).filter(x=>x[1]));
   for(const image of before.values())busy.set(image.value,1);
   for(const s of scenes){
     if(before.has(s.name)){s.image=before.get(s.name);continue}
     if(hasFile(s.name))continue; // 作品フォルダなどに同じ名前の画像がある
-    const got=pickImage(images,tagCounts(s.name+s.body.map(n=>a.lines[n-1]).join("\n")),genre,busy);
+    const got=pickImage(images,tagCounts(s.name+s.body.map(n=>a.lines[n-1]).join("\n")),genre,busy,story);
     if(got){s.image=auto(got.id);busy.set(got.id,(busy.get(got.id)||0)+1);if(got.generic)generic.push(s.name)}
   }
   const t=titles(a,flat,genre,rules);
@@ -877,6 +885,19 @@ const ALIKE=0.12;
 function alike(a,b){
   const g=t=>{const s=new Set(),c=t.replace(/[^一-龥ぁ-んァ-ヶー]/g,"");for(let i=0;i+5<=c.length;i++)s.add(c.slice(i,i+5));return s};let p=g(a),q=g(b),n=0;if(p.size>q.size)[p,q]=[q,p];
   if(p.size<100)return 0;for(const x of p)if(q.has(x))n++;return n/p.size;
+}
+// 開いた後に、別の所で設計書が変わっていた時に合わせる。片方だけが変えた項目はそれを使い、両方が変えた項目は clash に入れて自分の方を残す
+// moved は、自分が台本を直した時。行番号がずれるので、行番号で決めた項目は合わせない
+const PLAN_ANY=["post_title","channel","orientation","bgm","intro","tags","series","narrator","thumb","soften_off","opening_off"];
+function mergePlan(base,mine,theirs,moved){
+  const same=(a,b)=>{const f=x=>Array.isArray(x)?x.map(f):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,f(x[k])]):x;return JSON.stringify(f(a))===JSON.stringify(f(b))},plan={...mine},clash=[];
+  for(const k of new Set([...Object.keys(base),...Object.keys(theirs)])){
+    if(["version","script_sha","scenes"].includes(k)||same(theirs[k],base[k])||same(theirs[k],mine[k]))continue;
+    if(!same(mine[k],base[k])||moved&&!PLAN_ANY.includes(k))clash.push(k);else if(theirs[k]===undefined)delete plan[k];else plan[k]=theirs[k]}
+  const at=(p,s)=>(p.scenes||[]).find(x=>x.name===s.name),cut=p=>(p.scenes||[]).map(s=>[s.line,s.name]);
+  if(!same(cut(base),cut(theirs))){if(!same(cut(mine),cut(theirs)))clash.push("scenes")}
+  else plan.scenes=(mine.scenes||[]).map(s=>{const b=at(base,s)?.image,t=at(theirs,s)?.image;if(!at(base,s)||same(t,b)||same(t,s.image))return s;if(!same(s.image,b)){clash.push("scenes");return s}const {image,...rest}=s;return t?{...rest,image:t}:rest});
+  return{plan,clash:[...new Set(clash)]};
 }
 function splitBatch(text){
   const out=new Map();let now=null;const keep=done=>{if(now&&now.lines.some(l=>l.trim())){const t=plainNames(cleanReply(now.lines.join("\n"))),was=out.get(now.no);if(!was||done||!was.done)out.set(now.no,{no:now.no,text:t,done})}now=null};
@@ -1784,6 +1805,7 @@ async function openWork(id){
   if(text===null)throw new Error("台本が見つかりません。");
   const w=works.rows.find(r=>r.id===id)||{},raw=await read(planOf(id)),picks=JSON.parse(await read(base+"assets.json")||"{}");
   D={id,isNew:false,text,title:(await read(base+"title.txt")||"").trim(),titleBy:"manual",genre:(await read(base+"theme.txt")||"").trim()||"horror",genreBy:"manual",extra:[],dirty:false};
+  D.base={script:text,plan:raw,title:D.title};
   const plan=raw?JSON.parse(raw):null,fresh=plan&&plan.script_sha===await sha256(await bytesOf(base+"script.txt"));
   if(plan){
     plan.sounds=plan.sounds||[];plan.roles=plan.roles||{};D.plan=plan;
@@ -1829,6 +1851,28 @@ async function becomeUpdate(){
   if(D.posted)throw new Error("投稿済みの作品は、台本を差し替えられません。");
   changeText(text);show();say(`「${s.title}」の更新に変えました。手で直した所は引き継いでいます。`);
 }
+// 開いた後に、ほかの端末や自動の作業で変わった所を、消さずに合わせる。両方で変えていたら聞く
+async function withOthers(id,o){
+  const b=o.base;if(!b)return null;
+  const [script,raw,title]=[await read(`projects/${id}/script.txt`),await read(planOf(id)),((await read(`projects/${id}/title.txt`))||"").trim()];
+  if(title&&title!==b.title&&o.title.trim()===b.title)o.title=title;
+  let clash=script!==b.script&&script!==o.text,plan=null;
+  if(raw&&raw!==b.plan&&!clash){if(!b.plan)clash=true;else{const m=mergePlan(JSON.parse(b.plan),o.plan,JSON.parse(raw),o.text!==b.script);plan=m.plan;clash=m.clash.length>0}}
+  if(clash&&!confirm("この作品は、開いた後に別の所で変わっています。\n\nOK: この画面の内容で上書きする\nキャンセル: 保存しない"))throw new Error("保存していません。ホームから作品を開き直すと、新しい内容が出ます。");
+  return plan;
+}
+// 保存していない作品を、画面が隠れた時にこの端末へ残す。スマホがタブを閉じても、続きから直せる
+const readLeft=()=>{try{return JSON.parse(localStorage.getItem("studio-left"))}catch(e){return null}},dropLeft=()=>{try{localStorage.removeItem("studio-left")}catch(e){}};
+function keepLeft(){
+  if(!D||!(D.dirty||D.isNew||D.typing!==undefined))return;
+  const {r,seen,similar,next,...x}=D;try{localStorage.setItem("studio-left",JSON.stringify({repo:cfg.repo,work:x}))}catch(e){say("この端末の空きが足りず、下書きを残せませんでした。先に保存してください。",true)}
+}
+async function openLeft(){
+  const x=readLeft();if(!x)return;await sure();
+  D=x.work;if(!D.isNew&&!tree.has(`projects/${D.id}/script.txt`)){D=null;dropLeft();show();throw new Error("元の作品が見つかりません。")}
+  if(D.plan)useSaved();else redo();D.dirty=true;go("work");say("保存していない続きを開きました。");
+}
+const pasteKey="studio-paste",keepPaste=t=>{try{t?localStorage.setItem(pasteKey,t):localStorage.removeItem(pasteKey)}catch(e){}};
 async function saveAll(list){
   for(const w of list){
     if(!themes[w.genre])throw new Error(`ジャンル「${genreName(w.genre)}」の設定がまだありません。`);
@@ -1843,17 +1887,18 @@ async function saveAll(list){
       let w=t.rows.find(r=>r.id===id);
       if(!w){w={...Object.fromEntries(WORK_COLS.map(c=>[c,""])),id,created:today(),status:"準備中"};t.rows.push(w)}
       if(w.posted&&await read(`projects/${id}/script.txt`)!==o.text)throw new Error("投稿済みの作品は、台本を差し替えられません。");
+      const shown=o.isNew?null:await withOthers(id,o);
       Object.assign(w,{title:o.title.trim(),genre:o.genre,channel:o.plan.channel?.value||"",series:o.plan.series||""});
-      const plan={...o.plan,version:1,script_sha:await sha256(utf8(o.text))};
+      const plan={...shown||o.plan,version:1,script_sha:await sha256(utf8(o.text))};
       if(plan.form==="dialogue")for(const [name,x] of Object.entries(castOf(plan)))if(!known[name]){known[name]=x;added=true}
-      Object.assign(files,{[`projects/${id}/script.txt`]:o.text,[`projects/${id}/title.txt`]:o.title.trim()+"\n",[`projects/${id}/theme.txt`]:o.genre+"\n",[planOf(id)]:JSON.stringify(plan,null,1)+"\n"});
+      Object.assign(files,{[`projects/${id}/script.txt`]:o.text,[`projects/${id}/title.txt`]:o.title.trim()+"\n",[`projects/${id}/theme.txt`]:o.genre+"\n",[planOf(id)]:JSON.stringify(plan,null,1)+"\n"});o.next={script:o.text,plan:JSON.stringify(plan,null,1)+"\n",title:o.title.trim(),put:shown};
       if(o.memo&&!tree.has(`projects/${id}/memo.txt`))files[`projects/${id}/memo.txt`]=o.memo;
     }
     if(added)files["library/speakers.json"]=JSON.stringify(known,null,1)+"\n";
     return{...files,"brain/works.csv":toCsv(t)};
   });
-  list.forEach((o,k)=>{o.id=ids[k];o.isNew=false;o.dirty=false;delete o.newText;o.similar=null;o.titleBy=o.genreBy="manual";if(o.status==="未保存")o.status="準備中"});
-  await loadTables();say("保存しました。");
+  list.forEach((o,k)=>{const {put,...base}=o.next;o.base=base;delete o.next;if(put)o.plan=put;o.id=ids[k];o.isNew=false;o.dirty=false;delete o.newText;o.similar=null;o.titleBy=o.genreBy="manual";if(o.status==="未保存")o.status="準備中"});
+  dropLeft();await loadTables();say("保存しました。");
 }
 const save=()=>saveAll([D]);
 const touch=()=>{D.dirty=true};
@@ -2080,7 +2125,8 @@ async function rename(id,title){
 views.home=async()=>{
   put(logo());
   if(!cfg.token||!tree.size){put(el("p","s","はじめに、設定で接続してください。"),btn("設定を開く","btn",()=>go("settings")));return}
-  const start=btn("","paste",()=>go("paste"));start.append(icon("paste"),el("span","",el("b","","台本を貼り付ける"),el("small","","題名・画像・タグまで自動で決めます")));put(start,runCard());if(themes.horror)put(btn(B?.items?.length?"怪談の5本作りの続き ›":"怪談を5本まとめて作る ›","link",()=>go("batch")));
+  const start=btn("","paste",()=>go("paste"));start.append(icon("paste"),el("span","",el("b","","台本を貼り付ける"),el("small","","題名・画像・タグまで自動で決めます")));put(start,runCard());const left=readLeft();
+  if(left?.repo===cfg.repo&&left.work&&!(D&&(D.dirty||D.isNew)&&D.text===left.work.text))put(el("div","card",el("b","","保存していない作品があります"),el("small","",mask(left.work.title||"無題")),el("div","two",btn("消す","btn2",()=>{if(!confirm("保存していない内容を消しますか？"))return;dropLeft();show()}),btn("続きを開く","btn",openLeft))));if(themes.horror)put(btn(B?.items?.length?"怪談の5本作りの続き ›":"怪談を5本まとめて作る ›","link",()=>go("batch")));
   const genres=[...new Set(works.rows.map(r=>r.genre).filter(Boolean))].sort((a,b)=>genreAt(a)-genreAt(b));
   put(chips([["all","すべて"],...genres.map(g=>[g,genreName(g)]),["posted","投稿済み"]],filter,v=>{filter=v;show()}));
   const ids=workIds(),rows=[...ids.map(id=>works.rows.find(r=>r.id===id)||{id,title:id,status:"準備中",genre:""})].reverse()
@@ -2098,10 +2144,10 @@ views.home=async()=>{
 };
 views.paste=()=>{
   const t=el("textarea");t.placeholder="ここに台本を貼り付け";let busy=false;
-  const run=async()=>{if(busy)return;busy=true;try{await startFrom(t.value)}finally{busy=false}};
+  const run=async()=>{if(busy)return;busy=true;try{await startFrom(t.value);keepPaste("")}finally{busy=false}};t.oninput=()=>keepPaste(t.value);try{t.value=localStorage.getItem(pasteKey)||""}catch(e){}
   put(topBar("台本を貼り付け","貼ると、新規か作成済みかを調べて自動で決めます"),t,
     T?.source&&btn("整えている途中の台本があります ›","link",()=>go("tidy")),btn("お題やメモから台本を作る ›","link",()=>{T={mode:"write",source:t.value.trim()||T?.source||""};keepT();go("tidy")}),
-    P?.source?btn("磨いている途中の台本があります ›","link",()=>go("polish")):btn("怪談の台本を磨く(怖さの目安を出します) ›","link",()=>{const v=plainNames(t.value);if(!v.trim())throw new Error("台本を貼り付けてから押してください。");if(analyze(v).form==="dialogue")throw new Error("掛け合いの台本です。「自動で決める」で開き、「台本を直す」の「キャラ設定に合わせて直してもらう」を使ってください。");startPolish(v)}));
+    P?.source?btn("磨いている途中の台本があります ›","link",()=>go("polish")):btn("怪談の台本を磨く(怖さの目安を出します) ›","link",()=>{const v=plainNames(t.value);if(!v.trim())throw new Error("台本を貼り付けてから押してください。");if(analyze(v).form==="dialogue")throw new Error("掛け合いの台本です。「自動で決める」で開き、「台本を直す」の「キャラ設定に合わせて直してもらう」を使ってください。");keepPaste("");startPolish(v)}));
   t.onpaste=()=>setTimeout(()=>guard(run));foot(btn("自動で決める","btn",run));t.focus();
 };
 // ---- 画面: 台本を整える(Gemini) ----
@@ -3531,6 +3577,7 @@ views.alias=()=>{
 // ---- 始まり ----
 paint();
 for(const b of $("nav").children)b.onclick=()=>go(b.dataset.v);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)keepLeft()});addEventListener("pagehide",keepLeft);
 onpopstate=show;onbeforeunload=e=>{if(D?.dirty||D?.typing!==undefined)e.preventDefault()};
 try{cfg=JSON.parse(localStorage.getItem("studio"))||{}}catch(e){cfg={}}
 history.replaceState({name:"home"},"");
