@@ -377,7 +377,9 @@ test("無料画像を探す言葉: 場所と時間を英語にし、手がかり
   const d=X.stockWords([{ja:"廃病院",en:"abandoned hospital"},{ja:"夜",en:"dark night"}]),x=(place,time="",things=[])=>({place,time,sky:"",things});
   assert.deepEqual(J(X.stockQuery(x("旅館の廊下","夜"),"",X.stockWords([]))),{words:["japanese inn corridor night","corridor"],tags:["廊下","旅館","夜"]});
   assert.deepEqual(J(X.stockQuery(x("病院","夜"),"廃病院に入った",d)),{words:["abandoned hospital dark night","abandoned hospital"],tags:["廃病院","夜"]});
-  assert.deepEqual(J(X.stockQuery(x("","夜"),"何も無い",d)),{words:[],tags:[]});assert.deepEqual(J(X.stockQuery(x("","",["人形"]),"",d).words),["doll"]);
+  assert.deepEqual(J(X.stockQuery(x("","夜"),"何も無い",d)),{words:[],tags:[]});
+  // 食べ物は、場所の手がかりが無い時か、掛け合いで何度も出る時だけ使う
+  assert.deepEqual(J(X.stockQuery(x("",""),"寿司の話。寿司とコーヒー",d)),{words:["sushi"],tags:["寿司"]});assert.deepEqual(J(X.stockQuery(x("病院","夜"),"寿司を食べた",d).tags),["病院","夜"]);assert.deepEqual(J(X.stockQuery(x("海","朝"),"寿司。寿司。寿司。",d,true).words),["sushi"]);assert.deepEqual(J(X.stockQuery(x("海","朝"),"寿司。寿司。寿司。",d,false).tags),["海","朝"]);assert.deepEqual(J(X.stockQuery(x("","",["人形"]),"",d).words),["doll"]);
   assert.equal(X.progressOf({wf:"stock",work:"ep001",at:0,steps:[{name:"画像を探す",at:1}]},2000).label,"Pixabayで画像を探しています");
 });
 test("[名前] の形の掛け合い: 名前だけをそろえ、前後の説明と[間]は読まない",()=>{
