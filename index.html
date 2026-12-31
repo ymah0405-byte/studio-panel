@@ -741,7 +741,7 @@ function coolOf(a,all,list,told){
   return[["stock","ありきたり",low(1-Math.max(0,c-1)*0.06-(staged?0.12:0),0.6),"よくある型は1つまで。種明かしへ順番に進む流れをやめる"],
     ["unreal","ありえない表現",low(1-un*0.08,0.6),"おかしな事は、話全体で1つだけにする。血、怪物、光、体の派手な変化は見せず、気配で止める"],
     ["loud","露骨な怖がらせ",low(1-loud,0.6),"「怖い」「恐怖」などの言葉、「！」「…」、「まるで〜のように」を消し、見た事と聞いた事だけを書く"],
-    ["told","説明しすぎ",low(1.03-told*1.4-Math.max(0,list.filter(x=>SPELL.test(x.t)).length-1)*0.06,0.5),"正体、原因、昔の出来事の説明を消す。分からない事は、分からないまま残す"],
+    ["told","説明しすぎ",low(1.03-told*1.4-Math.max(0,list.filter(x=>SPELL.test(x.t)).length-1)*0.06,0.5),"怪異の正体や原因の説明を消す。人がした事を明かすのは1回だけ、3文までにする"],
     ["dull","日常がだるい",low(1-Math.max(0,dullOf(all,list)-0.06)*2.5,0.6),"食事、買い物、家事、家計、テレビ、職場の雑談のうち、後で意味が変わらない物は消す。残す日常は、2文までにする"],
     ["self","実は自分が変だった",list.some(x=>x.at>0.6&&SELF_TWIST.test(x.t))?0.8:1,"語り手の思い違い、病気、夢、本人が亡くなっていた、という明かし方をやめる。おかしいのは、最後まで周りの方にする"]].map(([key,name,rate,tip])=>({key,name,rate,tip,weak:rate<0.9}));
 }
@@ -752,7 +752,7 @@ function fearOf(a,flat){
   // 山場: 全体を20に分け、3つ分をならして一番強い所を見る
   const heat=Array(20).fill(0);for(const x of list)heat[Math.min(19,Math.floor(x.at*20))]+=(SIGN.test(x.t)?1:0)+(HIT.test(x.t)?2:0);
   const flow=heat.map((v,k)=>(v+(heat[k-1]??0)+(heat[k+1]??0))/3),mean=flow.reduce((s,v)=>s+v,0)/20,late=Math.max(...flow.slice(10,18)),early=Math.max(...flow.slice(0,8));
-  const tail=list.filter(x=>x.at>0.85).map(x=>x.t),back=list.filter(x=>x.at>0.5),told=back.filter(x=>EXPLAIN.test(x.t)).length/Math.max(1,back.length),last=(list.at(-1)?.t||"").length;
+  const tail=list.filter(x=>x.at>0.85).map(x=>x.t),back=list.filter(x=>x.at>0.5),told=Math.max(0,back.filter(x=>EXPLAIN.test(x.t)).length-Math.min(3,Math.floor(list.length*0.06)))/Math.max(1,back.length),last=(list.at(-1)?.t||"").length;
   // 前半に出た物が、間をあけて最後にもう一度出るか(前の場面の意味が変わる終わり方の目安)
   const words=t=>[...new Set(t.match(/[一-龥々]{2,}|[ァ-ヶー]{3,}/g)||[])],past=list.filter(x=>x.at<0.6).map(x=>x.t).join(""),mid=list.filter(x=>x.at>=0.6&&x.at<0.85).map(x=>x.t).join(""),turn=words(list.filter(x=>x.at>=0.92).map(x=>x.t).join("")).some(w=>past.includes(w)&&!mid.includes(w));
   const parts=[
@@ -777,6 +777,7 @@ const tellerRules=p=>{const me=meFor(p),sex=sexFor(p),who=(p.who||"").trim();ret
     "言葉選び、物の見方、気がつく所を、この人物らしくする。自己紹介のように並べず、出来事の中で自然に分かるようにする","この人物の仕事や暮らしなら知っている手順や道具を、おかしな事に気づくきっかけとして2〜3か所だけ入れる。説明は長くしない"].map(x=>"・"+x)]};
 const TALE_STYLE=["ネットの掲示板に書き込まれた、本当にあった怖い話のような、淡々とした体験談にする。ただし掲示板の用語、あいさつ、書き込み番号は書かない","語り手が見た事、聞いた事、した事だけを書く。その場にいなかった事は「〜と聞いた」のように書く","「怖い」「恐怖」「不気味」「ゾッとした」などの気持ちの言葉は、全体で3回まで。語りの文に「！」と「…」は使わない","1文は40字くらいまで。1文ごとに改行する"],
   TALE_FEAR=["最初のおかしな事は、読み始めて30秒(150字)までに出す。建物の造り、広さ、部屋の数、道のりの説明から始めない","気配は、弱いものから強いものへ、だんだん近づける。一番怖い所は、全体の7〜8割の所に1つだけ","怖い物をはっきり見せず、正体や原因を説明し切らない。いつ、どこで、何をすると起きるかの決まりは、聞く人に分かるようにする。なぜ起きるかは、分からないままにする","最後は新しい事実を1つだけ短く置き、前に出た何気ない物、セリフ、人の意味を変えて終える。そのための手がかりを、前半に目立たないように置く。意味は語り手に説明させない","日常の場面は、後で意味が変わる物だけにする。食事、買い物、家事、家計、テレビ、職場の雑談で字数を埋めない。長さは、おかしな事が起きる場面の動作、音、間を細かく書いて出す"],
+  DEPTH=["怖さは、当たり前だと思っていた事が1つ崩れる所から出す。その当たり前を、初めに聞く人にも信じさせておく","怖いだけの話にしない。人の業を1つ入れる。誰かが何かを欲しがったり恐れたりして、別の誰かを犠牲にした事。悪人として裁かず、自分でもそうしたかもしれないと思える理由を付ける","業への感想や教訓は書かない。した事、言った事、残された物で見せる"],
   TALE_KEEP=["実在の地名、店名、人の名前は使わない。すでにある怪談や、ほかの人の書き込みを写さない、似せない","死、殺 の字と、その字を使う言葉は書かない(例: 亡くなった、命を落とした、に言いかえる)"],TALE_CHECK="書く前に、時刻、場所、出てくる人、持ち物の順番を頭の中で並べ、食い違いが無いか確かめる。結果は書かない",TALE_ONLY="返事は、できあがった台本だけにしてください。前置き、説明、感想、``` の記号は書かないでください。";
 const taleSize=m=>`約${m}分(${(m*300).toLocaleString("ja-JP")}〜${((m+(m<10?1:2))*300).toLocaleString("ja-JP")}字くらい)`,bullets=l=>l.map(x=>"・"+x);
 // メモを、話に要る要素に分ける。言葉から探すだけなので、人が直せるようにする
@@ -814,7 +815,7 @@ const CLICHES=[
   ["非通知の電話",/非通知/],
   ["昔からの村の決まり",/(?:村|集落|地元)[^。]{0,20}(?:決まり|掟|しきたり|言い伝え)|昔から[^。]{0,16}(?:決まり|掟)/],
   ["二度と近づかない、で終わる",/(?:二度と|もう)[^。]{0,16}(?:近づか|行か(?:ね|な)|行くまい)|それ以来[^。]{0,16}行っていない/],
-  ["教訓や同情で締める",/教訓|善意|人間の弱さ|寂しい(?:もの|存在)|待っていただけ|忘れないでほしい|救ってくれた|人の(?:思い|想い|悲しみ|人生|業|性|怨念)(?:が|に|は|だっ|こそ|を宿)|いじめてはいけない|因果応報|人間が一番怖い/],
+  ["教訓や同情で締める",/教訓|善意|寂しい(?:もの|存在)|待っていただけ|忘れないでほしい|救ってくれた|人の(?:思い|想い|悲しみ|人生|業|性|怨念)(?:が|に|は|だっ|こそ|を宿)|いじめてはいけない|因果応報|人間が一番怖い/],
   ["怨念・呪物",/怨念|呪物|生贄|依代/],
   ["廃墟で肝試し",/(?:廃墟|廃寺|廃病院|廃校|心霊スポット)[^。]{0,40}(?:肝試し|探索|行く|行こう)|肝試し/],
   ["夢か気のせいだった",/夢だった(?:の|と|。)|きっと、?気のせい/],
@@ -854,6 +855,11 @@ const DRAW={
   気づき方:[["物音","におい","物の位置","温度"],["相手の言い間違い","紙に残った記録","足もとの感触","明かりのつき方"]],
   終わり方:[["前に出た何気ない物の意味が、最後の事実1つで変わる","前に聞いたセリフの意味が、最後の事実1つで変わる","前に会った人の立場が、最後の事実1つで変わる"],["前に数えた数や時刻の意味が、最後の事実1つで変わる","語り手が良かれとしてきた事の意味が、最後の事実1つで変わる","一番初めの場面の意味が、最後の事実1つで変わる"]],
 };
+// 話の深み。怖さは崩れる前提から、奥行きは人の業から、聞き終えた後の気持ちは着地から出す
+const PREMISE=["弔う人は、弔われる人の味方だ","家は、自分を守ってくれる場所だ","毎日見ている物は、昨日と同じ物だ","数えれば、数は合う","親しい人は、自分の事を覚えている","親切は、良い事になって返ってくる","機械や記録は、間違えない","頼んだ人は、頼んだ事を覚えている","来た道を戻れば、元の所に帰れる","決まりは、守る人のためにある","いない人は、もう何もしない","名前を呼ぶのは、その人を知っている人だ"];
+const KARMA=["助けられたのに、面倒で見て見ぬふりをした","皆のためと言って、断れない一人に押しつけた","人の親切を、当たり前と思って使い続けた","守れなかった約束を、言い訳で隠した","自分だけが得をしていると気づきながら、黙っていた","守りたい人のために、別の人を犠牲にした","妬みから、小さな嘘をついた","手放せずに、相手を縛りつけた","最後の頼みを、後回しにした","恥を隠すために、無かった事にした"];
+const LAND={安堵:["答え合わせで安堵","後半で、人が何をしたかを1回だけ短く明かす。それで、前に出た物やセリフの意味が変わり、語り手の気持ちに決着がつく。怪異がなぜ起きるかは分からないまま。「安心した」「救われた」とは書かず、語り手が最後にした事で見せる"],余韻:["嫌な余韻","人が何をしたかは、手がかりだけ残し、はっきり明かさない。語り手の気持ちに決着をつけず、最後の事実で、まだ続いていると分からせて切る"]},UNEASE=0.3;
+const landUsed=memo=>((memo||"").match(/^深み: .*\| (安堵|余韻)$/m)||["",""])[1],deepLine=x=>x.着地?[x.前提,x.業,x.着地].join(" | "):"";
 const RANGE={low:["ひかえめ",0,1],mid:["標準",1,2],high:["強め",2,3]},DRAW_KEYS=Object.keys(DRAW);
 // 番号から決まる乱数。同じ番号なら同じ並びになる
 const rollOf=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -869,11 +875,14 @@ function drawTales({seed,range="mid",count=5,past=[]}){
       const c=[...before,...out].reduce((v,y)=>v+Math.max(0,lotSame(x,y)-1),0)+(kinds.includes(x.kind)?2:0)+(spots.some(w=>x.場所.includes(w))?2:0)+(out.some(y=>y.kind===x.kind)?1:0)+(out.some(y=>y.場所===x.場所)?1:0);
       if(c<cost){cost=c;best={...x,odd}}}
     out.push({...best,気配:4+Math.floor(roll()*4),山場:68+Math.floor(roll()*15),違和感:3+Math.floor(roll()*8)})}
+  // 着地は7対3。今までの作品も数えて、嫌な余韻が3割になるように混ぜる。同じ前提と業は、続けて使わない
+  const lands=past.map(x=>landUsed(x.memo)).filter(Boolean),deep=past.slice(-8).map(x=>x.memo||"").join("\n"),fresh=(l,k)=>{const no=out.map(y=>y[k]),a=l.filter(v=>!no.includes(v)&&!deep.includes(v)),b=l.filter(v=>!no.includes(v));return pick(a.length?a:b.length?b:l)};
+  let bad=lands.filter(v=>v==="余韻").length;out.forEach((x,i)=>{x.前提=fresh(PREMISE,"前提");x.業=fresh(KARMA,"業");x.着地=bad+1<=(lands.length+i+1)*UNEASE+0.5?"余韻":"安堵";if(x.着地==="余韻")bad++});
   return out;
 }
 const DULL_RULE="おかしな事につながらない日常の文と、説明の文を、合わせて全体の1割以下にする";
 const lotTheme=x=>`${x.場所}。${x.おかしさ}`;
-const lotRules=x=>[`場所: ${x.場所}`,`おかしさの形: ${x.おかしさ}`,`一番の気づき方: ${x.気づき方}`,`終わり方: ${x.終わり方}`,`最初のおかしな事は、書き出しから${x.違和感*15}字までに出す`,`小さな気配は${x.気配}つ。間隔はそろえず、だんだん近くする`,`一番怖い所は、全体の${x.山場}%くらいの所に1回だけ`,DULL_RULE];
+const lotRules=x=>[`場所: ${x.場所}`,`おかしさの形: ${x.おかしさ}`,`一番の気づき方: ${x.気づき方}`,`終わり方: ${x.終わり方}`,...(x.着地?[`崩す前提: 「${x.前提}」。初めはこの前提を信じさせ、おかしさの形と結びつけて崩す`,`人の業: 誰かが、${x.業}。誰がしたかは、話に合うように決める`,`着地: ${LAND[x.着地][1]}`]:[]),`最初のおかしな事は、書き出しから${x.違和感*15}字までに出す`,`小さな気配は${x.気配}つ。間隔はそろえず、だんだん近くする`,`一番怖い所は、全体の${x.山場}%くらいの所に1回だけ`,DULL_RULE];
 // まとめて作る時の語り手。1回の中で同じ人を使わない [人物, 話し方]
 const TELLERS=[["34歳の女性。夜勤の看護師","dearu"],["52歳の男性。ビルの夜間警備員","dearu"],["27歳の男性。引っ越し業者","dearu"],["41歳の女性。小学生の子どもが2人いる事務員","desu"],["63歳の男性。定年後に始めたマンションの管理人","desu"],["22歳の女性。1人暮らしの大学生","desu"],["38歳の男性。長距離トラックの運転手","dearu"],["45歳の女性。スーパーの品出し係","desu"],["30歳の男性。転勤したばかりの営業職","dearu"],["58歳の女性。実家で母親と暮らす介護職","desu"],["25歳の女性。コールセンターの遅番","dearu"],["47歳の男性。郵便の配達員","desu"]];
 // count 本分の設計に、語り手を1人ずつ付ける
@@ -882,7 +891,7 @@ const batchEnd=n=>[`1本ごとに、始まりの行に「【${n}本目ここか�
 const BATCH_FORM=["【◯本目ここから】の次の行に「【題名】」の形で題名を1行。題名で、先の展開を明かさない","その次の行に「# 語り手: 男」か「# 語り手: 女」と書く","場面が変わる所に「## 場面の名前」の行を入れる。1本に5〜8つ。先の展開が分かる名前にしない"];
 // まだ無い台本を、まとめて作ってもらう。items は [{no,lot,p,real}]
 function batchPrompt(items,minutes=10){
-  return[`怪談の朗読動画の台本を、${items.length}本作ってください。1本ずつ、まったく別の話にします。`,"","【どの台本にも共通の決まり】",...bullets([...TALE_STYLE,...TALE_FEAR,...QUIET,"この話だけの、小さくて具体的な「おかしな事実」を1つ決め、怖さは全部そこから出す。最後の事実も、必ずそれに関わる物にする",...NO_STOCK,`次のよくある型は使わない: ${CLICHES.map(x=>x[0]).join("、")}`,`長さは、1本あたり読み上げて${taleSize(minutes)}。同じ事のくり返しで長くしない`,TALE_CHECK,"台本どうしで、場所、出てくる人、言い回し、書き出し、終わりの文を似せない",...MARK_RULES.slice(0,3),...TALE_KEEP]),
+  return[`怪談の朗読動画の台本を、${items.length}本作ってください。1本ずつ、まったく別の話にします。`,"","【どの台本にも共通の決まり】",...bullets([...TALE_STYLE,...TALE_FEAR,...DEPTH,...QUIET,"この話だけの、小さくて具体的な「おかしな事実」を1つ決め、怖さは全部そこから出す。最後の事実も、必ずそれに関わる物にする",...NO_STOCK,`次のよくある型は使わない: ${CLICHES.map(x=>x[0]).join("、")}`,`長さは、1本あたり読み上げて${taleSize(minutes)}。同じ事のくり返しで長くしない`,TALE_CHECK,"台本どうしで、場所、出てくる人、言い回し、書き出し、終わりの文を似せない",...MARK_RULES.slice(0,3),...TALE_KEEP]),
     "","【書く形】",...bullets([...BATCH_FORM,...batchEnd("◯")]),
     ...items.flatMap(x=>["",`■ ${x.no}本目`,...bullets([`語り手: ${x.p.who}。一人称は「${meFor(x.p)}」。文の終わりは「${x.p.end==="desu"?"です・ます":"だ・である"}」`,`話の型: ${TALE_KINDS.find(k=>k[0]===x.lot.kind)?.[1]||x.lot.kind}`,...lotRules(x.lot).slice(0,-1),...(x.real?.trim()?[`語り手が実際に体験した事として、話の中に自然に入れる: ${x.real.trim()}`]:[])])]),
     "",`どの台本も、${DULL_RULE}。`].join("\n");
@@ -920,13 +929,13 @@ function splitBatch(text){
     else now?.lines.push(l)}
   keep(false);return[...out.values()].sort((a,b)=>a.no-b.no);
 }
-const NO_STOCK=["語り手の歳や仕事の紹介は、長くても2文まで。家族や暮らしぶりの紹介を並べない","「おかしいのは語り手の方だった」「夢だった」「語り手はもう亡くなっていた」という明かし方をしない","語り手が「すべて繋がった」「ようやく気づいた」のように意味をまとめない。何が起きたかの答えは書かず、見た事と聞いた事だけで終える","「少しだけ」「不思議な」「奇妙な」のような、ぼかす言葉をくり返さない。物の数、位置、順番は、話の最後まで食い違わせない","「導入、日常、怪異、種明かし、まとめ」の順にしない。種明かしの場面、教訓、感想のまとめを作らない","霊や怪異に、事情を話させない。助かる方法や、昔の出来事の説明が、都合よく見つからないようにする"];
+const NO_STOCK=["語り手の歳や仕事の紹介は、長くても2文まで。家族や暮らしぶりの紹介を並べない","「おかしいのは語り手の方だった」「夢だった」「語り手はもう亡くなっていた」という明かし方をしない","語り手が「すべて繋がった」「ようやく気づいた」のように意味をまとめない。見た事、聞いた事、した事だけを書き、意味は聞く人に任せる","「少しだけ」「不思議な」「奇妙な」のような、ぼかす言葉をくり返さない。物の数、位置、順番は、話の最後まで食い違わせない","「導入、日常、怪異、種明かし、まとめ」の順にしない。長い種明かしの場面、教訓、感想のまとめを作らない","霊や怪異に、事情を話させない。助かる方法が、都合よく見つからないようにする。人がした事を明かす時は1回だけ、3文までにし、何人もの人や資料に順番に説明させない"];
 // お題と語り手から、怪談の台本を作ってもらう。お題が短い時は、出来事から考えてもらう
 const shortTheme=t=>t.trim().length<200;
 function talePrompt({theme,p,minutes=10,parts=[],kind="",seed="",real="",avoid=[],lot=null}){
   const k=TALE_KINDS.find(x=>x[0]===kind),own=clichesIn([theme,seed,real,...parts.map(x=>x.add||"")].join("\n")),ban=[...new Set([...avoid,...CLICHES.map(x=>x[0])])].filter(x=>!own.includes(x));seed=seed.trim();real=real.trim();
   const short=shortTheme(theme),told=parts.filter(x=>x.add),open=parts.filter(x=>!x.ok).map(x=>x.name);
-  return[`次の${short?"お題":"メモ"}と語り手で、怪談の朗読動画の台本を作ってください。`,"",...tellerRules(p),"","【書き方】",...bullets([...TALE_STYLE,...TALE_FEAR]),"","【怖がらせ方】",...bullets(QUIET),...(lot?["","【今回の配分。数はこのとおりにする】",...bullets(lotRules(lot))]:[]),"","【ありきたりにしない】",...bullets([seed?`この話だけの種: ${seed.replace(/\s*\n\s*/g,"。")}。怖さは全部この種から出す。ほかの怪異を足さない`:"この話だけの、小さくて具体的な「おかしな事実」を1つ決め、怖さは全部そこから出す。ほかの怪異を足さない","最後に置く事実も、その種に関わる物にする",...(k?[`話の型: ${k[1]}`]:[]),...(real?[`語り手が実際に体験した事として、次を話の中に自然に入れる: ${real.replace(/\s*\n\s*/g,"。")}`]:[]),...NO_STOCK,`次のよくある型は使わない: ${ban.join("、")}`]),
+  return[`次の${short?"お題":"メモ"}と語り手で、怪談の朗読動画の台本を作ってください。`,"",...tellerRules(p),"","【書き方】",...bullets([...TALE_STYLE,...TALE_FEAR]),"","【話の深み】",...bullets([...DEPTH,...(lot?.着地?[]:[`着地: ${LAND.安堵[1]}`])]),"","【怖がらせ方】",...bullets(QUIET),...(lot?["","【今回の配分。数はこのとおりにする】",...bullets(lotRules(lot))]:[]),"","【ありきたりにしない】",...bullets([seed?`この話だけの種: ${seed.replace(/\s*\n\s*/g,"。")}。怖さは全部この種から出す。ほかの怪異を足さない`:"この話だけの、小さくて具体的な「おかしな事実」を1つ決め、怖さは全部そこから出す。ほかの怪異を足さない","最後に置く事実も、その種に関わる物にする",...(k?[`話の型: ${k[1]}`]:[]),...(real?[`語り手が実際に体験した事として、次を話の中に自然に入れる: ${real.replace(/\s*\n\s*/g,"。")}`]:[]),...NO_STOCK,`次のよくある型は使わない: ${ban.join("、")}`]),
     "","【守ること】",...bullets([
     short?"お題を話の中心にする。書いていない出来事は、語り手の暮らしの中で起きる事として考える。よくある筋や、夢だったという終わり方にしない":"メモの出来事と順番を生かす。メモに無い大事な出来事を勝手に足さない。気配、間、つなぎの描写は足してよい",
     ...(told.length?["「決めた事」は、必ずそのとおりに入れる。お題やメモと食い違う時は、「決めた事」を優先する"]:[]),...(open.length?[`次の事はまだ決まっていないので、話に合うように考えて決める: ${open.join("、")}`]:[]),
@@ -952,8 +961,8 @@ function polishPrompt({source,p,minutes=0,scare=true,weak=[],stock=[],seed=""}){
   return[scare?"次の怪談の台本を、もっと怖くなるように書き直してください。":"次の怪談の台本を、話の中身は変えずに、文章だけ整えてください。","",...tellerRules(p),
     "","【書き方】",...bullets([...TALE_STYLE,...(scare?TALE_FEAR:[])]),
     ...(scare&&weak.length?["","【今の台本の弱い所。ここを一番に直す】",...bullets(weak.map(x=>`${x.name}: ${x.tip}`))]:[]),
-    ...(scare?["","【怖がらせ方】",...bullets(QUIET),"","【ありきたりにしない】",...bullets([...(seed.trim()?[`この話だけの種: ${seed.trim().replace(/\s*\n\s*/g,"。")}。これを一番目立たせ、最後の事実もこの種に関わる物にする`]:["この台本の中で一番珍しい所を1つ選び、それを一番目立たせ、最後の事実もそれに関わる物にする"]),...(stock.length?[`次の所は、よくある型になっている。話に一番要る1つだけを残し、ほかは消すか、まだ見た事のない形に変える: ${stock.join("、")}`]:[]),...NO_STOCK])]:[]),
-    "","【守ること】",...bullets([scare?"話の筋と、出てくる人は変えない。足してよいのは、気配、間、おかしな事が起きる場面の細かい描写、最後に置く事実1つ。種明かし、説明、関係の無い日常の文は、減らしてよい":"出来事、順番、セリフの中身は変えない。足さない、削らない",
+    ...(scare?["","【話の深み】",...bullets([...DEPTH,"安堵で終わるか、嫌な余韻で終わるかは、元の台本に合わせる"]),"","【怖がらせ方】",...bullets(QUIET),"","【ありきたりにしない】",...bullets([...(seed.trim()?[`この話だけの種: ${seed.trim().replace(/\s*\n\s*/g,"。")}。これを一番目立たせ、最後の事実もこの種に関わる物にする`]:["この台本の中で一番珍しい所を1つ選び、それを一番目立たせ、最後の事実もそれに関わる物にする"]),...(stock.length?[`次の所は、よくある型になっている。話に一番要る1つだけを残し、ほかは消すか、まだ見た事のない形に変える: ${stock.join("、")}`]:[]),...NO_STOCK])]:[]),
+    "","【守ること】",...bullets([scare?"話の筋と、出てくる人は変えない。足してよいのは、気配、間、おかしな事が起きる場面の細かい描写、最後に置く事実1つ、人の業が見える行動やセリフ。長い種明かし、説明、関係の無い日常の文は、減らしてよい":"出来事、順番、セリフの中身は変えない。足さない、削らない",
       minutes?`長さは、読み上げて${taleSize(minutes)}。同じ事のくり返しや、関係の無い話で長くしない`:"長さは、元の台本と同じくらい",TALE_CHECK,
       /^## /m.test(source)?"「## 」の行は、そのまま残す。場面を足した時だけ「## 場面の名前」の行を足す":"場面が変わる所に「## 場面の名前」の行を入れる。全部で5〜8つ。先の展開が分かる名前にしない","一番上の行に「# 語り手: 男」か「# 語り手: 女」と書く",...MARK_RULES.slice(0,3),...TALE_KEEP]),
     TALE_ONLY,"","【台本】",source.trim()].join("\n");
@@ -1046,7 +1055,7 @@ function polishSpots(text,fear,a,flat){
     stock:()=>["よくある型の所を消すか、形を変える",CLICHES.map(([,re])=>body.find(x=>re.test(x.t))).filter(Boolean).slice(0,6)],
     unreal:()=>["派手な場面を消し、音や物の位置の変化などの気配に替える",UNREAL.map(([,re])=>body.find(x=>re.test(x.t))).filter(Boolean).slice(0,6)],
     loud:()=>["気持ちの言葉や飾りを消して、見た事と聞いた事に書き換える",body.filter(x=>new RegExp(OVER.source).test(x.t)).slice(0,6)],
-    told:()=>["種明かしの文を減らす",[...hit(SPELL,0.3),...hit(EXPLAIN,0.45)].filter((x,i,l)=>l.indexOf(x)===i).slice(0,6)],
+    told:()=>["種明かしの文を減らす。人がした事を明かすのは、1回だけ残してよい",[...hit(SPELL,0.3),...hit(EXPLAIN,0.45)].filter((x,i,l)=>l.indexOf(x)===i).slice(0,6)],
     dull:()=>["後で意味が変わらない日常の文を消す",body.filter(x=>LIVING.test(x.t)&&!SIGN.test(x.t)&&!HINT.test(x.t)).slice(0,10)],
     self:()=>["語り手の方が変だった、と明かす文を消す",hit(SELF_TWIST,0.6).slice(0,6)],
     real:()=>["この辺りのおかしな場面に、時刻、数、手に持っていた物などの細かい事実を足す",[near(0.1),near(0.4)]],
@@ -2203,7 +2212,7 @@ function lotCard(){
     el("p","s","振れ幅(意外な部品の数)"),chips(Object.entries(RANGE).map(([k,[n,lo,hi]])=>[k,`${n} ${lo}〜${hi}`]),T.range||"mid",v=>{T.range=v;keepT();stay()}),
     btn(list().length?"もう一度5本分を引く":"5本分を引く","btn2",async()=>{const past=await pastTales();T.lots=drawTales({seed:Math.floor(Math.random()*1e9),range:T.range||"mid",count:5,past});keepT();stay()}),
     list().map(x=>{const b=btn("","ln"+(lotLine(x)===now?" on":""),()=>{const was=T.lot;T.lot=x;T.kind=x.kind;if(!T.source.trim()||was&&T.source.trim()===lotTheme(was))T.source=lotTheme(x);keepT();stay()});b.setAttribute("aria-pressed",String(lotLine(x)===now));
-      b.append(el("span","",`${lotLine(x)===now?"✓ ":""}${x.場所} × ${x.おかしさ}`,el("small","",`${x.kind}・${x.気づき方}・${x.終わり方}・気配${x.気配}つ・山場${x.山場}%・意外${x.odd}つ`)));return b}),
+      b.append(el("span","",`${lotLine(x)===now?"✓ ":""}${x.場所} × ${x.おかしさ}`,el("small","",`${x.kind}・${x.気づき方}・${x.終わり方}・気配${x.気配}つ・山場${x.山場}%・意外${x.odd}つ`),x.着地&&el("small","",`業: ${x.業}・着地: ${LAND[x.着地][0]}`)));return b}),
     T.lot&&btn("くじを使わない","link",()=>{if(T.source.trim()===lotTheme(T.lot))T.source="";T.lot=null;T.kind="";keepT();stay()})))};
   draw();return box;
 }
@@ -2248,7 +2257,7 @@ views.tidy=()=>{
       if(edit){D.memo=D.memo||T.source;changeText(v);T=null;keepT();go("work",null,true);say("キャラ設定に合わせた台本に変えました。元の文は「台本を直す」で見られます。");return}
       if(!sameWords(T.source,v)&&!confirm("Geminiが、台本の文も少し変えたようです。この文で進めますか？\n(元の台本は残ります)"))return;
       D.memo=D.memo||T.source;changeText(v);T=null;keepT();go("voices",null,true);say("声の印を反映しました。違う所は、行を押して直せます。");return}
-    await startFrom(v,false,src.value.trim()+(tale?`\n\n【決めた事】\n${[["話の型",kindNow()],["くじ",T.lot?lotLine(T.lot):""],["珍しい種",T.seed],["実際の体験",T.real],...partsNow(src.value,{fill:T.fill,off:T.off}).map(x=>[x.name,x.add])].filter(x=>x[1]?.trim()).map(x=>`${x[0]}: ${x[1].trim().replace(/\s*\n\s*/g,"。")}`).join("\n")}`+(T.p.who.trim()?`\n\n【ペルソナ】\n${T.p.who.trim()}`:""):""));
+    await startFrom(v,false,src.value.trim()+(tale?`\n\n【決めた事】\n${[["話の型",kindNow()],["くじ",T.lot?lotLine(T.lot):""],["深み",T.lot?deepLine(T.lot):""],["珍しい種",T.seed],["実際の体験",T.real],...partsNow(src.value,{fill:T.fill,off:T.off}).map(x=>[x.name,x.add])].filter(x=>x[1]?.trim()).map(x=>`${x[0]}: ${x[1].trim().replace(/\s*\n\s*/g,"。")}`).join("\n")}`+(T.p.who.trim()?`\n\n【ペルソナ】\n${T.p.who.trim()}`:""):""));
   };
   foot(btn(edit?"この台本に変える":mark?"この印で声を分ける":"この台本で進める","btn",use));
   if(!mark&&!edit&&src.value.trim())put(btn("整えずに、このまま台本にする","link",()=>startFrom(src.value,true)));
@@ -2290,7 +2299,7 @@ function judge(x){
   if(twin){const n=twin.no?`${twin.no}本目`:`「${mask(twin.title)}」`;why.push(`${n}と似すぎています`);todo.push(`ほかの台本と文や出来事が似ている。書き出し、出来事、言い回しを、次の設計に合わせて別の物に変える(${lotTheme(x.lot)}。${x.lot.終わり方})`)}
   return{state:why.length?"weak":"ok",why,todo,twin:!!twin,score:r.fear?.score,rate:r.fear?.rate,seconds:r.seconds,title:r.plan.post_title.value};
 }
-const batchMemo=x=>`${lotTheme(x.lot)}\n\n【決めた事】\n話の型: ${x.lot.kind}\nくじ: ${lotLine(x.lot)}${x.real?.trim()?`\n実際の体験: ${x.real.trim()}`:""}\n\n【ペルソナ】\n${x.p.who}`;
+const batchMemo=x=>`${lotTheme(x.lot)}\n\n【決めた事】\n話の型: ${x.lot.kind}\nくじ: ${lotLine(x.lot)}${deepLine(x.lot)&&`\n深み: ${deepLine(x.lot)}`}${x.real?.trim()?`\n実際の体験: ${x.real.trim()}`:""}\n\n【ペルソナ】\n${x.p.who}`;
 views.batch=()=>{
   B||={range:"mid",minutes:10,real:"",items:[],reply:""};
   const top=topBar("怪談を5本まとめて作る",B.items.length?"貼って、返事を戻すだけです":"似ない5本を設計します");
