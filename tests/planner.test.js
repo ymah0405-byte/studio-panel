@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -39,6 +39,14 @@ test("画像: 言葉が合い使用の少ないものを選び、未記入・不
   assert.equal(pick([{...b,origin:""},{...b,id:"C",commercial:"no"},{...b,id:"D",tags:"旅館;楽しい"}]),undefined);
   const r=X.decide({text,rows:[{...ok,id:"G",tags:"汎用;怖い"}]});assert.equal(r.plan.scenes[0].image.value,"G");assert.equal(r.generic.length,1);
 });
+test("画像: 「標準」も汎用と同じ。掛け合い用の背景は掛け合いで先に使い、怪談には使わない",()=>{
+  const talk="めたん：おはよう。\nずんだもん：やあなのだ。\nめたん：今日は休みね。\nずんだもん：うれしいのだ。",scary="■ 旅館\n旅館の廊下は暗い。",run=(text,rows)=>X.decide({text,rows});
+  const g={...ok,id:"G",tags:"標準"},t={...ok,id:"T",name:"立ち絵用背景",tags:"標準"};
+  assert.equal(run(scary,[g]).plan.scenes[0].image.value,"G");assert.equal(run(scary,[t]).plan.scenes[0].image,undefined);
+  assert.equal(run(scary,[{...t,name:"部屋",tags:"汎用;掛け合い用"}]).plan.scenes[0].image,undefined);
+  const r=run(talk,[g,t]);assert.equal(r.plan.scenes[0].image.value,"T");assert.equal(r.generic.length,0);assert.equal(run(talk,[g]).generic.length,1);
+});
+test("見えない文字を名前から取り除く",()=>{assert.equal(X.noHidden("\u200b喫茶\ufeff店👨‍👩"),"喫茶店👨‍👩");assert.equal(X.noHidden(undefined),"")});
 test("手で変えた項目は、自動で上書きしない",()=>{
   const text="■ 旅館\n旅館に着いた。\n静かだ。",rows=[{...ok,id:"A",tags:"旅館;怖い"}],m=value=>({value,by:"manual"});
   const old={roles:{3:m("skip")},scenes:[{line:1,name:"旅館",image:m("Z")}],post_title:m("私の題名"),tags:m(["x"]),bgm:m("")},r=X.decide({text,rows,old});

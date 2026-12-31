@@ -277,8 +277,13 @@ const moodTag=t=>Object.keys(MOOD_WORDS).find(k=>MOOD_WORDS[k].test(t))||t;
 const tagsOf=r=>(r.tags||"").split(";").map(canon).map(moodTag).filter(Boolean);
 // 雰囲気のタグが無くても、名前で怖いと分かる画像
 const DARK=/朽ち|廃墟|廃屋|廃病院|廃校|心霊|幽霊|呪|怪談|墓|不気味|血/;
+// どの場面にも使える印。掛け合い用に作った背景(立ち絵用など)は、怪談には使わない
+const GENERAL=/^(?:汎用|標準|共通)$/,TALK_BG=/立ち絵|掛け合い/,forTalk=r=>r.type==="image"&&TALK_BG.test([r.name,r.tags].join(" "));
+// 目に見えない文字(貼り付けで混ざる)を取り除く
+const noHidden=t=>String(t??"").replace(/[\u200b\u200c\u2060\ufeff]/g,"");
 function scoreAsset(r,counts,genre){
   const tags=tagsOf(r),mood=MOOD[genre];
+  if(genre==="horror"&&forTalk(r))return -1;
   if(r.type==="image"&&mood&&mood!=="怖い"&&!tags.includes(mood)&&DARK.test([r.name,...tags].join(" ")))return -1;
   if(mood&&tags.some(t=>MOODS.includes(t))&&!tags.includes(mood))return -1;
   let s=0;for(const t of new Set(tags))if(counts.has(t))s+=({場所:3,時間:1.5,物:1.5}[KIND_OF.get(t)]||2)*Math.min(2,1+counts.get(t)/6);
@@ -291,8 +296,8 @@ function rankImages(rows,counts,genre){
 function pickImage(rows,counts,genre,busy){
   const ranked=rankImages(rows.filter(usable),counts,genre).map(x=>({...x,s:x.s-(busy.get(x.r.id)||0)*1.5-usedCount(x.r)*0.1})).sort((a,b)=>b.s-a.s);
   if(ranked[0]&&ranked[0].s>=2)return{id:ranked[0].r.id,generic:false};
-  const general=ranked.filter(x=>tagsOf(x.r).includes("汎用"))[0];
-  return general?{id:general.r.id,generic:true}:null;
+  const all=ranked.filter(x=>tagsOf(x.r).some(t=>GENERAL.test(t))),talk=all.find(x=>forTalk(x.r)),general=talk||all[0];
+  return general?{id:general.r.id,generic:!talk}:null;
 }
 // 効果音: [音そのものの書き方, 音がしそうな書き方, 名前(タグ), どんな音か]
 const SOUND_KINDS=[
@@ -1079,7 +1084,7 @@ async function readParts(){
   chans={};themes={};
   for(const p of tree.keys()){
     const c=p.match(/^channels\/([^/]+)\/channel\.json$/),t=p.match(/^themes\/([^/]+)\/theme\.json$/);
-    if(c)chans[c[1]]=JSON.parse(await read(p));if(t)themes[t[1]]=JSON.parse(await read(p));
+    if(c){const x=JSON.parse(await read(p));chans[c[1]]={...x,name:noHidden(x.name)}}if(t)themes[t[1]]=JSON.parse(await read(p));
   }
   arrange(JSON.parse(await read(ORDER)||"null"));
 }
@@ -2370,9 +2375,9 @@ views.asset=({id,type,scene,draft,want}={})=>{
       if(!gem){const c=input(v.credit);c.onchange=()=>v.credit=c.value.trim();form.append(field("クレジットの文面(規約に決まりがある時だけ)",c),el("p","s","空でも、素材名・作者・サイト名を説明文に自動で載せます。"))}
     }
     const tags=input(v.tags.replace(/;/g,"、"));tags.onchange=()=>{v.tags=[...new Set(tags.value.split(/[、,;]/).map(t=>t.trim()).filter(Boolean))].join(";")};
-    const quick=el("div","chips");for(const t of [...(v.type==="chara"?[]:MOODS),...(v.type==="image"?["汎用","朝","昼","夕方","夜"]:v.type==="se"?SOUNDS.map(x=>x[1]):[])]){const has=()=>v.tags.split(";").includes(t);quick.append(btn(t,has()?"on":"",()=>{v.tags=(has()?v.tags.split(";").filter(x=>x!==t):[...v.tags.split(";").filter(Boolean),t]).join(";");draw()}))}
+    const quick=el("div","chips");for(const t of [...(v.type==="chara"?[]:MOODS),...(v.type==="image"?["汎用","掛け合い用","朝","昼","夕方","夜"]:v.type==="se"?SOUNDS.map(x=>x[1]):[])]){const has=()=>v.tags.split(";").includes(t);quick.append(btn(t,has()?"on":"",()=>{v.tags=(has()?v.tags.split(";").filter(x=>x!==t):[...v.tags.split(";").filter(Boolean),t]).join(";");draw()}))}
     form.append(field("タグ(自動選びに使います)",tags),quick);
-    if(v.type==="image")form.append(el("p","s","どの場面にも使える背景には「汎用」を付けてください。"));
+    if(v.type==="image")form.append(el("p","s","どの場面にも使える背景には「汎用」(「標準」でも同じ)を付けてください。立ち絵を置く背景には「掛け合い用」も付けると、怪談には使いません。"));
     const memo=input(v.memo);memo.onchange=()=>v.memo=memo.value.trim();form.append(field("メモ(任意)",memo));
     const twins=r0?lib.rows.filter(r=>!r.deleted&&r.id!==r0.id&&r.type===r0.type&&missing(r).length&&r.source&&r.source===r0.source):[];
     if(twins.length&&v.origin!=="site"){const c=input("","checkbox");c.checked=batch;c.onchange=()=>batch=c.checked;form.append(el("label","check",c,`同じ取り込み元の未記入 ${twins.length}件にも、種別と規約を記入する`))}
@@ -2590,7 +2595,7 @@ views.channel=k=>{
     el("h2","","画像"),Object.keys(CHANNEL_ART).map(kind=>artBox(k,kind)),el("p","s","YouTubeへの設定は、YouTubeのアプリかYouTube Studioの「カスタマイズ」で行います。ここで変えても、YouTubeの表示は変わりません。"),
     el("h2","","声"),el("div","list",c.genres.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))),c.genres.includes("entertainment")&&[el("p","s","掛け合いのキャラ"),speakerList()],
     hasYt()&&[el("h2","","YouTubeの接続"),el("p","s","鍵は、GitHubのSecretsに登録します。登録したら、下のボタンで確かめられます。"),btn("YouTubeの接続を確かめる","btn2",async()=>{await startYt({id:k,run:""},{work:"",title:c.name});go("home");say("確かめています。結果はホームに出ます。")})]);
-  foot(btn("保存","btn",async()=>{if(!n.value.trim())throw new Error("名前を入力してください。");const v={...c,name:n.value.trim(),url:u.value.trim(),description:d.value.trim(),tags:t.value.split(/[、,;]/).map(x=>x.trim()).filter(Boolean)};
+  foot(btn("保存","btn",async()=>{if(!noHidden(n.value).trim())throw new Error("名前を入力してください。");const v={...c,name:noHidden(n.value).trim(),url:noHidden(u.value).trim(),description:noHidden(d.value).trim(),tags:noHidden(t.value).split(/[、,;]/).map(x=>x.trim()).filter(Boolean)};
     await commit(`チャンネル ${k} を変更`,async()=>({[`channels/${k}/channel.json`]:JSON.stringify(v,null,2)+"\n"}));chans[k]=v;chDraft=null;history.back();say("保存しました。")}));
 };
 // 声の読み方: 実際に読まれた結果を見て、間違いだけを登録する
