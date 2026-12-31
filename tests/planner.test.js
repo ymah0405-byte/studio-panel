@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -593,4 +593,17 @@ test("5本まとめて作る: 返事を番号で分け、途中で切れた台�
 test("5本まとめて作る: 同じ話の書き直しは似すぎ、別の話は似ていないと見る",()=>{
   const mk=(a,b)=>Array.from({length:40},(_,i)=>`${a[i%8]}と${a[(i*3+1)%8]}${b[(i*5+(i>>3))%5]}。`).join("\n"),x=mk("古い倉庫 台車 伝票 休憩所 段ボール 検品台 作業灯 裏口".split(" "),["の音が止まった","を閉め忘れた","に札が付いていた","だけ冷えている","は昨日と逆だ"]),y=x.replace(/止まった/g,"消えていた"),z=mk("改札口 切符 時刻表 待合室 売店 跨線橋 傘立て 線路".split(" "),["へ急ぐ人がいる","を母が見ていた","が夕方に濡れた","から声がする","には誰も座らない"]);
   assert.ok(X.alike(x,y)>=X.ALIKE);assert.ok(X.alike(x,z)<X.ALIKE);assert.equal(X.alike("短い。","短い。"),0);
+});
+test("「#」が消えた返事: 語り手と見出しの印を付け直す。普通の短い行は見出しにしない",()=>{
+  const body=k=>Array.from({length:8},(_,i)=>`${k}の棚を${i+1}つ数えて、記録の紙に丸を付けた。`).join("\n"),t="【棚の数】\n語り手: 女\n朝の倉庫\n"+body("右")+"\n昼の見回り\n"+body("左")+"\n帰りの支度\n"+body("奥"),r=X.plainNames(t),d=X.decide({text:r,genre:"horror"});
+  assert.match(r,/^# 語り手: 女$/m);assert.deepEqual(r.match(/^## .+$/gm),["## 朝の倉庫","## 昼の見回り","## 帰りの支度"]);assert.equal(X.plainNames(r),r);
+  assert.deepEqual(d.plan.scenes.map(x=>x.name),["朝の倉庫","昼の見回り","帰りの支度"]);
+  const poem=Array.from({length:30},(_,i)=>i%3?"数えた。":"静かな朝").join("\n");assert.equal(X.plainHeads(poem),poem);
+  const dash="語り手：男性\n"+body("右")+"\nその時——\n"+body("左");assert.ok(!/^## /m.test(X.plainHeads(dash)));
+});
+test("怖さ: 自己紹介の書き出しと、意味をまとめる文を見つける",()=>{
+  const a=t=>X.analyze(t);
+  assert.ok(X.selfIntro(a("# 語り手: 男\n## 朝\n私は今年で五十になります。\n棚を数えた。")));assert.ok(!X.selfIntro(a("## 朝\n棚の数が、昨日より1つ多かった。")));
+  for(const t of ["これで、すべてが繋がりました。","私はようやく気づいたのです。"])assert.ok(X.SPELL.test(t),t);
+  for(const t of ["棚は、また1つ増えていた。","全部で六段ある。"])assert.ok(!X.SPELL.test(t),t);
 });

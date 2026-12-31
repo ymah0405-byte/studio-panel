@@ -122,8 +122,19 @@ function plainStages(text){
 function plainTitles(text){
   return text.replace(/^[#\s]*【?(?:タイトル|題名)(?:候補|案)】?[ \t]*\n((?:\s*(?:[・\-*]|[0-9０-９]+[.．、)）])[ \t]*\S.*(?:\n|$))+)/m,(m,l)=>{const n=l.split("\n").map(x=>x.trim()).filter(Boolean),t=n[0].replace(/^(?:[・\-*]|[0-9０-９]+[.．、)）])\s*/,"");return`タイトル: ${t}\n\n${n.length>1?"メモ／題名の案／"+n.slice(1).map(x=>x.replace(/^(?:[・\-*]|[0-9０-９]+[.．、)）])\s*/,"")).join("／")+"／\n\n":""}`});
 }
+// AIの画面からコピーすると、行の頭の「#」が消える。「語り手: 男」と、見出しだけの行に付け直す
+const BARE_TELLER=/^\s*語り手?\s*[：:]\s*(男|女)(?:性)?\s*$/,ENDED=/[。！？!?」』…]\s*$/;
+function plainHeads(text){
+  const lines=text.split("\n").map(l=>{const m=l.match(BARE_TELLER);return m?`# 語り手: ${m[1]}`:l});if(lines.some(l=>/^##\s/.test(l)))return lines.join("\n");
+  const full=lines.map((l,i)=>[l.trim(),i]).filter(x=>x[0]),body=full.filter(x=>!/^#/.test(x[0])),bare=new Set();
+  full.forEach(([l,i],k)=>{const was=full[k-1]?.[0],next=full[k+1]?.[0];
+    if(l.length<=16&&!ENDED.test(l)&&!/^[#■【［\[（(・\-*／]|[—―─]$|[：:、，]|^[0-9０-９]+[.．)）]/.test(l)&&next&&ENDED.test(next)&&(!was||ENDED.test(was)||/^#|^【.*】$/.test(was)))bare.add(i)});
+  // 句点で終わる文がほとんどの台本で、見出しらしい行が3〜12ある時だけ
+  if(bare.size<3||bare.size>12||body.filter(x=>ENDED.test(x[0])).length<Math.max(20,body.length*0.85))return lines.join("\n");
+  return lines.map((l,i)=>bare.has(i)?`## ${l.trim()}`:l).join("\n");
+}
 function plainNames(text){
-  text=plainStages(plainQuotes(plainTitles(text)));const lines=text.split("\n"),n=new Map();for(const l of lines){const m=l.match(NAME_BOX);if(m)n.set(m[1],(n.get(m[1])||0)+1)}
+  text=plainHeads(plainStages(plainQuotes(plainTitles(text))));const lines=text.split("\n"),n=new Map();for(const l of lines){const m=l.match(NAME_BOX);if(m)n.set(m[1],(n.get(m[1])||0)+1)}
   const who=new Set([...n].filter(x=>x[1]>=2).map(x=>x[0]));if(who.size<2)return text;
   return lines.map(l=>{const m=l.match(NAME_BOX);return m&&who.has(m[1])?`${m[1]}：${l.slice(m[0].length)}`:l}).join("\n");
 }
@@ -702,13 +713,18 @@ const UNREAL=[
 ];
 const unrealIn=t=>UNREAL.filter(([,re])=>re.test(t)).map(x=>x[0]);
 const OVER=new RegExp(RAW.source+"|"+ORNATE.source,"g");
+// 語り手が、怪異の意味に気づいて説明してしまう文。1つまでは減点しない
+const SPELL=/(?:すべて|全て|全部)[^。]{0,14}(?:繋が|つなが|同じこと|同じ事)|(?:ようやく|初めて|やっと)[^。]{0,24}(?:気づい|気付い|理解し|分かっ)|決定的な(?:こと|事)|理由を[^。]{0,8}(?:理解|分かっ)|ためのもの(?:だった|だと)|(?:ずれていた|おかしかった)のは[^。]{0,6}(?:私|俺|僕|自分)/;
+// 名前の代わりに年齢を名乗る書き出し。何本も続くと、どれも同じ話に聞こえる
+const INTRO=/^(?:私|俺|僕|自分)は[^。]{0,8}(?:[0-9０-９]{2}|[一二三四五六七八九〇十]{2,4})(?:歳|才)?(?:の|に|だ|です)/;
+const selfIntro=a=>INTRO.test(a.lines.find((l,i)=>l&&!/^[#【]/.test(l)&&ENDED.test(l))||"");
 function coolOf(a,all,list,told){
   const per=re=>(all.match(re)||[]).length/(all.length/1000),low=(v,min)=>Math.round(Math.max(min,Math.min(1,v))*100)/100;
   const c=clichesIn(all).length,un=unrealIn(all).length,staged=a.lines.filter(l=>STAGE_LINE.test(l)).length>=4,loud=Math.max(0,per(RAW)-1.5)*0.045+Math.max(0,per(/[！!]|…+|‥+/g)-3)*0.012+Math.max(0,per(ORNATE)-1)*0.05;
   return[["stock","ありきたり",low(1-Math.max(0,c-1)*0.06-(staged?0.12:0),0.6),"よくある型は1つまで。種明かしへ順番に進む流れをやめる"],
     ["unreal","ありえない表現",low(1-un*0.08,0.6),"おかしな事は、話全体で1つだけにする。血、怪物、光、体の派手な変化は見せず、気配で止める"],
     ["loud","露骨な怖がらせ",low(1-loud,0.6),"「怖い」「恐怖」などの言葉、「！」「…」、「まるで〜のように」を消し、見た事と聞いた事だけを書く"],
-    ["told","説明しすぎ",low(1.03-told*1.4,0.5),"正体、原因、昔の出来事の説明を消す。分からない事は、分からないまま残す"]].map(([key,name,rate,tip])=>({key,name,rate,tip,weak:rate<0.9}));
+    ["told","説明しすぎ",low(1.03-told*1.4-Math.max(0,list.filter(x=>SPELL.test(x.t)).length-1)*0.06,0.5),"正体、原因、昔の出来事の説明を消す。分からない事は、分からないまま残す"]].map(([key,name,rate,tip])=>({key,name,rate,tip,weak:rate<0.9}));
 }
 function fearOf(a,flat){
   const all=taleOf(a,flat).join(""),n=all.length;if(n<200)return null;
@@ -869,7 +885,7 @@ function splitBatch(text){
     else now?.lines.push(l)}
   keep(false);return[...out.values()].sort((a,b)=>a.no-b.no);
 }
-const NO_STOCK=["「導入、日常、怪異、種明かし、まとめ」の順にしない。種明かしの場面、教訓、感想のまとめを作らない","霊や怪異に、事情を話させない。助かる方法や、昔の出来事の説明が、都合よく見つからないようにする"];
+const NO_STOCK=["年齢、仕事、家族の自己紹介で始めない。語り手の歳や仕事は、途中の行動で分かるようにする。最初の3文に、理由の分からない小さな違和感を入れる","語り手が「すべて繋がった」「ようやく気づいた」のように意味をまとめない。何が起きたかの答えは書かず、見た事だけで終える","「少しだけ」「不思議な」「奇妙な」のような、ぼかす言葉をくり返さない。物の数、位置、順番は、話の最後まで食い違わせない","「導入、日常、怪異、種明かし、まとめ」の順にしない。種明かしの場面、教訓、感想のまとめを作らない","霊や怪異に、事情を話させない。助かる方法や、昔の出来事の説明が、都合よく見つからないようにする"];
 // お題と語り手から、怪談の台本を作ってもらう。お題が短い時は、出来事から考えてもらう
 const shortTheme=t=>t.trim().length<200;
 function talePrompt({theme,p,minutes=10,parts=[],kind="",seed="",real="",avoid=[],lot=null}){
@@ -995,7 +1011,7 @@ function polishSpots(text,fear,a,flat){
     stock:()=>["よくある型の所を消すか、形を変える",CLICHES.map(([,re])=>body.find(x=>re.test(x.t))).filter(Boolean).slice(0,6)],
     unreal:()=>["派手な場面を消し、音や物の位置の変化などの気配に替える",UNREAL.map(([,re])=>body.find(x=>re.test(x.t))).filter(Boolean).slice(0,6)],
     loud:()=>["気持ちの言葉や飾りを消して、見た事と聞いた事に書き換える",body.filter(x=>new RegExp(OVER.source).test(x.t)).slice(0,6)],
-    told:()=>["種明かしの文を減らす",hit(EXPLAIN,0.45).slice(0,6)],
+    told:()=>["種明かしの文を減らす",[...hit(SPELL,0.3),...hit(EXPLAIN,0.45)].filter((x,i,l)=>l.indexOf(x)===i).slice(0,6)],
     real:()=>["この辺りに、時刻、数、手に持っていた物など、普段の暮らしの細かい事実を足す",[near(0.1),near(0.4)]],
     end:()=>["最後を、まだ終わっていないと分かる短い1文で終える",[body.at(-1)]]};
   return[...fear.cools,...fear.parts].filter(x=>x.weak).map(x=>{const [todo,l]=pick[x.key]();return{name:x.name,todo,lines:[...new Map(l.map(y=>[y.n,{n:y.n,text:y.t}])).values()]}});
@@ -2198,6 +2214,9 @@ function judge(x){
   if(r.a.form==="dialogue"){why.push("掛け合いの形になっています");todo.push("掛け合いではなく、語り手1人の体験談にする")}
   if(m<B.minutes*0.7){why.push(`短い(${minutes(r.seconds)})`);todo.push(`短すぎる。気配、間、普段の暮らしの描写を足して、${taleSize(B.minutes)}にする`)}
   if(!r.fear?.ok){why.push(`怖さが${FEAR_OK}点に届きません`);if(r.fear)todo.push(...[...r.fear.cools,...r.fear.parts].filter(y=>y.weak).map(y=>`${y.name}: ${y.tip}`));if(!todo.length)todo.push("気配を増やし、よくある型を減らす")}
+  // 合計が足りていても、出だしで引きつけられない台本は最後まで聞いてもらえない
+  const open=r.fear?.parts.find(y=>y.key==="open");
+  if(selfIntro(r.a)||open&&open.got<open.max*0.4){why.push(selfIntro(r.a)?"自己紹介で始まっています":"出だしに引っかかりがありません");todo.push("年齢や仕事の自己紹介で始めない。最初の3文に、この話のおかしな事実につながる小さな違和感を置く")}
   // 前の番号の台本や、今までの作品と似すぎていれば通さない
   const twin=B.items.find(y=>y.no<x.no&&y.done&&alike(y.text||"",x.text)>=ALIKE)||tales.list.find(y=>y.id!==x.id&&alike(y.text,x.text)>=ALIKE);
   if(twin){const n=twin.no?`${twin.no}本目`:`「${mask(twin.title)}」`;why.push(`${n}と似すぎています`);todo.push(`ほかの台本と文や出来事が似ている。書き出し、出来事、言い回しを、次の設計に合わせて別の物に変える(${lotTheme(x.lot)}。${x.lot.終わり方})`)}
