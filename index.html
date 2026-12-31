@@ -320,8 +320,44 @@ const SOUND_KINDS=[
   [/ドクン|バクバク/,/心臓の音|鼓動/,"心音","ゆっくり大きくなる心臓の音"],
   [/キキーッ|ブォン/,/急ブレーキ|エンジン(?:音|を|が)|クラクション/,"車","車のエンジン、または急ブレーキの音"],
   [null,/さえずり|虫の(?:声|音)|(?:カラス|烏)[がの](?:鳴|声)/,"鳥や虫","遠くで鳥や虫が鳴く、自然の音"],
-  [null,/(?:強烈な|まばゆい|眩い)光[がを]|光を放/,"不思議な音","空気が震えて、だんだん高くなる不思議な音"]
+  [null,/(?:強烈な|まばゆい|眩い)光[がを]|光を放/,"不思議な音","空気が震えて、だんだん高くなる不思議な音"],
+  [/ゴロゴロ[^。]{0,6}(?:雷|鳴|空)/,/雷鳴|雷の音|雷が(?:鳴|落)|落雷/,"雷","遠くで低く響く雷の音"],
+  [/チクタク|カチ[、…]?\s*カチ/,/(?:時計|秒針)の音/,"時計","静かな部屋の、時計の秒針の音"],
+  [null,/砂嵐|テレビ[^。]{0,8}(?:ノイズ|ザー)/,"ノイズ","テレビの砂嵐のような雑音"],
+  [/ガチャリ|カチャリ/,/鍵の?(?:が開く|が閉まる|をかける)?音/,"鍵","ドアの鍵やノブが回る、小さな金属の音"]
 ];
+// 効果音の合わせ方: 種類ごとの [文の書き方, 合う素材の名前]。上から見て、初めに当てはまった行だけを使う。
+// 名前が空(null)の行や、当てはまる素材が無い時は、似た音で埋めずに入れない(場面と違う音は、無い方がよい)
+const SE_FIT={
+  物音:[[/カッタン/,/カッタン/],[/カタン|カタッ/,/カタン/],[/ガタン|ガタッ|ガタガタ/,/^ガタッ/],[/ガサ|カサ/,/^ガサッ/],[/コツン/,/^コツン/],[/コトン|コトッ/,/小さな物音/],[/ゴトッ|ゴトン/,/何かの物音-05/],[/隣の?(?:部屋|家)|壁の向こう/,/何かの物音-08/],[/割れ|ガラス|金属|鍋|皿/,null],[/物音/,/小さな物音|物音 カタン/]],
+  ノック:[[/./,/^ドアをノック/]],
+  扉:[[/ガシャ|石の|石造|鉄の|鉄扉|シャッター|門/,null],[/ギ[ィイ]|軋|きし/,/^ドアのきしむ音/],[/バタン|閉ま|閉め|閉じ/,/^ドアを閉じた音/],[/開/,/^ドアのきしむ音/]],
+  軋み:[[/ドア|扉|戸/,/^ドアのきしむ音/],[/鉄|金属|錆/,/^金属のきしむ音/],[/床|板|廊下|階段|歩|足/,/^木のきしむ音-0[78]/],[/./,/^木のきしむ音/]],
+  水音:[[/テレビ|ラジオ/,null],[/雨/,/^雨の音/],[/波/,/^波の音/],[/滝/,/^滝の音/],[/川|沢|せせらぎ|流れ/,/^水の音-02/],[/./,null]],
+  衝撃:[[/叩|壁|窓|扉|ドア/,/^叩く音/],[/./,null]],
+  足音:[[/ヒタ|ペタ|裸足|濡れ/,null],[/走|駆け|バタバタ/,/^走る足音-01/],[/砂利|土を|山道|森|草|落ち葉|雪/,/^足音２/],[/木造|床|廊下|階段|板|縁側|畳/,/木造/],[/./,/^足音-02$/]],
+  心音:[[/./,/^心臓の音/]],
+  ベル:[[/神社|ガラン/,/^神社のガランガラン/],[/鐘/,/^カ～ン-01/],[/チリン|鈴/,null],[/./,/^ベルの音/]],
+  電話:[[/メール|通知|ピロン|メッセージ|LINE/,/^メール着信/],[/./,null]],
+  車:[[/ブレーキ|クラクション/,null],[/通り過ぎ|走り去/,/^車の音２/],[/./,/^車の音$/]],
+  鳥や虫:[[/虫|コオロギ/,/^コオロギ/],[/./,null]],
+  不思議な音:[[/./,/^不思議な音/]],
+  雷:[[/遠/,/^落雷-06/],[/./,/^落雷-0[56]/]],
+  時計:[[/./,/^時計のチクタク-0/]],
+  ノイズ:[[/テレビ|砂嵐/,/^テレビのザーザー/],[/./,null]],
+  鍵:[[/./,/^ドアノブ[２３]/]],
+};
+// その文に合う効果音。[決まりがある種類か, 合う順の素材]
+function fitSe(cue,rows){
+  const all=rows.filter(r=>r.type==="se"&&usable(r)),rule=SE_FIT[cue.tag],tagged=r=>tagsOf(r).includes(cue.tag),order=l=>l.sort((x,y)=>usedCount(x)-usedCount(y)||(x.name||"").localeCompare(y.name||"","ja"));
+  if(!rule)return order(all.filter(tagged)); // 声や風など、まだ決まりの無い種類は、その種類のタグを付けた物だけ
+  const near=cue.text||"",hit=rule.find(([t])=>t.test(near)),name=hit?.[1];
+  // 人が自分で足した音は、文と同じ擬音が名前にある物だけ
+  const own=(near.match(/[ァ-ヶー]{2,6}/g)||[]).map(w=>w.replace(/[ッー]+$/,"")).filter(w=>w.length>1);
+  const exact=all.filter(r=>tagged(r)&&own.some(w=>(r.name||"").includes(w)));
+  if(!name)return order(exact);
+  const fit=all.filter(r=>name.test((r.name||"").trim()));return fit.length?order(fit):order(exact);
+}
 const lookOf=tag=>SOUND_KINDS.find(x=>x[2]===tag)?.[3]||"";
 // 音が無い、消えたという文では鳴らさない
 const SILENT=/音もなく|(?:声|音)も、|音も(?:立てず|なし)|聞こえな|(?:声|音)[もは][^。]{0,14}(?:な[いかく]|消え|止[まん])/;
@@ -351,6 +387,54 @@ function bgmIdea(a,scenes,genre){
   const text=scenes.flatMap(s=>s.body).map(n=>speechText(a.lines[n-1])).join("\n"),places=[...tagCounts(text)].filter(([t])=>KIND_OF.get(t)==="場所").sort((x,y)=>y[1]-x[1]),place=places.find(([t])=>TONES.some(x=>x[0].includes(t)))?.[0]||"";
   if(genre==="entertainment")return{place,look:"明るく軽い、ほのぼのした曲。ウクレレや木琴、口笛など。中くらいの速さで、歌声は入らない。",avoid:"歌、激しいドラム、音の大きい曲"};
   return{place,look:`静かで不穏な曲。${TONES.find(x=>x[0].includes(place))?.[1]||"低く長く続く、暗い音"}。ゆっくりで、歌声や強い太鼓は入らない。`,avoid:"歌、明るいメロディー、強い太鼓、急に大きくなる曲"};
+}
+// ---- 怪談のBGM: 話の流れを4つの雰囲気に分け、場面ごとに曲を替える ----
+// [雰囲気, 見出し, 表す言葉, 合う曲のタグ, 合わない曲のタグ]
+const MUSIC=[
+  ["calm","穏やかな場面",/青空|晴れ|心地よ|美し|綺麗|楽し|笑い合|穏やか|のどか|懐かし|友人|友達|旅行|ハイキング|温泉|のんびり|賑やか|おいし|趣味|休日|夏休み|普段|いつもの/g,/静か|穏やか|切ない|悲し|懐かし|不思議|神秘|日常/,/怖い|恐怖|寒々し|緊迫|焦り|不気味|不穏|不安/],
+  ["uneasy","不穏な場面",/不自然|奇妙|おかしい|違和感|薄暗|暗がり|暗い|静まり|錆び|朽ち|不気味|気味|異質|変な|誰もいない|視線|気配|妙に|気持ちが悪|なぜか|嫌な|謎|古びた|閉ざされ|ぶら下が|見慣れない|湿った|冷た|違った|離れなかった|不審|見えた|調べ|図書館|書物|文献|仮説|手記|探索|確かめ/g,/不穏|不安|不気味|考察|怪し|謎|暗い/,/楽しい|明るい|切ない/],
+  ["fear","恐怖の場面",/悲鳴|叫び|叫ん|震え|パニック|逃げ|恐怖|金縛り|血が|追って|追いかけ|掴ま|つかまれ|目が合|襲|凍りつ|凍った|脱出|一目散|間に合わな|突っ込|意識がな|意識を失|呪文|囁き声|ささやき声|這|迫って|息が止|動けな|曲がらなかった|閉まってい|頭の中に響|解き放/g,/怖い|恐怖|寒々し|緊迫|焦り|絶望|狂気|恐ろし/,/楽しい|明るい|切ない|懐かし/],
+  ["after","余韻の場面",/後日|それ以来|あれから|今も|今でも|数年後|目を覚ま|翌日|その後|聞くことに|話によると|記録|亡くな|供養|二度と|静寂|安堵|終わった/g,/余韻|切ない|悲し|懐かし|不思議|神秘|静か/,/楽しい|明るい|緊迫|焦り/],
+];
+const MOOD_LOOK={calm:["静か","静かで少し物悲しい曲。ピアノや弦がゆっくり続き、怖さはまだ出さない"],uneasy:["不穏","静かで不穏な曲。低い音が長く続き、何かが起こりそうな気配がする"],fear:["恐怖","緊迫した怖い曲。低くうなる音や、きしむ弦が迫ってくる"],after:["余韻","怖さの後に残る、静かで切ない曲。音は少なく、ゆっくり消えていく"]};
+const moodName=k=>MUSIC.find(m=>m[0]===k)?.[1]||(k==="hush"?"直前の無音":"");
+const SUDDEN=/^(?:その時|そのとき|次の瞬間|突然|不意に|ふいに|その瞬間)(?:だった|、|。|に)?/;
+// 行ごとの雰囲気を、前後のつながりも見て決める。1つの言葉だけでは替えない
+function moodsOf(a,flat){
+  const lines=a.lines.map((l,i)=>({n:i+1,t:isBody(a.lines,flat,i+1)?speechText(l).replace(/^!/,""):""})).filter(x=>x.t.trim()),size=lines.reduce((s,x)=>s+x.t.length,0);
+  if(lines.length<4)return[];
+  const KEYS=MUSIC.map(m=>m[0]),SWITCH=5,cost=(p,k,x)=>p===k?0:k==="after"?(x.at<0.55?99:SWITCH-(/^(?:後日|数年後|翌日|それから|次に目を|それ以来|あれから)/.test(x.t)?4:0)):p==="after"?(x.at>0.85?99:SWITCH+3):k==="calm"?SWITCH+4:p==="calm"&&k==="fear"?SWITCH+1:SWITCH;
+  let done=0,best=KEYS.map(k=>k==="calm"||k==="uneasy"?0:-99),back=[];
+  for(const x of lines){x.at=done/size;done+=x.t.length;
+    const w=MUSIC.map(m=>(x.t.match(m[2])||[]).length),unit=x.t.length/40;
+    // 手がかりが無い所は、怪談なので「不穏」へ少し寄せる。出だしは穏やかに、山場は後ろに寄せる
+    const got=[w[0]*1.6-(w[1]+w[2]*2)*0.8+(x.at<0.12?unit:0)-(x.at>0.3?unit*1.5:0),w[1]*1.3+unit*0.4,w[2]*2.4-unit*0.4,w[3]*1.5-w[2]*0.8+(x.at>0.85?unit*0.5:0)];
+    const next=[],from=[];KEYS.forEach((k,i)=>{let top=-1e9,who=0;KEYS.forEach((p,j)=>{const v=best[j]-(back.length?cost(p,k,x):0);if(v>top){top=v;who=j}});next[i]=top+got[i];from[i]=who});best=next;back.push(from)}
+  let k=best.indexOf(Math.max(...best));for(let i=lines.length-1;i>=0;i--){lines[i].mood=KEYS[k];k=back[i][k]}
+  const out=[];for(const x of lines)if(!out.length||out.at(-1).mood!==x.mood)out.push({line:x.n,mood:x.mood,size:x.t.length,text:x.t});else out.at(-1).size+=x.t.length;
+  // 恐怖に入る直前に「その時だった」などがあれば、そこで曲を止め、音か1文を聞かせてから怖い曲に入る
+  const all=[];for(const s of out){if(s.mood==="fear"&&all.length){
+      const i=lines.findIndex(x=>x.n===s.line),j=[i,i+1,i-1,i+2,i-2].find(q=>q>0&&lines[q]&&SUDDEN.test(lines[q].t)&&lines[q].n>all.at(-1).line);
+      if(j!==undefined){let e=j+1;while(e<lines.length-1&&e<j+3&&lines[e].t.length<14)e++;if(lines[e]&&lines[j].t.length+(lines[e-1]?.t.length||0)<80){all.push({line:lines[j].n,mood:"hush",size:0,text:lines[j].t},{...s,line:lines[e].n,text:lines[e].t});continue}}}
+    all.push(s)}
+  return all;
+}
+// 雰囲気に合う曲。合わない曲で埋めず、無ければ null。不穏と恐怖は、近い雰囲気なので互いに代わりにできる
+function songFor(mood,rows,taken={}){
+  const find=k=>{const m=MUSIC.find(x=>x[0]===k),tags=r=>(r.tags||"").split(";").map(t=>t.trim()).filter(Boolean);
+    return rows.filter(r=>r.type==="bgm"&&usable(r)).map(r=>({r,s:tags(r).filter(t=>m[3].test(t)).length*2+(m[3].test(r.memo||"")?1:0)-(tags(r).some(t=>m[4].test(t))?9:0)-(k==="uneasy"&&tags(r).some(t=>/怖い|恐怖/.test(t))?3:0)-(Object.entries(taken).some(([o,id])=>o!==k&&id===r.id&&["uneasy","fear"].includes(k)&&["uneasy","fear"].includes(o))?2.5:0)})).filter(x=>x.s>0).sort((x,y)=>y.s-x.s||usedCount(x.r)-usedCount(y.r))[0]?.r};
+  return find(mood)||(mood==="fear"?find("uneasy"):mood==="uneasy"?find("fear"):mood==="after"?find("calm"):null)||null;
+}
+function musicFor(a,flat,rows){
+  const list=moodsOf(a,flat),taken={};for(const k of ["fear","uneasy","calm","after"])if(list.some(x=>x.mood===k)){const r=songFor(k,rows,taken);if(r)taken[k]=r.id}
+  if(!Object.keys(taken).length)return[];
+  return list.map(x=>({line:x.line,asset:auto(taken[x.mood]||""),mood:x.mood}));
+}
+// 動画の中で、曲がいつからいつまで流れるか(studio.py の music_track と同じ決め方)
+function musicSpans(music,clips,total){
+  const out=[];for(const x of music||[]){const c=clips.find(c=>c.line>=x.line);if(!c)continue;const start=out.length?c.shown??c.start:0,id=x.asset.value;
+    if(out.length&&out.at(-1).id===id)continue;if(out.length&&out.at(-1).start>=start)out.pop();out.push({start,id,line:x.line,mood:x.mood||""})}
+  return out.map((s,i)=>({...s,end:out[i+1]?.start??total}));
 }
 // 場面の間ずっと流す音。はっきり降っている・鳴いていると書かれた場面だけ、自動で決める
 // [台本の書き方, 流さない書き方, 素材のタグ, 名前や説明で優先する言葉, 避ける言葉]
@@ -476,12 +560,14 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   const names=Object.entries(old.chapters||{}).filter(([n])=>plan.scenes.some(s=>s.line===Number(n)));if(names.length)plan.chapters=Object.fromEntries(names);
   const written=a.lines.some(l=>/^#\s*BGM:/.test(l)),mood=MOOD[genre];
   const bgm=rows.filter(r=>r.type==="bgm"&&usable(r)&&tagsOf(r).includes(mood)).sort((x,y)=>usedCount(x)-usedCount(y))[0];
-  if(isManual(old.bgm))plan.bgm=old.bgm;else if(bgm&&!written)plan.bgm=auto(bgm.id);
+  // 怪談は、場面ごとに曲を替える。人が1曲に決めた時と、台本に曲の指定がある時は、そのまま
+  const songs=!isManual(old.bgm)&&!written&&genre==="horror"&&!talk?(old.music||[]).some(x=>isManual(x.asset))?old.music.filter(x=>a.lines[x.line-1]!==undefined):musicFor(a,flat,rows):[];
+  if(songs.length)plan.music=songs;else if(isManual(old.bgm))plan.bgm=old.bgm;else if(bgm&&!written)plan.bgm=auto(bgm.id);
   if(old.sound_memo)plan.sound_memo=old.sound_memo;
   const cues=mergeCues(findCues(a,flat),old.sound_memo,a),fixed=new Map((old.sounds||[]).filter(s=>isManual(s.asset)).map(s=>[cueKey(s),s]));
   // 自動で入れるのは、音がはっきり書かれた所だけ
   plan.sounds=cues.map(c=>{if(fixed.has(cueKey(c)))return fixed.get(cueKey(c));if(c.off||!c.strong)return null;
-    const r=rows.filter(r=>r.type==="se"&&usable(r)&&tagsOf(r).includes(c.tag)).sort((x,y)=>usedCount(x)-usedCount(y))[0];return r?{line:c.line,...(c.word?{word:c.word}:{}),asset:auto(r.id)}:null}).filter(Boolean);
+    const r=fitSe(c,rows)[0];return r?{line:c.line,...(c.word?{word:c.word}:{}),asset:auto(r.id)}:null}).filter(Boolean);
   // 環境音: 人が決めた場面はそのまま(値が空なら流さない)。場面の区切りが変わったら、その行を含む場面に移す
   const kept=new Map();for(const x of old.ambience||[])if(isManual(x.asset)){const s=scenes.filter(s=>s.line<=x.line).pop()||scenes[0];if(s&&!kept.has(s.line))kept.set(s.line,{...x,line:s.line})}
   plan.ambience=scenes.map(s=>{if(kept.has(s.line))return kept.get(s.line);const got=ambienceFor(s.body.map(n=>speechText(a.lines[n-1])).join("\n"),rows)?.[1];return got?{line:s.line,asset:auto(got.id),level:"normal"}:null}).filter(Boolean);
@@ -525,7 +611,8 @@ function moveManual(oldText,newText,plan){
   const chapters=Object.fromEntries(Object.entries(plan.chapters||{}).filter(([n])=>a[n-1]&&to(n)).map(([n,v])=>[to(n),v]));
   const memo=plan.sound_memo&&{...plan.sound_memo,cues:(plan.sound_memo.cues||[]).filter(c=>a[c.line-1]&&to(c.line)&&has(c)).map(c=>({...c,line:to(c.line)}))};
   const amb=[];for(const x of plan.ambience||[])if(isManual(x.asset)&&a[x.line-1]&&to(x.line)&&!amb.some(y=>y.line===to(x.line)))amb.push({...x,line:to(x.line)});
-  return{...plan,...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,faces,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
+  const music=[];for(const x of (plan.music||[]).some(x=>isManual(x.asset))?plan.music:[])if(a[x.line-1]&&to(x.line)&&!music.some(y=>y.line===to(x.line)))music.push({...x,line:to(x.line)});
+  return{...plan,music:music.sort((x,y)=>x.line-y.line),...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,faces,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
 }
 // ---- 台本を整える: Geminiに貼る指示文 ----
 // メモばかりで、読める文がまだ少ない台本
@@ -734,7 +821,7 @@ function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0}={}){
   scenes.forEach((s,k)=>{s.end=scenes[k+1]?.start??t;const x=amb.get(s.line);if(x?.asset.value)s.amb={id:x.asset.value,level:x.level||"normal"}});
   const beds=[];for(const s of scenes){const last=beds.at(-1);if(!s.amb)continue;if(last&&last.end===s.start&&last.id===s.amb.id&&last.level===s.amb.level)last.end=s.end;else beds.push({...s.amb,start:s.start,end:s.end,line:s.line})}
   const looks=talk&&clips.length?looksOf(clips.map(c=>({start:c.start,name:scenes[c.scene].name})),n=>planned.get(n)?.image?.value||n,t):[];
-  return{talk,head,opening:talk&&head>0.3,looks,clips,scenes,beds,sounds:clips.filter(c=>c.se&&(c.se.id||c.se.name)).map(c=>({...c.se,start:c.shown,end:c.end})),bgm:plan.bgm?.value||bgm,end:t,total:t+(talk?0.8:tail)};
+  return{talk,head,opening:talk&&head>0.3,looks,clips,scenes,beds,sounds:clips.filter(c=>c.se&&(c.se.id||c.se.name)).map(c=>({...c.se,start:c.shown,end:c.end})),music:musicSpans(plan.music,clips,t+(talk?0.8:tail)),bgm:plan.music?.length?"":plan.bgm?.value||bgm,end:t,total:t+(talk?0.8:tail)};
 }
 const clipAt=(tl,t)=>tl.clips.find(c=>t<c.end)||tl.clips.at(-1),sceneAt=(tl,t)=>tl.scenes.findLast(s=>s.start<=t)||tl.scenes[0];
 // ---- 音を軽くする: 圧縮した音(Opus)を、1つのファイル(Ogg)にまとめる ----
@@ -760,7 +847,7 @@ const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(
   ...(p.ambience?.some(x=>x.asset.value)?{ambience:p.ambience.filter(x=>x.asset.value).map(x=>[x.line,x.asset.value,x.level||"normal"])}:{}),
   ...(Object.keys(p.voices||{}).length?{voices:Object.fromEntries(Object.entries(p.voices).map(([n,v])=>[n,v.value]))}:{}),...(p.narrator?.value?{narrator:p.narrator.value}:{}),...(p.soften_off?.length?{soften_off:p.soften_off}:{}),...(p.opening_off?{opening_off:true}:{}),
   ...(l=>l.length?{faces:Object.fromEntries(l)}:{})(Object.entries(p.faces||{}).filter(([,v])=>v.value!==PLAIN).map(([n,v])=>[n,v.value])),
-  bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
+  ...(p.music?.length?{music:p.music.map(x=>[x.line,x.asset.value])}:{}),bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
 const sameCore=(a,b)=>{const flat=x=>Array.isArray(x)?x.map(flat):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,flat(x[k])]):x;return JSON.stringify(flat(a))===JSON.stringify(flat(b))};
 const clock=s=>{const p=n=>String(n).padStart(2,"0");return s>=3600?`${Math.floor(s/3600)}:${p(Math.floor(s/60)%60)}:${p(s%60)}`:`${Math.floor(s/60)}:${p(s%60)}`};
 const creditLine=r=>r.credit&&(id=>r.credit+(id&&!r.credit.includes(id)?" / "+id:""))(nicoId(r))||(r.origin?[r.name,r.author,r.site,r.url].filter(Boolean).join(" / "):"")||`${r.source||r.id+" 入手元未記入"}(${r.license||"条件未確認"})`;
@@ -778,8 +865,8 @@ function postText({post,plan,title,theme,channel={},rows}){
 }
 // 素材を消す時、設計書からその素材を外す。使っていなければ null
 function dropAsset(plan,id){
-  const hit=x=>x?.value===id;if(!(plan.scenes||[]).some(s=>hit(s.image))&&!hit(plan.bgm)&&![...(plan.sounds||[]),...(plan.ambience||[])].some(s=>hit(s.asset)))return null;
-  const out={...plan,scenes:plan.scenes.map(({image,...s})=>image&&!hit(image)?{...s,image}:s),sounds:(plan.sounds||[]).filter(s=>!hit(s.asset))};if(hit(plan.bgm))delete out.bgm;if(plan.ambience)out.ambience=plan.ambience.filter(x=>!hit(x.asset));
+  const hit=x=>x?.value===id;if(!(plan.scenes||[]).some(s=>hit(s.image))&&!hit(plan.bgm)&&![...(plan.sounds||[]),...(plan.ambience||[]),...(plan.music||[])].some(s=>hit(s.asset)))return null;
+  const out={...plan,scenes:plan.scenes.map(({image,...s})=>image&&!hit(image)?{...s,image}:s),sounds:(plan.sounds||[]).filter(s=>!hit(s.asset))};if(hit(plan.bgm))delete out.bgm;if(plan.music){out.music=plan.music.filter(x=>!hit(x.asset));if(!out.music.length)delete out.music}if(plan.ambience)out.ambience=plan.ambience.filter(x=>!hit(x.asset));
   return out;
 }
 // 使った素材の、規約で守ること(同じ文は1回だけ)
@@ -1276,7 +1363,8 @@ function sceneState(s){
   const root=rootFile(s.name);if(root)return{path:root,name:"共通の画像",trial:true};
   return isTalk()?{plain:true}:{ng:"画像なし"};
 }
-const soundIds=()=>[D.plan.bgm?.value,...D.plan.sounds.map(s=>s.asset?.value),...(D.plan.ambience||[]).map(x=>x.asset.value)].filter(Boolean);
+const songsOn=()=>!!D.plan.music?.length,canSongs=()=>D.genre==="horror"&&!isTalk()&&!D.r.a.lines.some(l=>/^#\s*BGM:/.test(l));
+const soundIds=()=>[D.plan.bgm?.value,...(D.plan.music||[]).map(x=>x.asset.value),...D.plan.sounds.map(s=>s.asset?.value),...(D.plan.ambience||[]).map(x=>x.asset.value)].filter(Boolean);
 const banned=()=>{const ids=[...D.plan.scenes.map(s=>s.image?.value),...soundIds()];return lib.rows.filter(r=>ids.includes(r.id)&&r.commercial==="no")};
 const goneSound=()=>soundIds().some(id=>!lib.rows.some(r=>r.id===id&&onDisk(r)));
 // 言い換えても残る、伏せ字とピー音になる行
@@ -1285,6 +1373,9 @@ function notices(){
   const out=[],st=D.r.scenes.map(s=>[s,sceneState(s)]),none=st.filter(x=>x[1].ng),n=t=>t.length;
   if(none.length)out.push(picsCover(picsPlan())?[`${none.length}場面の画像は、動画を作る時に自動で用意します`,"images"]:[`画像が足りない場面が${none.length}つあります`,"images",true]);
   if(banned().length)out.push(["収益化に使えない素材が入っています","images",true]);
+  if(canSongs()&&!songsOn())out.push(["BGMが全体で1曲です。場面に合わせて替えられます","sound"]);
+  if(songsOn()){const m=[...new Set(D.plan.music.filter(x=>!x.asset.value&&x.mood&&x.mood!=="hush"&&!isManual(x.asset)).map(x=>moodName(x.mood)))];if(m.length)out.push([`「${m.join("」「")}」に合うBGMがありません(今は無音)`,"sound"])}
+  if(D.genre==="horror"){const m=cuesNow().filter(c=>c.strong&&!c.off&&!soundAt(c)).length;if(m)out.push([`音が書かれた${m}か所に、合う効果音がありません`,"sound"])}
   if(goneSound())out.push(["選んだ音の素材が見つかりません","sound",true]);
   const g=st.filter(x=>x[1].generic&&x[1].by==="auto");if(g.length)out.push([`${g.length}場面は合う画像がなく、汎用背景を使います`,"images"]);
   if(st.some(x=>x[1].trial))out.push(["出典が未記入の画像があります(試作のみ)","images"]);
@@ -1727,7 +1818,7 @@ views.work=async()=>{
     talk&&D.plan.orientation.value!=="portrait"&&themeOf(D.genre).talk?.opening>0&&row("OP",D.plan.opening_off?"なし":`あり(${themeOf(D.genre).talk.opening}秒)`,D.plan.opening_off?"manual":"auto",()=>{if(D.plan.opening_off)delete D.plan.opening_off;else D.plan.opening_off=true;touch();show()},"押すと、入れる・入れないを切り替えます"),
     talk&&row("画像",imgs.length===1?imgs[0].plain?"明るい無地の背景":"背景1枚":`背景${imgs.length}枚`,byImg,()=>go("images"),imgs[0].plain&&imgs.length===1&&hasStock()?"押すと、無料の画像を追加できます":imgs.length===1?"見せ場で変えられます":""),
     !talk&&row("画像",`${imgs.filter(i=>!i.ng).length}/${imgs.length}場面`,byImg,()=>go("images"),D.r.a.lines.some((_,i)=>D.r.flat[i+1]==="heading")?"章ごとに1枚":"長さで分けました"),
-    row("音",[bgm?`BGM ${bgm.name||bgm.id}`:written?`BGM ${written[1]}(台本の指定)`:"BGMなし",D.plan.sounds.length?`効果音 ${D.plan.sounds.length}か所`:"",(n=>n?`環境音 ${n}場面`:"")((D.plan.ambience||[]).filter(x=>x.asset.value).length)].filter(Boolean).join("・"),isManual(D.plan.bgm)||[...D.plan.sounds,...(D.plan.ambience||[])].some(s=>isManual(s.asset))?"manual":"auto",()=>go("sound"),(n=>n?`効果音を入れるとよい所 ${n}か所`:"BGMと効果音のイメージを見られます")(cuesNow().filter(c=>c.strong&&!c.off&&!soundAt(c)).length)),
+    row("音",[songsOn()?`BGM ${new Set(D.plan.music.map(x=>x.asset.value).filter(Boolean)).size}曲(場面ごと)`:bgm?`BGM ${bgm.name||bgm.id}`:written?`BGM ${written[1]}(台本の指定)`:"BGMなし",D.plan.sounds.length?`効果音 ${D.plan.sounds.length}か所`:"",(n=>n?`環境音 ${n}場面`:"")((D.plan.ambience||[]).filter(x=>x.asset.value).length)].filter(Boolean).join("・"),isManual(D.plan.bgm)||(D.plan.music||[]).some(x=>isManual(x.asset))||[...D.plan.sounds,...(D.plan.ambience||[])].some(s=>isManual(s.asset))?"manual":"auto",()=>go("sound"),(n=>n?`効果音を入れるとよい所 ${n}か所`:"BGMと効果音のイメージを見られます")(cuesNow().filter(c=>c.strong&&!c.off&&!soundAt(c)).length)),
     !talk&&(v=>{const n=k=>v.filter(x=>x.value===k).length,w=D.plan.narrator;return row("声",[`語り手 ${w?.value?w.value+"性":"1人"}`,n("男")&&`男 ${n("男")}行`,n("女")&&`女 ${n("女")}行`].filter(Boolean).join("・"),isManual(w)||v.some(isManual)?"manual":"auto",()=>go("voices"),rolesNow().map(r=>voiceRoles[r]?.voice).filter(Boolean).join("・")||"男女の声を分けられます")})(Object.values(D.plan.voices||{})),
     row("読み方",readCount(),"",()=>go("readings"),"声の読み間違いを直せます"),
     row("タグ",D.plan.tags.value.join("、")||"なし",D.plan.tags.by,()=>go("tags")),
@@ -1810,11 +1901,12 @@ function flowPainter(f,canvas,redraw){
 // 声のほかの音を鳴らす。大きさは目安
 function flowSound(f){
   const all=new Map(),get=(x,type)=>{const r=rowOf({...x,type});if(!r||!onDisk(r))return null;if(!all.has(r.id)){const a=new Audio();a.preload="auto";all.set(r.id,{a,url:fileUrl("library/"+r.file,soundType(r.file)).then(u=>{a.src=u},()=>0)})}return all.get(r.id)};
-  let on=false,bed=null,se=null;const play=(x,vol,loop,at)=>{if(!x)return;const {a,url}=x;a.volume=vol;a.loop=loop;url.then(()=>{if(!on||!a.src||(!loop&&se!==x))return;const go=()=>{a.currentTime=loop&&a.duration?at()%a.duration:at();a.play().catch(()=>0)};a.readyState?go():a.addEventListener("loadedmetadata",()=>on&&(loop||se===x)&&go(),{once:true})})};
+  let on=false,bed=null,se=null,song=null;const play=(x,vol,loop,at)=>{if(!x)return;const {a,url}=x;a.volume=vol;a.loop=loop;url.then(()=>{if(!on||!a.src||(!loop&&se!==x)||x.off)return;const go=()=>{a.currentTime=loop&&a.duration?at()%a.duration:at();a.play().catch(()=>0)};a.readyState?go():a.addEventListener("loadedmetadata",()=>on&&(loop||se===x)&&go(),{once:true})})};
   const LEVEL={soft:.06,normal:.12,loud:.24};let time=0,last=null;
   return{
-    start(t){on=true;time=t;last=null;bed=null;se=null;if(f.bgm)play(get({id:f.bgm,name:f.bgm},"bgm"),.12,true,()=>time);for(const s of f.sounds)get(s,"se")},
-    step(t){time=t;const b=f.beds.find(b=>b.start<=t&&t<b.end)||null;if(b!==bed){if(bed)get(bed,"se")?.a.pause();bed=b;if(b)play(get(b,"se"),LEVEL[b.level]||.12,true,()=>Math.max(0,time-b.start))}
+    start(t){on=true;time=t;last=null;bed=null;se=null;song=null;if(f.bgm)play(get({id:f.bgm,name:f.bgm},"bgm"),.12,true,()=>time);for(const s of f.sounds)get(s,"se")},
+    step(t){time=t;const m=(f.music||[]).find(m=>m.start<=t&&t<m.end)||null;if(m!==song){const old=song&&get({id:song.id},"bgm");if(old){old.off=true;old.a.pause()}song=m;const x=m&&m.id&&get({id:m.id},"bgm");if(x){x.off=false;play(x,.12,true,()=>Math.max(0,time-m.start))}}
+      const b=f.beds.find(b=>b.start<=t&&t<b.end)||null;if(b!==bed){if(bed)get(bed,"se")?.a.pause();bed=b;if(b)play(get(b,"se"),LEVEL[b.level]||.12,true,()=>Math.max(0,time-b.start))}
       const s=f.sounds.find(s=>s.start<=t&&t<s.end)||null;if(s!==last){last=s;if(se){se.a.pause();se=null}if(s&&t-s.start<.6){se=get(s,"se");play(se,.5,false,()=>0)}}},
     stop(){on=false;for(const {a} of all.values())a.pause();se=bed=last=null}};
 }
@@ -1836,7 +1928,7 @@ views.flow=()=>{
   lane("sub",[...(f.talk&&!f.opening?[]:[{start:0,end:f.head,text:"題名",cls:"soft"}]),...f.clips.map(c=>({start:c.start,end:c.end,text:(c.who?mask(c.who)+": ":"")+mask(c.text)})),...(f.talk?[]:[{start:f.end,end:f.total,text:"終わり",cls:"soft"}])]);
   lane("se",f.sounds.map(s=>({...s,text:"♪ "+flowName(s)})));
   lane("bed",f.beds.map(b=>({...b,text:flowName(b)})));
-  lane("bgm",f.bgm?[{start:0,end:f.total,text:flowName({id:f.bgm,name:f.bgm})}]:[]);
+  lane("bgm",f.music?.length?f.music.filter(m=>m.id).map(m=>({...m,text:flowName({id:m.id})})):f.bgm?[{start:0,end:f.total,text:flowName({id:f.bgm,name:f.bgm})}]:[]);
   const names=el("div","names",["","画像","字幕","効果音","環境音","BGM"].map(x=>el("span","",x))),board=el("div","board",scroll,names,el("div","needle"));names.setAttribute("aria-hidden","true");
   const info=el("div","");
   const detail=()=>{
@@ -1850,7 +1942,7 @@ views.flow=()=>{
       row("画像",mask(s.name),"",keep(()=>{openScene=s.line;go("images");setTimeout(()=>document.querySelector(".card.open")?.scrollIntoView({block:"center"}),60)}),`${st.r?st.r.name||st.r.id:st.path?st.name:st.plain?"無地の背景":"画像がまだありません"}・${span(s)}`),
       row("字幕",c?mask(c.text):t<f.head?`題名「${mask(D.title)}」`:"題名を薄く出して終わります","",c?keep(()=>go("script")):null,c?`${c.who?mask(c.who)+"・":""}${span(c)}・押すと台本を直せます`:""),
       row("環境音",bed?flowName(bed):"なし","",keep(()=>go("sound")),bed?span(bed):""),
-      row("BGM",f.bgm?flowName({id:f.bgm,name:f.bgm}):"なし","",keep(()=>go("sound")),f.bgm?"初めから終わりまで":"")),
+      f.music?.length?(m=>row("BGM",m?.id?flowName({id:m.id}):"無音","",keep(()=>go("sound")),m?`${moodName(m.mood)||"場面ごとの曲"}・${span(m)}`:""))(f.music.find(m=>m.start<=t&&t<m.end)):row("BGM",f.bgm?flowName({id:f.bgm,name:f.bgm}):"なし","",keep(()=>go("sound")),f.bgm?"初めから終わりまで":"")),
       pick?field("ここで鳴らす効果音",pick):x?el("p","s",`効果音「${flowName(x)}」は、台本の指定です。`):"",
       cut?btn("ここから画像を変える","btn2 cut",keep(()=>{D.extra.push(c.line);openScene=c.line;redo();touch();go("images");setTimeout(()=>document.querySelector(".card.open")?.scrollIntoView({block:"center"}),60)})):"");
   };
@@ -2331,6 +2423,22 @@ function setAmb(lines,id,level="normal"){
   D.plan.ambience=list.sort((a,b)=>a.line-b.line);touch();
 }
 let moreCues=false;
+// 場面ごとの曲: いつ、どの雰囲気で、どの曲が流れるか。変えた後は、自動では上書きしない
+function putSongs(bgms,nm,again){
+  const f=flowOf(),list=D.plan.music,keep=l=>{D.plan.music=l.sort((a,b)=>a.line-b.line).map(x=>({...x,asset:manual(x.asset.value)}));delete D.plan.bgm;touch();again()},songs=[["","無音"],...bgms.map(r=>[r.id,nm(r)+(r.tags?` — ${r.tags.split(";").slice(0,3).join("・")}`:"")])];
+  put(el("h2","","BGM(場面ごと)"),el("p","s","曲は、重ねながら自然に替わります。「直前の無音」では曲を止めて、次の怖い場面を引き立てます。時間は目安です。「時間の流れ」で、続けて聞けます。"));
+  list.forEach((x,k)=>{
+    const s=f.music.find(m=>m.line===x.line),r=lib.rows.find(r=>r.id===x.asset.value),pick=select(r&&!bgms.includes(r)?[[r.id,nm(r)],...songs]:songs,x.asset.value),look=MOOD_LOOK[x.mood],put1=v=>keep(list.map((y,i)=>i===k?{...y,asset:manual(v)}:y));
+    pick.onchange=()=>put1(pick.value);
+    put(el("div","card",el("div","hd",el("b","",`${s?clock(Math.floor(s.start))+"〜 ":""}${moodName(x.mood)||"自分で決めた所"}`),list.length>1&&btn("前の曲を続ける","link nb",()=>keep(list.filter((_,i)=>i!==k)))),
+      el("p","quote",mask(speechText(D.r.a.lines[x.line-1]||"")).slice(0,50)),field("流す曲",pick),r&&onDisk(r)&&audio(r),
+      !x.asset.value&&look&&el("p","al",isManual(x.asset)?"無音にしています":"! 合う曲がまだありません。似ていない曲で埋めず、無音にしています"),
+      look&&el("details","",el("summary","s","この場面に合う曲を探す"),el("p","s",look[1]),el("div","two",siteLink(searchUrl("bgm",look[1]),"サイトで探す ›"),btn("見つけた曲を追加","btn",()=>go("asset",{type:"bgm",want:{kind:"bgm",tag:look[0],line:x.line}}))))))});
+  const spots=D.r.a.lines.map((l,i)=>[i+1,l]).filter(([n,l])=>isBody(D.r.a.lines,D.r.flat,n)&&speechText(l).trim()&&!list.some(x=>x.line===n)),where=select([["","文を選んでください"],...spots.map(([n,l])=>[String(n),mask(speechText(l)).slice(0,32)])],""),what=select(songs,"");
+  put(el("details","card",el("summary","","＋ 曲を替える所を足す"),field("ここから替える",where),field("流す曲",what),btn("足す","btn2",()=>{if(!where.value)throw new Error("文を選んでください。");keep([...list,{line:Number(where.value),asset:manual(what.value),mood:""}])})),
+    list.some(x=>isManual(x.asset))&&btn("場面ごとの曲を自動に戻す","link",()=>{delete D.plan.music;redo();touch();again()}),
+    btn("全体で1曲にする","link",()=>{const id=list.find(x=>x.mood==="uneasy"&&x.asset.value)?.asset.value||list.find(x=>x.asset.value)?.asset.value||"";delete D.plan.music;D.plan.bgm=manual(id);touch();again()}));
+}
 views.sound=()=>{
   if(!D)return go("home",null,true);
   const has=t=>lib.rows.filter(r=>r.type===t&&r.commercial!=="no"&&onDisk(r)),ses=has("se"),nm=r=>`${r.name||r.tags||r.id}${usable(r)?"":"(出典が未記入)"}`,again=()=>{const y=scrollY;show();scrollTo(0,y)};
@@ -2338,6 +2446,8 @@ views.sound=()=>{
   const cues=cuesNow(),used=cues.filter(c=>!c.off&&(c.strong||soundAt(c))),rest=cues.filter(c=>!used.includes(c)),orphan=D.plan.sounds.filter(s=>!cues.some(c=>cueKey(c)===cueKey(s)));
   const find=(kind,text)=>siteLink(searchUrl(kind,text),kind==="se"?"OpenTracks ›":"サイトで探す ›");
   put(topBar("音",mask(D.title)));
+  if(songsOn())putSongs(bgms,nm,again);else{
+  if(canSongs())put(el("div","card warnb",el("b","","場面に合わせて、曲を替えられます"),el("p","s","穏やか・不穏・恐怖・余韻の流れを台本から読み取り、登録した曲から合う物を選びます。怖い所の直前は、曲を止めます。"),btn("場面ごとの曲にする","btn",()=>{const was=D.plan.bgm;delete D.plan.bgm;delete D.plan.music;redo();if(!songsOn()){if(was)D.plan.bgm=was;throw new Error("雰囲気のタグが付いた曲がありません。曲に「不穏」「恐怖」「静か」などのタグを付けてください。")}touch();again()})));
   // BGM
   const t=el("textarea","short"),bl=find("bgm",look());t.value=look();t.oninput=()=>{setMemo({bgm:t.value.trim()===idea.look?"":t.value.trim()});bl.href=searchUrl("bgm",look())};
   put(el("h2","","BGM"),el("div","card",el("b","","この作品に合う曲のイメージ"),t,el("p","s",[idea.place&&`台本に多い「${idea.place}」から決めました。`,`動画は${minutes(D.r.seconds)}です。短い曲は繰り返して流れます。`].filter(Boolean).join("")),el("p","s",`避けたい曲: ${idea.avoid}`),
@@ -2347,10 +2457,12 @@ views.sound=()=>{
       b.firstChild.append(el("b","",r.name||r.tags||r.id),el("small",usable(r)?"":"warn",[tagsOf(r).includes(mood)?"このジャンル向き":tagsOf(r).some(x=>MOODS.includes(x))?"雰囲気が違うかもしれません":"雰囲気のタグなし",r.author,usable(r)?"":"出典が未記入"].filter(Boolean).join("・")));return b}),
     (()=>{const b=el("div","song"+(chosen?"":" on"),btn("","pick",()=>pick("")));b.firstChild.append(el("b","",now&&!chosen?"選んだ曲のファイルがありません":"BGMなし"),el("small","","台本に曲の指定があれば、それを使います"));return b})()),
     isManual(D.plan.bgm)&&btn("BGMを自動に戻す","link",()=>{delete D.plan.bgm;redo();touch();again()}));
+  }
   // 効果音
   put(el("h2","","効果音"),el("p","s",used.length?`台本から、音を入れるとよい所を${used.length}か所見つけました。入れなくても動画は作れます。`:"台本に、音がはっきり書かれた所はありませんでした。下から場所を選んで足せます。"));
   const cueCard=c=>{
-    const x=soundAt(c),s=select([["",ses.length?"まだ選んでいません":"登録した効果音がありません"],...[...ses].sort((a,b)=>tagsOf(b).includes(c.tag)-tagsOf(a).includes(c.tag)).map(r=>[r.id,(tagsOf(r).includes(c.tag)?"◎ ":"")+nm(r)])],x?.asset.value||""),note=input(mask(c.look)),link=find("se",c.look),r=ses.find(r=>r.id===x?.asset.value);
+    const rank=(fit,r)=>fit.includes(r)?2:tagsOf(r).includes(c.tag)?1:0;
+    const x=soundAt(c),s=select([["",ses.length?"まだ選んでいません":"登録した効果音がありません"],...(fit=>[...ses].sort((a,b)=>rank(fit,b)-rank(fit,a)).map(r=>[r.id,["","○ ","◎ "][rank(fit,r)]+nm(r)]))(fitSe(c,ses))],x?.asset.value||""),note=input(mask(c.look)),link=find("se",c.look),r=ses.find(r=>r.id===x?.asset.value);
     s.onchange=()=>{setSound(c,s.value);again()};note.oninput=()=>{const v=note.value.trim();setCue(c,{note:v===lookOf(c.tag)?"":v});link.href=searchUrl("se",v||c.look)};
     return el("div","card",el("div","hd",el("em","pill",c.tag),btn(c.added?"消す":"使わない","link nb",()=>{setSound(c,"");if(c.added)setMemo({cues:D.plan.sound_memo.cues.filter(y=>cueKey(y)!==cueKey(c))});else setCue(c,{off:true});again()})),
       el("p","quote",mask(c.text).slice(0,70)),field("音のイメージ",note),field("使う効果音",s),r&&audio(r),el("p","s","サイトで探す"),el("div","two",KOBO_AT[c.tag]&&siteLink(koboUrl(KOBO_AT[c.tag]),KOBO+" ›"),link),el("div","two",btn("見つけた音を追加","btn",()=>go("asset",{type:"se",want:{kind:"se",line:c.line,word:c.word,tag:c.tag}}))))};
@@ -2612,7 +2724,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
       return files;
     });
     if(draft)await draftDrop(draft.key).catch(()=>0);
-    await loadTables();if(s){setImage(s,manual(made));}else if(want?.kind==="bgm"){D.plan.bgm=manual(made);touch()}else if(want)setSound(want,made);history.back();say(known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。"+lightNote);
+    await loadTables();if(s){setImage(s,manual(made));}else if(want?.kind==="bgm"){if(want.line&&songsOn())D.plan.music=D.plan.music.map(x=>({...x,asset:manual(x.line===want.line?made:x.asset.value)}));else D.plan.bgm=manual(made);touch()}else if(want)setSound(want,made);history.back();say(known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。"+lightNote);
   }));
 };
 // 素材を消す: ファイルを消し、まだ投稿していない作品からも外す。台帳の行は、番号とクレジットのために残す

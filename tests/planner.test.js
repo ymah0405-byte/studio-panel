@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({moodsOf,musicFor,musicSpans,songFor,fitSe,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -203,7 +203,7 @@ test("出典: クレジットの要否は求めず、規約の確認は求める
 test("効果音: 音がする文を見つけ、長い行ではその言葉の所を覚える。音が無い文では鳴らさない",()=>{
   const text="塔に入った。\nカタンッ。\n静かな道を歩いた。遠くから囁き声が聞こえた。\n扉は音もなく閉まっていた。囁き声も、霧も消えた。\n重い扉を開けた。",r=X.decide({text});
   assert.deepEqual(J(r.cues.map(c=>[c.line,c.tag,c.word,c.strong])),[[2,"物音","",true],[3,"ささやき","囁き声が聞こえた。",true],[5,"扉","扉を開けた。",false]]);
-  const rows=[{...ok,id:"S1",type:"se",tags:"物音"},{...ok,id:"S2",type:"se",tags:"ささやき"},{...ok,id:"S3",type:"se",tags:"扉"}],p=X.decide({text,rows}).plan;
+  const rows=[{...ok,id:"S1",type:"se",tags:"物音",name:"カタン-01"},{...ok,id:"S2",type:"se",tags:"ささやき"},{...ok,id:"S3",type:"se",tags:"扉",name:"ドアのきしむ音-01"}],p=X.decide({text,rows}).plan;
   assert.deepEqual(J(p.sounds),[{line:2,asset:{value:"S1",by:"auto"}},{line:3,word:"囁き声が聞こえた。",asset:{value:"S2",by:"auto"}}]);
   const memo={bgm:"静かな曲",cues:[{line:2,off:true},{line:5,word:"扉を開けた。",use:true},{line:1,tag:"風",added:true,note:"弱い風"}]},q=X.decide({text,rows,old:{...p,sounds:[],sound_memo:memo}});
   assert.deepEqual(J(q.plan.sounds.map(s=>[s.line,s.asset.value])),[[3,"S2"],[5,"S3"]]);assert.equal(q.cues[0].look,"弱い風");assert.deepEqual(J(q.plan.sound_memo),memo);
@@ -251,7 +251,8 @@ test("環境音: 自動で決め、人が決めた場面は残し、流さない
   const text="1 夜\n雨が降っていた。\nザーッと水の音がした。\n2 朝\n晴れた。",d=(old,t=text)=>X.decide({text:t,old,rows:beds,genre:"horror"}).plan,p=d({}),man=value=>({value,by:"manual"});
   assert.deepEqual(J(p.ambience),[{line:1,asset:{value:"A2",by:"auto"},level:"normal"}]);assert.deepEqual(J(p.sounds),[]); // 同じ種類の効果音は重ねない
   assert.deepEqual(J(X.planCore(p).ambience),[[1,"A2","normal"]]);
-  const off=d({ambience:[{line:1,asset:man("")}]});assert.equal(off.ambience[0].asset.value,"");assert.equal("ambience" in X.planCore(off),false);assert.equal(off.sounds.length,1);
+  const off=d({ambience:[{line:1,asset:man("")}]});assert.equal(off.ambience[0].asset.value,"");assert.equal("ambience" in X.planCore(off),false);assert.equal(off.sounds.length,0); // 「水の音」だけでは、どの音か決められないので入れない
+  
   const mine=d({ambience:[{line:4,asset:man("A6"),level:"loud"}]});assert.deepEqual(J(X.planCore(mine).ambience),[[1,"A2","normal"],[4,"A6","loud"]]);
   const moved=X.moveManual(text,"前置き。\n"+text,mine);assert.deepEqual(J(moved.ambience.map(x=>[x.line,x.asset.value])),[[5,"A6"]]);
   assert.deepEqual(J(X.dropAsset(mine,"A6").ambience.map(x=>x.line)),[1]);assert.equal("ambience" in d({},"夜だった。"),false);
@@ -441,4 +442,36 @@ test("朗読: 場面ごとに違う物を探す。怪談は暗い写真を先に
   const a=q(true);assert.ok(a.length>=3);assert.equal(new Set(a.map(x=>x[0])).size,a.length);assert.deepEqual(a[0],["mountain"]);assert.ok(a.slice(1).every(x=>/ (dark|night|rain|evening)$/.test(x[0])&&x.length===2));
   assert.ok(q(false).every(x=>!/dark/.test(x[0])));
   const own=X.stockQueries(r.a,all,X.stockWords([{ja:"手記",en:"diary desk"}]),false,true).map(x=>x.words[0]);assert.ok(own.includes("diary desk dark"));
+});
+const SONGS=[["B1","不穏;不安",""],["B2","怖い;寒々しい","かなり怖い"],["B3","切ない;懐かしい",""],["B4","楽しい",""]].map(([id,tags,memo])=>({...ok,id,type:"bgm",tags,memo,name:id}));
+const TALE=["305号室の話","学生の頃、友人と楽しい旅行に出かけた。よく晴れて、景色が美しかった。","温泉に入り、おいしい食事をした。穏やかな時間だった。","ある夜、薄暗い廊下で、なぜか誰かの視線を感じた。","古びた扉の奥に、奇妙な影が見えた。妙に湿った、嫌な空気だった。","不自然なほど静まり返り、誰もいないはずの部屋から気配がした。","その時だった。","カタンッ。","私は悲鳴を上げた。何かが這って迫ってくる。恐怖で動けなかった。","震えながら逃げた。すぐ後ろまで追ってきた。パニックだった。","後日、宿の人に話を聞いた。あの部屋では昔、住人が亡くなったという。","今でも、あの部屋は空いたままだ。"].join("\n");
+test("怪談のBGM: 場面の雰囲気で曲を替え、怖い所の直前は止める。合わない曲では埋めない",()=>{
+  const f=rows=>X.decide({text:TALE,rows,genre:"horror"}).plan,p=f(SONGS),seq=q=>J(q.music.map(x=>[x.line,x.mood,x.asset.value]));
+  assert.deepEqual(seq(p).map(x=>x[1]),["calm","uneasy","hush","fear","after"]);assert.deepEqual(seq(p).map(x=>x[2]),["B3","B1","","B2","B3"]);
+  assert.deepEqual(seq(p)[2],[7,"hush",""]);assert.equal(seq(p)[3][0],9);assert.equal("bgm" in p,false);
+  assert.ok(seq(f(SONGS.filter(r=>r.id!=="B3"))).filter(x=>["calm","after"].includes(x[1])).every(x=>x[2]===""));   // 穏やかな曲が無ければ、怖い曲で埋めない
+  assert.equal("music" in f(SONGS.slice(3)),false);assert.ok(!JSON.stringify(f(SONGS)).includes("B4"));
+  assert.ok(!JSON.stringify(f(SONGS.map(r=>r.id==="B2"?{...r,commercial:"no"}:r))).includes("B2"));
+});
+test("怪談のBGM: 人が決めた曲は残し、台本を直しても付いていく。掛け合いやほかのジャンルでは替えない",()=>{
+  const man=v=>({value:v,by:"manual"}),d=(old,o={})=>X.decide({text:TALE,rows:SONGS,genre:"horror",old,...o}).plan;
+  const one=d({bgm:man("B1")});assert.equal(one.bgm.value,"B1");assert.equal("music" in one,false);
+  const mine=[{line:2,asset:man("B1"),mood:"calm"},{line:9,asset:man(""),mood:"fear"}],kept=d({music:mine});assert.deepEqual(J(kept.music),mine);
+  assert.deepEqual(J(X.moveManual(TALE,"前置き。\n"+TALE,kept).music.map(x=>[x.line,x.asset.value])),[[3,"B1"],[10,""]]);
+  assert.equal("music" in d({},{genre:"entertainment"}),false);assert.equal("music" in d({},{text:"# BGM: 夜の曲\n"+TALE}),false);
+  assert.deepEqual(J(X.planCore(kept).music),[[2,"B1"],[9,""]]);assert.deepEqual(J(X.dropAsset(kept,"B1").music.map(x=>x.line)),[9]);assert.equal(X.sameCore(X.planCore(d({})),X.planCore(kept)),false);
+});
+test("怪談のBGM: 流れる時刻は本体(studio.py の music_spans)と同じ決め方",()=>{
+  const clips=[[2,1],[12,2],[22,3],[24,4],[26,5],[40,6]].map(([start,line])=>({start,line})),m=l=>l.map(([line,v])=>({line,asset:{value:v,by:"auto"}})),f=(l,c=clips)=>J(X.musicSpans(m(l),c,60).map(x=>[x.start,x.id,x.end]));
+  assert.deepEqual(f([[1,"A"],[2,"B"],[3,""],[5,"C"],[6,"A"]]),[[0,"A",12],[12,"B",22],[22,"",26],[26,"C",40],[40,"A",60]]);
+  assert.deepEqual(f([[1,"A"],[2,"A"]]),[[0,"A",60]]);assert.deepEqual(f([[1,"A"],[2,"B"]],clips.slice(0,1)),[[0,"A",60]]);
+});
+test("効果音: 文の擬音や場所に合う音だけを選び、合う音が無ければ入れない",()=>{
+  const rows=["何かの物音-06の効果音|物音","カタン-01|物音","ガタッという物音-01|物音","何かの物音-08|物音","足音-02|足音","走る足音-01|足音","足音３(木造の建物やトタンなどの上を歩く感じ)|足音","ドアを閉じた音-01|扉","ドアのきしむ音-01|扉;軋み","木のきしむ音-07|軋み","メール着信-01|電話","水の音-01|水音","女の悲鳴|悲鳴"].map((t,i)=>({...ok,id:"S"+i,type:"se",name:t.split("|")[0],tags:t.split("|")[1]}));
+  const f=(tag,text)=>X.fitSe({tag,text},rows)[0]?.name||"";
+  assert.equal(f("物音","カタンッ。"),"カタン-01");assert.equal(f("物音","ガタッと鳴った。"),"ガタッという物音-01");assert.equal(f("物音","隣の部屋から物音がした。"),"何かの物音-08");assert.equal(f("物音","皿の割れる物音がした。"),"");
+  assert.match(f("足音","廊下を歩く足音が聞こえた。"),/木造/);assert.equal(f("足音","走る足音が聞こえた。"),"走る足音-01");assert.equal(f("足音","ヒタヒタと足音が近づく。"),"");
+  assert.equal(f("扉","石の扉が閉まる音がした。"),"");assert.equal(f("扉","バタン。"),"ドアを閉じた音-01");assert.match(f("軋み","廊下がギシと鳴った。"),/木の/);
+  assert.equal(f("電話","電話が鳴った。"),"");assert.equal(f("水音","水滴の音がした。"),"");assert.equal(f("悲鳴","悲鳴が聞こえた。"),"女の悲鳴");
+  rows.push({...ok,id:"X1",type:"se",name:"ヒタヒタ歩く",tags:"足音"});assert.equal(f("足音","ヒタヒタと足音が近づく。"),"ヒタヒタ歩く"); // あとから足した音は、同じ擬音なら使う
 });
