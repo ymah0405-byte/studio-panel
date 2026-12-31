@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -498,8 +498,8 @@ test("台本を磨く: 語りだけをそろえ、セリフ・見出し・読点
 test("台本を磨く: 淡々と気配を重ねた話は基準を超え、気持ちの言葉と種明かしの多い話は届かない",()=>{
   const good="夜勤明けの朝、私は駅まで歩いた。\nなぜか、鳥の声が聞こえなかった。\n"+Array.from({length:12},(_,k)=>`${k+1}階の廊下で、足音が1つ多く聞こえた。\n振り返っても、誰もいなかった。\n携帯の時計は、2時${k+10}分だった。\n`).join("")+"その時、すぐ後ろで音が止まった。\n目の前の扉が、少し開いていた。\n写真には、今も1人多く写っている。",
     bad="楽しい旅行だった。\n"+"恐怖で背筋が凍りついた！まるで悪夢のようだった！\n".repeat(12)+"正体は悪霊だったという。\n呪いの原因は儀式だった。\n真相は、こういうことだ。";
-  const f=t=>{const r=X.decide({text:t,genre:"horror"});return[X.fearOf(r.a,r.flat),r]},[g]=f(good),[b,r]=f(bad);assert.ok(g.ok,String(g.score));assert.ok(b.score<40,String(b.score));assert.ok(b.parts.find(x=>x.key==="calm").weak);
-  const s=X.polishSpots(bad,b,r.a,r.flat);assert.match(s.find(x=>x.name==="終わり方").todo,/種明かし/);for(const x of s)for(const l of x.lines)assert.equal(bad.split("\n")[l.n-1],l.text);
+  const f=t=>{const r=X.decide({text:t,genre:"horror"});return[X.fearOf(r.a,r.flat),r]},[g]=f(good),[b,r]=f(bad);assert.ok(g.ok,String(g.score));assert.ok(b.score<40,String(b.score));assert.ok(b.cools.find(x=>x.key==="loud").weak);
+  const s=X.polishSpots(bad,b,r.a,r.flat);assert.match(s.find(x=>x.name==="説明しすぎ").todo,/種明かし/);for(const x of s)for(const l of x.lines)assert.equal(bad.split("\n")[l.n-1],l.text);
   assert.equal(f("短い話だった。")[0],null);
 });
 test("台本を磨く: 指示文に語り手・長さ・弱い所を入れ、メモの行は渡さない",()=>{
@@ -561,4 +561,21 @@ test("貼り付け: 題名の候補は1つ目を使い、読み上げない。�
   const t=X.plainNames("【タイトル候補】\n\n・「帰らない客」\n・「夜の道」\n\n【本編】\n\n客が来た。\n顔は見えなかった。\n\n## 構成分析と客観的フィードバック\n視聴者が納得する。"),r=X.decide({text:t,genre:"horror"});
   assert.equal(r.a.title,"帰らない客");const read=r.a.lines.filter((l,i)=>l&&!["skip","heading"].includes(r.flat[i+1])).join("|");assert.match(read,/客が来た/);assert.ok(!/夜の道|視聴者|本編/.test(read),read);
   assert.equal(X.analyze("00099_★赤い橋\n\n橋があった。\n夜だった。\n静かだった。").title,"赤い橋");
+});
+test("冷め係数: ありえない場面、露骨な怖がらせ、説明が重なるほど、掛け算で下がる",()=>{
+  const base="夜、誰もいないはずの部屋で足音がした。\n"+"廊下の扉が開いていた。\n私は2階の窓を見た。\n".repeat(14),f=e=>{const r=X.decide({text:base+e+"今も、足音は続いている。",genre:"horror"});return X.fearOf(r.a,r.flat)},rate=(x,k)=>x.cools.find(c=>c.key===k).rate;
+  const calm=f("");assert.equal(calm.rate,1);assert.equal(calm.score,calm.base);
+  const wild=f("女の首が360度回転した。\n口が裂け、血が溢れた。\n強烈な光が部屋を包んだ。\n");assert.ok(rate(wild,"unreal")<0.8);assert.ok(wild.score<calm.score-10);
+  const loud=f("怖い！恐怖だ！\n不気味で、ゾッとした……！\nまるで地獄のようだった。\n".repeat(2));assert.ok(rate(loud,"loud")<0.8);
+  for(const x of [calm,wild,loud])assert.equal(x.score,Math.round(x.base*x.rate));
+  assert.deepEqual(J(X.unrealIn("朝、合鍵が1本多かった。")),[]);
+});
+test("話のくじ: 同じ番号なら同じ結果。振れ幅の数を守り、前の作品と似た組み合わせを避ける",()=>{
+  assert.deepEqual(J(X.drawTales({seed:5})),J(X.drawTales({seed:5})));
+  for(const [range,lo,hi] of [["low",0,1],["mid",1,2],["high",2,3]])for(let seed=1;seed<40;seed++){const l=X.drawTales({seed,range});
+    for(const x of l){const n=Object.keys(X.DRAW).filter(k=>X.DRAW[k][1].includes(x[k])).length;assert.equal(n,x.odd);assert.ok(n>=lo&&n<=hi);assert.ok(x.山場>=68&&x.山場<=82&&x.気配>=4&&x.気配<=7)}
+    assert.equal(new Set(l.map(x=>x.kind)).size,5);for(let i=0;i<5;i++)for(let j=0;j<i;j++)assert.ok(X.lotSame(l[i],l[j])<=1)}
+  const past=X.drawTales({seed:3}).map(x=>({text:"",memo:`お題\n\n【決めた事】\n話の型: ${x.kind}\nくじ: ${X.lotLine(x)}`}));assert.equal(X.lotOf(past[0].memo).場所,X.drawTales({seed:3})[0].場所);assert.equal(X.lotOf("くじ: a | b"),null);
+  for(let seed=1;seed<20;seed++)for(const x of X.drawTales({seed,count:2,past}))for(const y of past)assert.ok(X.lotSame(x,X.lotOf(y.memo))<=2);
+  const lot=X.drawTales({seed:9})[0],q=X.talePrompt({theme:X.lotTheme(lot),p:{who:"",end:"dearu",sex:"",me:""},lot,kind:lot.kind});for(const w of [`場所: ${lot.場所}`,`全体の${lot.山場}%`,"現実に起こらない事は、話全体で1つだけ"])assert.ok(q.includes(w),w);
 });
