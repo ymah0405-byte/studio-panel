@@ -1,5 +1,5 @@
 # studio-panel
-Movie Studio(動画作りの操作画面)です。`index.html` だけで動き、GitHub API で `auto-monetize-system` の台本・設計書・台帳を読み書きします。
+Movie Studio(動画作りの操作画面)です。`index.html` だけで動き(アイコンと `manifest.json` は、ホーム画面に置くための物です)、GitHub API で `auto-monetize-system` の台本・設計書・台帳を読み書きします。
 
 - 台本を貼ると、新規か作成済みかを調べ、題名・場面・画像・タグなどを自動で決めます。直した項目は「変更済み」になり、自動では上書きしません。
 - 台本を自動で書き換えることはありません。人が「台本を直す」で直すと、手で変えた画像や音などを同じ文の行へ引き継ぎます。決めた内容は `projects/<ID>/plan.json` に保存します。
@@ -36,3 +36,4 @@ Movie Studio(動画作りの操作画面)です。`index.html` だけで動き�
 - 「規約で守ること」は素材ごとに空から書きます。空の素材には、サイト全体の決まり(`library/sites.csv`)を投稿の準備の画面に出します。
 
 ロゴの文字は、書体 Barlow(SIL Open Font License 1.1)の形を絵にした物です。
+- ホーム画面には、アプリとして追加できます(`manifest.json` と `icon*`)。アイコンは「M」と再生マークを合わせた形です。
