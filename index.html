@@ -472,6 +472,12 @@ function keyWord(text,rules={}){
 // ホラーの題名は、掲示板の怖い話のような口調にする。何が出たか、どう終わったかは書かない
 const SPOT=/([一-龯々ヶァ-ヺー]{0,4}(?:旅館|民宿|宿|廊下|エレベーター|病院|病室|学校|教室|校舎|山|山道|山奥|川|沢|渓流|海|浜辺|森|林道|橋|交差点|トンネル|小屋|神社|鳥居|祠|寺|墓地|風呂|浴場|駅|駐車場|台所|厨房|コンビニ|集落|村|井戸|教会|聖堂|礼拝堂|アパート|マンション|食堂|団地|公園|踏切|屋敷|空き家|地下室|禁足地)|[0-9０-９]{1,4}号室)(?![一-龯々ヶァ-ヺー])/gu;
 const HORROR_END="｜怪談朗読";
+// YouTubeに出す題名。ジャンルの決まった後ろ(theme.json の title_end)を必ず1回だけ付ける。studio.py の full_title と同じ
+function bareTitle(title,end){
+  if(!end)return title;const old=new RegExp("[\\s｜|]*(?:"+end.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"|[｜|]\\s*怪談朗読)[\\s｜|]*$");
+  title=title.trim();while(old.test(title))title=title.replace(old,"");return title;
+}
+const fullTitle=(title,end)=>{if(!end)return title;const t=bareTitle(title,end);return t?`${t}｜${end}`:end};
 function spotWord(text){
   const counts=new Map();let order=0;
   for(const [,v] of text.matchAll(SPOT)){if(v.length>6||Object.keys(NG).some(w=>v.includes(w)))continue;const x=counts.get(v)||{n:0,order:order++};x.n++;counts.set(v,x)}
@@ -504,7 +510,7 @@ function titles(a,roles,genre,rules){
   const plain=t=>genre==="entertainment"?t.replace(/【ゆっくり】/,"【掛け合い】").replace(/ゆっくり(?=掛け合い|解説|実況|茶番)/g,""):t;
   return{list:[...new Set(out.map(plain))].slice(0,5),key};
 }
-const shortTitle=t=>t.replace(/^【[^】]*】/,"").replace(HORROR_END,"").trim().slice(0,20)||"無題";
+const shortTitle=t=>t.replace(/^【[^】]*】/,"").replace(/｜(?:[^｜]*【)?怪談朗読】?$/,"").trim().slice(0,20)||"無題";
 // ---- 似た台本 ----
 const spoken=t=>{const a=analyze(t);return a.lines.map((l,i)=>isBody(a.lines,a.roles,i+1)?speechText(l).replace(/^!/,""):"").filter(Boolean)};
 function similarity(a,b){
@@ -516,7 +522,7 @@ function similarity(a,b){
 }
 // ---- 全部を決める。by が manual の項目は変えない ----
 const auto=value=>({value,by:"auto"}),manual=value=>({value,by:"manual"}),isManual=x=>x?.by==="manual";
-function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false,veil=t=>t,faces={},byLine=false}){
+function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false,veil=t=>t,faces={},byLine=false,ends={}}){
   const a=analyze(text),roles={};
   for(const [n,r] of Object.entries(a.roles))roles[n]=auto(r);
   for(const [n,r] of Object.entries(old.roles||{}))if(isManual(r)&&n<=a.lines.length)roles[n]=r;
@@ -540,6 +546,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
     t.list=[...new Set(word?[...t.list.slice(0,3),now,...t.list.slice(3)]:[now,...t.list])];
   }
   else if(known&&old.series)t.list=[...new Set([`【${a.speakers.some(x=>x[0]==="ずんだもん")?"ずんだもん":"掛け合い"}】${known}｜${old.series}`.slice(0,100),...t.list])];
+  if(ends[genre])t.list=[...new Set(t.list.map(x=>fullTitle(x,ends[genre])))];
   const counts=[...tagCounts(all)].filter(x=>x[1]>=2).sort((x,y)=>y[1]-x[1]).slice(0,6).map(x=>x[0]);
   const plan={version:1,form:a.form,roles,scenes:scenes.map(({line,name,image})=>image?{line,name,image}:{line,name})};
   const chars=[...all.replace(/\n/g,"")].length,count=all.split("\n").filter(Boolean).length,seconds=Math.round(talk?chars/6+count*0.5+1:chars/6+count*0.75);
@@ -675,7 +682,7 @@ const FACE_PROMPT=(face,open)=>`添付した立ち絵の、表情だけを「${f
 // ---- 投稿文(studio.py の post_text、plan_core と同じ形) ----
 // 作業の進み具合。GitHubの工程を、分かる言葉のまとまりに直し、かかる時間の目安から割合を出す
 // [まとまりの名前, GitHubの工程名, 目安の秒数(動画づくりは長さで決まる)]
-const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モードを表示|apt-get|pip install|ルール検査/,110],["読み上げの声を準備しています",/VOICEVOXを起動/,40],["声と映像を作っています",/動画を作成|script\.txt/,0],["できた動画を保存しています",/upload-artifact|画面で見る動画|ドライブに保存|台帳を保存|Complete job/,10]];
+const RUN_VIDEO=[["道具を準備しています",/Set up job|checkout|モードを表示|apt-get|pip install|ルール検査/,55],["読み上げの声を準備しています",/VOICEVOXを起動/,8],["声と映像を作っています",/動画を作成|script\.txt/,0],["できた動画を保存しています",/upload-artifact|画面で見る動画|ドライブに保存|台帳を保存|Complete job/,10]];
 const RUN_SEND=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["できた動画を受け取っています",/受け取る|投稿の検査/,25],["YouTubeに入れています",/YouTubeへ/,60],["記録を保存しています",/記録を保存|Complete job/,8]];
 const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["YouTubeにつないでいます",/接続を確認/,6]];
 const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
@@ -683,7 +690,7 @@ const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルー
 const runParts=run=>run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
 // 画面で見る動画の名前(watch.py の name と同じ形): 種類-作成の番号-時刻.mp4
 const watchInfo=files=>{for(const f of Array.isArray(files)?files:[]){const m=/^(trial|full)-(\d+)-(\d+)\.mp4$/.exec(f.name||"");if(m)return{trial:m[1]==="trial",run:m[2],at:m[3]*1000,sha:f.sha,size:f.size}}return null};
-const makeSeconds=run=>Math.max(20,(run.seconds||480)*(run.rate||(run.trial?0.5:2.5)));
+const makeSeconds=run=>Math.max(20,(run.seconds||480)*(run.rate||(run.trial?0.7:2.5)));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
 // 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
 const stepName=(run,name)=>{const p=runParts(run)[partOf(run,name)];return p?`「${p[0]}」の途中(${name.replace(/^Run /,"").slice(0,30)})`:name||"不明"};
@@ -859,7 +866,7 @@ function postText({post,plan,title,theme,channel={},rows}){
   parts.push("クレジット\n"+[...new Set([...post.voices,...rows.filter(r=>post.assets.includes(r.id)).map(creditLine)].map(x=>"- "+x))].join("\n"));
   const marks=[...theme.tags.slice(0,2),...own.slice(0,1),...(plan.orientation?.value==="portrait"?["shorts"]:[])].map(t=>t.replace(/[^\p{L}\p{N}_ー]/gu,"")).filter(Boolean);
   parts.push([...new Set(marks.map(t=>"#"+t))].join(" "));
-  return{title:mask(plan.post_title?.value||title),description:parts.filter(Boolean).join("\n\n").replace(/</g,"＜").replace(/>/g,"＞"),tags:tags.join(",")};
+  return{title:mask(fullTitle(plan.post_title?.value||title,theme.title_end)),description:parts.filter(Boolean).join("\n\n").replace(/</g,"＜").replace(/>/g,"＞"),tags:tags.join(",")};
 }
 // 素材を消す時、設計書からその素材を外す。使っていなければ null
 function dropAsset(plan,id){
@@ -1328,7 +1335,7 @@ function castOf(plan){
 }
 let D=null; // {id,isNew,text,old,plan,title,titleBy,genre,genreBy,extra,dirty,similar,...}
 const planOf=id=>`projects/${id}/plan.json`;
-let places=[],softs=[],voiceRoles={};const themeOf=g=>themes[g]||{};
+let places=[],softs=[],voiceRoles={};const themeOf=g=>themes[g]||{},titleNow=()=>fullTitle(D.plan.post_title?.value||D.title,themeOf(D.genre).title_end);
 // 地名を伏せるジャンル(themes の hide_places)だけ、台本の地名を置きかえて使う。台本のファイルは変えない
 const veil=(t,g)=>soften(themeOf(g).hide_places?hidePlaces(t,places):t,softs,D?.plan?.soften_off);
 const castNow=()=>({...voiceRoles,...speakers}),rolesNow=()=>rolesUsed(D.r.a.lines,D.plan);
@@ -1338,7 +1345,7 @@ const rootFile=name=>["jpg","jpeg","png","webp"].map(e=>`images/${name}.${e}`).f
 const onDisk=r=>tree.has("library/"+r.file);
 function redo(){ // 自動の項目だけ決め直す
   const rows=lib.rows.filter(onDisk),r=decide({text:D.text,faces:Object.fromEntries(Object.entries(speakers).map(([n,x])=>[n,facesFor(x).slice(1)])),old:D.plan||{},genre:D.genreBy==="manual"?D.genre:"",rows,channel:"",rules:themeOf(D.genre||"horror").title_rules,extra:D.extra,known:D.known||(D.isNew?"":D.title),
-    veil,byLine:D.seen===D.text,hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});D.seen=D.text;
+    ends:Object.fromEntries(Object.entries(themes).map(([g,t])=>[g,t.title_end])),veil,byLine:D.seen===D.text,hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});D.seen=D.text;
   D.genre=r.genre;D.plan=r.plan;D.r=r;r.seconds=Math.round(flowOf().total);
   if(!isManual(D.plan.channel)){const c=channelFor(D.genre);if(c)D.plan.channel=auto(c);else delete D.plan.channel}
   if(D.titleBy!=="manual")D.title=shortTitle(r.titles[0]||"無題");
@@ -1832,7 +1839,7 @@ views.work=async()=>{
   const imgs=D.r.scenes.map(sceneState),byImg=D.plan.scenes.some(s=>isManual(s.image))?"manual":"auto",bgm=lib.rows.find(r=>r.id===D.plan.bgm?.value),skip=Object.values(D.r.flat).filter(r=>r==="skip"||r==="heading").length;
   const written=D.r.a.lines.map(l=>l.match(/^#\s*BGM:\s*(.+)/)).find(Boolean);
   put(el("div","list",
-    row("題名",mask(D.plan.post_title.value),D.plan.post_title.by,()=>go("title")),
+    row("題名",mask(titleNow()),D.plan.post_title.by,()=>go("title")),
     row("サムネ",mask(thumbOf().lines.filter(Boolean).join(" / ")),D.plan.thumb?"manual":"auto",()=>go("thumb"),D.isNew||!thumbFile()?"Gemini用の指示文を作れます":"画像を登録済み"),
     talk&&row("話者",Object.keys(castOf(D.plan)).map(n=>`${mask(n)} ${(D.r.a.speakers.find(s=>s[0]===n)||[0,0])[1]}`).join("・"),"auto",()=>go("cast"),Object.values(castOf(D.plan)).map(x=>x.voice).join("・")+" の声"),
     talk&&(v=>row("表情",v.length?[...v.reduce((m,x)=>m.set(x,(m.get(x)||0)+1),new Map())].map(([f,n])=>`${f} ${n}`).join("・"):"ふつう",Object.values(D.plan.faces||{}).some(isManual)?"manual":"auto",()=>{faceAt=0;go("faces")},"セリフごとに変えられます"))(Object.entries(D.plan.faces||{}).filter(([n,x])=>x.value!==PLAIN&&facesFor(castOf(D.plan)[D.plan.speech[n]]).includes(x.value)).map(([,x])=>x.value)),
@@ -2141,7 +2148,7 @@ const statsAsk=(items,mine)=>{
 views.trait=async({id}={})=>{
   let t,title;const now=screen;
   if(id){const x=await postedWork(works.rows.find(w=>w.id===id)||{id});if(now!==screen)return;if(!x)return go("stats",null,true);t=x.traits;title=x.title}
-  else{if(!D)return go("home",null,true);title=D.plan.post_title?.value||D.title;t=traitsOf({text:D.text,plan:planCore(D.plan),title,tags:D.plan.tags?.value||[]})}
+  else{if(!D)return go("home",null,true);title=titleNow();t=traitsOf({text:D.text,plan:planCore(D.plan),title,tags:D.plan.tags?.value||[]})}
   put(topBar("台本の特徴",mask(title)),el("p","s","決まった規則で数えた目安です。良し悪しの点数ではありません。"),el("div","list",traitRows(t).map(([k,v])=>el("div","row",el("span","v",k),el("b","",mask(v))))));
   if(t.tags.length)put(el("p","s","タグ: "+t.tags.map(mask).join("、")));
   put(el("p","s","冒頭30秒"),el("div","card",mask(t.opening)||"本文がありません"));
@@ -2264,19 +2271,19 @@ const done=()=>foot(btn("これでよい","btn",()=>history.back()));
 // 費用がかからないよう、手持ちのAIアプリに貼る文を作る
 const titleAsk=()=>{const lines=D.r.scenes.flatMap(s=>s.body).map(n=>mask(D.r.a.lines[n-1])),heads=D.r.scenes.map(s=>mask(s.name)).filter(n=>!/^(場面\d+|背景)/.test(n));let body="";for(const l of lines){if(body.length+l.length>1500)break;body+=l+"\n"}
   // ホラーは掲示板の怖い話のように、体験者の口調で書いて結末を見せない
-  if(!isTalk()&&D.genre==="horror")return["YouTubeに投稿する怪談朗読の題名を10個考えてください。","説明文のような題名ではなく、昔の匿名掲示板の「洒落にならない怖い話」のスレッド名のような雰囲気にします。","書き方(混ぜて出す):","- 体験者のぼそっとした独り言。例:「釣りに行った先で、変なものを拾った」「あの家の二階の話、していいか」","- 読む人への問いかけ。例:「夜の学校で名前を呼ばれたことあるやついる？」","- 意味の分からない短い名前だけ。例:「となりの箱」","条件:","- 正体、原因、結末、助かったかどうかは書かない。一番怖い物の名前も出さず「あれ」「変なもの」のようにぼかす","- 場所か物を1つだけ具体的に書く。言葉を並べて説明しない","- 「恐怖の」「衝撃の」「戦慄」などのあおる言葉は使わない","- 25文字以内。その後ろに「｜怪談朗読」を付ける。先頭に【】は付けない","- 上の例文をそのまま使わない。実在の有名な怪談の題名も使わない","- 台本に無い出来事は足さない。「実話」「2ch」など、出どころを偽る言葉は付けない","- 「○」で伏せた言葉は、元に戻さない","- 台本は書き直さない","- 題名だけを番号付きで出す。文字数や説明は書かない","","台本(冒頭):",body].join("\n");
+  if(!isTalk()&&D.genre==="horror")return["YouTubeに投稿する怪談朗読の題名を10個考えてください。","説明文のような題名ではなく、昔の匿名掲示板の「洒落にならない怖い話」のスレッド名のような雰囲気にします。","書き方(混ぜて出す):","- 体験者のぼそっとした独り言。例:「釣りに行った先で、変なものを拾った」「あの家の二階の話、していいか」","- 読む人への問いかけ。例:「夜の学校で名前を呼ばれたことあるやついる？」","- 意味の分からない短い名前だけ。例:「となりの箱」","条件:","- 正体、原因、結末、助かったかどうかは書かない。一番怖い物の名前も出さず「あれ」「変なもの」のようにぼかす","- 場所か物を1つだけ具体的に書く。言葉を並べて説明しない","- 「恐怖の」「衝撃の」「戦慄」などのあおる言葉は使わない","- 25文字以内。先頭に【】は付けない。チャンネル名や「怪談朗読」も付けない(あとで自動で付く)","- 上の例文をそのまま使わない。実在の有名な怪談の題名も使わない","- 台本に無い出来事は足さない。「実話」「2ch」など、出どころを偽る言葉は付けない","- 「○」で伏せた言葉は、元に戻さない","- 台本は書き直さない","- 題名だけを番号付きで出す。文字数や説明は書かない","","台本(冒頭):",body].join("\n");
   return["YouTubeに投稿する動画の題名を5つ考えてください。",`ジャンル: ${genreName(D.genre)}${isTalk()?"(掛け合い)":"(朗読)"}`,"条件:","- 検索されやすい言葉を前に置く","- 30文字前後。先頭に【】で種類を付ける","- 台本に無い内容や、大げさな表現は入れない","- 「○」で伏せた言葉は、元に戻さない","- 台本は書き直さない",
     "",`今の候補: ${D.r.titles.map(mask).join(" / ")}`,D.plan.tags.value.length?`内容の言葉: ${D.plan.tags.value.map(mask).join("、")}`:"",heads.length?`章: ${heads.join(" / ")}`:"","","台本(冒頭):",body].filter((x,i,a)=>x||a[i-1]).join("\n")};
 views.title=()=>{
   if(!D)return go("home",null,true);
-  const free=input(D.plan.post_title.value),short=input(D.title),pick=v=>{D.plan.post_title=manual(v);touch();show()};
-  put(topBar("題名",mask(D.title)),el("p","s","投稿タイトル(検索向け)"),D.r.titles.map(t=>btn(mask(t),"opt"+(t===D.plan.post_title.value?" on":""),()=>pick(t))),field("自分で書く",free),field("作品名(動画の中と一覧に出す短い名前)",short),
+  const end=themeOf(D.genre).title_end,free=input(bareTitle(D.plan.post_title.value,end)),short=input(D.title),pick=v=>{D.plan.post_title=manual(v);touch();show()};
+  put(topBar("題名",mask(D.title)),el("p","s","投稿タイトル(検索向け)"),D.r.titles.map(t=>btn(mask(t),"opt"+(t===titleNow()?" on":""),()=>pick(t))),field(end?`自分で書く(後ろに「｜${end}」が必ず付きます)`:"自分で書く",free),field("作品名(動画の中と一覧に出す短い名前)",short),
     isManual(D.plan.post_title)&&btn("自動に戻す","link",()=>{D.plan.post_title=auto(D.r.titles[0]||"無題");touch();show()}));
   put(btn("AIに題名を相談する指示文をコピー","btn2",()=>copy(titleAsk(),free)));
   if(mask(free.value)!==free.value)put(el("p","al","伏せ字の対象が入っています。動画と投稿文では伏せて表示します。"));
-  foot(btn("これでよい","btn",()=>{const v=free.value.trim(),s=short.value.trim();if(!v||!s)throw new Error("題名を入力してください。");
-    if(v.length>100)throw new Error("投稿タイトルは100文字までです。");
-    if(v!==D.plan.post_title.value){D.plan.post_title=manual(v);touch()}if(s!==D.title){D.title=s;D.titleBy="manual";touch()}history.back()}));
+  foot(btn("これでよい","btn",()=>{const v=fullTitle(free.value.trim(),end),s=short.value.trim();if(!free.value.trim()||!s)throw new Error("題名を入力してください。");
+    if(v.length>100)throw new Error(`投稿タイトルは、${end?"後ろに付く言葉も入れて":""}100文字までです。`);
+    if(v!==titleNow()){D.plan.post_title=manual(v);touch()}if(s!==D.title){D.title=s;D.titleBy="manual";touch()}history.back()}));
 };
 let openScene=0,showAll=false;
 const setImage=(s,v)=>{const p=D.plan.scenes.find(x=>x.line===s.line);if(v)p.image=v;else delete p.image;D.r.generic=D.r.generic.filter(n=>n!==s.name);touch()};

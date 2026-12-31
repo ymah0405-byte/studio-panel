@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({moodsOf,musicFor,musicSpans,songFor,fitSe,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -263,7 +263,7 @@ test("進み具合: 分かる言葉と割合で出し、終わるまで100%に�
   const apt=st("Run sudo apt-get update && x",5),done=[st("Set up job",0,5),st("Run sudo apt-get update",5,50),st("Run sudo apt-get update",50,50,{skip:true}),st("Run /usr/bin/python3 -m pip install x",50,100),st("ルール検査",100,101)];
   assert.match(f([st("Set up job",0,5),apt],30).label,/道具/);assert.equal(f([apt],30).part,1);
   const voice=[...done,st("VOICEVOXを起動",101,140)],mid=[...voice,st("動画を作成",140)];assert.equal(f([...done,st("VOICEVOXを起動",101)],110).part,2);
-  assert.equal(f(mid,140+600).pct,55);assert.equal(Math.round(f(mid,140+600).left),610);assert.equal(f(mid,140+600).late,false);
+  assert.equal(f(mid,140+600).pct,52);assert.equal(Math.round(f(mid,140+600).left),610);assert.equal(f(mid,140+600).late,false);
   let last=0;for(let s=140;s<9000;s+=50){const p=f(mid,s).pct;assert.ok(p>=last&&p<=99);last=p}assert.equal(f(mid,9000).late,true);assert.ok(last<96);
   assert.ok(f([...voice,st("動画を作成",140,1300),st("台帳を保存",1300)],1303).pct>=99);
   assert.ok(f(mid,140+40,{...run,trial:true}).pct>f(mid,140+40).pct);assert.equal(f([st("Set up job",0,5)],-30).pct,0); // 端末の時計が遅れていても負にしない
@@ -477,4 +477,10 @@ test("効果音: 文の擬音や場所に合う音だけを選び、合う音が
   assert.equal(f("扉","石の扉が閉まる音がした。"),"");assert.equal(f("扉","バタン。"),"ドアを閉じた音-01");assert.match(f("軋み","廊下がギシと鳴った。"),/木の/);
   assert.equal(f("電話","電話が鳴った。"),"");assert.equal(f("水音","水滴の音がした。"),"");assert.equal(f("悲鳴","悲鳴が聞こえた。"),"女の悲鳴");
   rows.push({...ok,id:"X1",type:"se",name:"ヒタヒタ歩く",tags:"足音"});assert.equal(f("足音","ヒタヒタと足音が近づく。"),"ヒタヒタ歩く"); // あとから足した音は、同じ擬音なら使う
+});
+test("題名の後ろに、ジャンルの決まった言葉を必ず1回だけ付ける",()=>{
+  const E="怪異録【怪談朗読】";for(const t of ["聖堂の話","聖堂の話｜怪談朗読","聖堂の話 ｜怪談朗読 ","聖堂の話｜"+E,"聖堂の話"+E,"聖堂の話 | "+E,`聖堂の話｜怪談朗読｜${E}`,`聖堂の話｜${E}｜${E}`])assert.equal(X.fullTitle(t,E),"聖堂の話｜"+E,t);
+  assert.equal(X.fullTitle("怪談朗読の夜",E),"怪談朗読の夜｜"+E);assert.equal(X.fullTitle("聖堂の話",""),"聖堂の話");assert.equal(X.bareTitle("聖堂の話｜"+E,E),"聖堂の話");assert.equal(X.shortTitle("聖堂の話｜"+E),"聖堂の話");
+  const text="ある夜、古い廃校舎に入った。\n赤い人形が笑った。",r=X.decide({text,ends:{horror:E}});assert.equal(r.genre,"horror");assert.ok(r.titles.length>1&&r.titles.every(t=>t.endsWith("｜"+E)&&t.split("怪談朗読").length===2));assert.equal(r.plan.post_title.value,r.titles[0]);
+  assert.ok(X.decide({text,genre:"entertainment",ends:{horror:E}}).titles.every(t=>!t.includes("怪異録")));assert.deepEqual(J(X.thumbLines("あの廃校舎、何だったんだ｜"+E)),["あの廃校舎","何だったんだ"]);
 });
