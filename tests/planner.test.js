@@ -551,3 +551,14 @@ test("怖さの目安: 同じ話でも、終わりに種明かしが続くと点
   const base="夜、誰もいないはずの部屋で足音がした。\n"+"廊下の扉が開いていた。\n私は2階の窓を見た。\n".repeat(8),f=e=>{const r=X.decide({text:base+e,genre:"horror"});return X.fearOf(r.a,r.flat)};
   const good=f("朝、扉は閉まっていた。\n今も、足音は続いている。"),bad=f("つまり、正体は怨念だったのだ。\n呪いの原因は儀式だった。\n".repeat(5));assert.ok(good.score-bad.score>=15,`${good.score} ${bad.score}`);
 });
+test("貼り付け: 「【導入】」「パート1：導入」の段の札を見出しにし、題名と取り違えない",()=>{
+  const t=X.plainNames("【導入】夜の話だ。\n【日常】\n道を歩いた。\nパート3：不穏な空気\n音がした。\n4. 怪異出現（850字）\n戸が開いた。\n【まとめ（約260字）】\n誰もいない。");
+  assert.equal(t,"## 導入\n夜の話だ。\n## 日常\n道を歩いた。\n## 不穏な空気\n音がした。\n## 怪異出現\n戸が開いた。\n## まとめ\n誰もいない。");
+  const r=X.decide({text:t,genre:"horror"});assert.equal(X.stockHeads(r.scenes),true);assert.ok(!/導入/.test(r.plan.post_title.value));
+  assert.equal(X.plainNames("【導入】夜。\n日常は続く。\nまとめると、こうだ。"),"【導入】夜。\n日常は続く。\nまとめると、こうだ。");
+});
+test("貼り付け: 題名の候補は1つ目を使い、読み上げない。原稿の番号とAIの分析も外す",()=>{
+  const t=X.plainNames("【タイトル候補】\n\n・「帰らない客」\n・「夜の道」\n\n【本編】\n\n客が来た。\n顔は見えなかった。\n\n## 構成分析と客観的フィードバック\n視聴者が納得する。"),r=X.decide({text:t,genre:"horror"});
+  assert.equal(r.a.title,"帰らない客");const read=r.a.lines.filter((l,i)=>l&&!["skip","heading"].includes(r.flat[i+1])).join("|");assert.match(read,/客が来た/);assert.ok(!/夜の道|視聴者|本編/.test(read),read);
+  assert.equal(X.analyze("00099_★赤い橋\n\n橋があった。\n夜だった。\n静かだった。").title,"赤い橋");
+});
