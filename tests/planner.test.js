@@ -435,3 +435,10 @@ test("ニコニ・コモンズ: IDが要り、クレジットに必ず入り、�
   assert.match(X.creditLine(r),/nc123/);assert.equal(X.creditLine({...r,credit:"音楽: 作者"}),"音楽: 作者 / nc123");assert.equal(X.creditLine({...r,credit:"作者 nc123"}),"作者 nc123");assert.equal(X.creditLine({...r,site:"S",credit:"作者"}),"作者");
   const ids=(rows,d)=>J(X.recheck({assets:["B1"]},rows,d)).map(x=>x.id);assert.deepEqual(ids([r],"2027-01-01"),["B1"]);assert.deepEqual(ids([r],"2026-12-31"),[]);assert.deepEqual(ids([{...r,site:"S"}],"2027-01-01"),[]);
 });
+test("朗読: 場面ごとに違う物を探す。怪談は暗い写真を先に探し、初めの場面は明るいまま",()=>{
+  const part=(t,n=12)=>Array.from({length:n},()=>t),text=["山の話",...part("私は山道を歩いていた。よく晴れた日で、鳥の声が聞こえた。"),...part("聖堂の奥にステンドグラスがあった。聖堂は静かで、床に光が落ちていた。"),...part("地下室に下りると、古い手記が置かれていた。地下室の空気は冷たかった。"),...part("雨の夜、病院の廊下を歩いた。病院の明かりは消えていた。")].join("\n");
+  const r=X.decide({text}),d=X.stockWords([]),cuts=X.splitTopics(r.a,r.scenes,d,false),all=X.buildScenes(r.a.lines,r.flat,cuts,false),q=dark=>J(X.stockQueries(r.a,all,d,false,dark).map(x=>x.words));
+  const a=q(true);assert.ok(a.length>=3);assert.equal(new Set(a.map(x=>x[0])).size,a.length);assert.deepEqual(a[0],["mountain"]);assert.ok(a.slice(1).every(x=>/ (dark|night|rain|evening)$/.test(x[0])&&x.length===2));
+  assert.ok(q(false).every(x=>!/dark/.test(x[0])));
+  const own=X.stockQueries(r.a,all,X.stockWords([{ja:"手記",en:"diary desk"}]),false,true).map(x=>x.words[0]);assert.ok(own.includes("diary desk dark"));
+});

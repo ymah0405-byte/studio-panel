@@ -847,6 +847,8 @@ const stockWords=rows=>({...STOCK,...Object.fromEntries((rows||[]).filter(r=>r.j
 // 掛け合いで、話題に合わせた画像を探す言葉。「|」の後ろは、見つからない時に使う広い言葉
 const STOCK_TALK={...STOCK_FOOD,サーモン:"salmon sushi|salmon",マグロ:"tuna sashimi|sashimi",刺身:"sashimi",ガリ:"pickled ginger|ginger",生姜:"ginger",わさび:"wasabi",醤油:"soy sauce",枝豆:"edamame",味噌汁:"miso soup",ご飯:"rice bowl",紅茶:"black tea",緑茶:"green tea",お茶:"green tea",日本酒:"sake",ビール:"beer",パン:"bread",チョコ:"chocolate",アイス:"ice cream",果物:"fruits",野菜:"vegetables",
   スーパー:"supermarket",冷蔵庫:"refrigerator",港:"harbor",会社:"office",公園:"park",空港:"airport",飛行機:"airplane",新幹線:"bullet train japan|train",自転車:"bicycle",温泉:"hot spring",城:"japanese castle|castle",橋:"bridge",祭り:"japanese lantern|lantern",桜:"cherry blossom",紅葉:"autumn leaves",花火:"fireworks",宇宙:"space galaxy|space",星空:"starry sky",地図:"map",時計:"clock",手紙:"letter",図書館:"library",パソコン:"computer desk|computer",ゲーム:"game controller",音楽:"music instrument",カメラ:"camera",猫:"cat",犬:"dog"};
+// 朗読で、場面ごとに違う物を見せるための言葉。場所の言葉だけだと、同じ画像が続く
+const STOCK_TALE={地下室:"basement|cellar",地下道:"underground passage|tunnel",ステンドグラス:"stained glass",祭壇:"altar",手記:"old book",日記:"old diary|old book",古文書:"old book",羊皮紙:"parchment|old paper",図書館:"library books|library",資料館:"museum",博物館:"museum",階段:"old stairs|stairs",ろうそく:"candle",ロウソク:"candle",蝋燭:"candle",懐中電灯:"flashlight",窓:"old window|window",洞窟:"cave",踏切:"railroad crossing",電車:"train interior|train",線路:"railway track",公園:"park",アパート:"apartment building",マンション:"apartment building",団地:"apartment building",鳥居:"torii",祠:"stone shrine|japanese shrine",地蔵:"jizo",墓地:"cemetery",お墓:"cemetery",橋:"old bridge|bridge",湖:"lake",竹林:"bamboo forest",田んぼ:"rice field",写真:"old photo",時計:"old clock|clock",テレビ:"old television",手紙:"old letter|letter",コンビニ:"convenience store",交差点:"crossroads",病室:"hospital room|hospital",教室:"classroom",ピアノ:"old piano|piano",井戸:"old well"};
 const topicEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALK[k]||dict[k];
 // 文に出る話題: Map(言葉 → 重み×回数)。同じ文字を2回数えず、食べ物や物は場所より重くみる
 function topicsIn(text,dict){
@@ -878,14 +880,31 @@ function splitTopics(a,scenes,dict,talk,max=8){
   }
   return cuts;
 }
-// 場面ごとの探す言葉。掛け合いでは、前の場面と違う話題を選ぶ
-function stockQueries(a,scenes,dict,talk){
+// 朗読の場面に出る物と場所: [[言葉, 重み]]。会話の中より、地の文と初めの行を重くみる
+function taleTopics(body,dict){
+  const out=new Map(),own=Object.keys(dict).filter(k=>!KIND_OF.has(k)),keys=[...new Set([...own,...Object.keys(STOCK_TALE)])].sort((a,b)=>b.length-a.length),add=(k,n)=>out.set(k,(out.get(k)||0)+n);
+  body.forEach((t,i)=>{const near=i<3?1.5:1;
+    for(const k of keys){const p=t.split(k);if(p.length>1){add(k,(p.length-1)*near*(own.includes(k)?3:2));t=p.join("\u0001")}}
+    for(const [k,n] of tagCounts(t))if(dict[k]&&!["時間"].includes(KIND_OF.get(k))&&!["車","魚","食べ物","店","自宅"].includes(k))add(k,n*near)});
+  return[...out].sort((x,y)=>y[1]-x[1]);
+}
+const taleEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALE[k]||dict[k];
+// 場面ごとの探す言葉。前の場面と違う話題を選ぶ
+function stockQueries(a,scenes,dict,talk,dark){
   const kinds=imageScenes(a,scenes,talk),used=new Set();
   return scenes.map((s,k)=>{
     const body=s.body.map(n=>a.lines[n-1]),text=[s.name,...body].join("\n");
     if(talk&&scenes.length>1){
       const first=topicsIn(speechText(body[0]||""),dict),all=[...topicsIn(body.map(speechText).join("\n"),dict)].map(([w,n])=>[w,n+(first.has(w)?2:0)]).sort((x,y)=>y[1]-x[1]),best=(all.find(x=>!used.has(x[0]))||all[0])?.[0];
       if(best){used.add(best);return{words:topicEn(best,dict).split("|"),tags:[best]}}
+    }
+    if(!talk&&scenes.length>1){
+      const x=kinds[k],best=(taleTopics([s.name,...body],dict).find(t=>!used.has(t[0]))||[])[0];
+      if(best){
+        // 怪談は暗めの写真を先に探す。明るい書き出しの場面(夜と書かれていない初めの場面)は、そのまま
+        const time=STOCK[best]&&[x.time&&!x.keptTime?x.time:"",x.sky].find(t=>t&&dict[t])||"",[main,wide]=taleEn(best,dict).split("|"),mood=time?dict[time]:dark&&k?"dark":"";used.add(best);
+        return{words:[...new Set([[main,mood].filter(Boolean).join(" "),wide||main])],tags:[best,time].filter(Boolean)};
+      }
     }
     return stockQuery(kinds[k],text,dict,talk);
   });
@@ -1264,7 +1283,7 @@ const goneSound=()=>soundIds().some(id=>!lib.rows.some(r=>r.id===id&&onDisk(r)))
 const hardNg=()=>D.r.a.lines.map((l,i)=>[i+1,l]).filter(([n,l])=>isBody(D.r.a.lines,D.r.flat,n)&&mask(l)!==l);
 function notices(){
   const out=[],st=D.r.scenes.map(s=>[s,sceneState(s)]),none=st.filter(x=>x[1].ng),n=t=>t.length;
-  if(none.length)out.push([`画像が足りない場面が${none.length}つあります`,"images",true]);
+  if(none.length)out.push(picsCover(picsPlan())?[`${none.length}場面の画像は、動画を作る時に自動で用意します`,"images"]:[`画像が足りない場面が${none.length}つあります`,"images",true]);
   if(banned().length)out.push(["収益化に使えない素材が入っています","images",true]);
   if(goneSound())out.push(["選んだ音の素材が見つかりません","sound",true]);
   const g=st.filter(x=>x[1].generic&&x[1].by==="auto");if(g.length)out.push([`${g.length}場面は合う画像がなく、汎用背景を使います`,"images"]);
@@ -1339,7 +1358,7 @@ const episodeDraft=e=>{D=draft(e.text,{plan:{series:S.title},known:`${e.no} ${e.
 // 台本を差し替える。手で直した所は、同じ文の行へ移す。場所が無くなって外れた音の数を返す
 function changeText(text){
   const by=p=>(p.sounds||[]).filter(s=>isManual(s.asset)).length+(p.ambience||[]).filter(x=>isManual(x.asset)&&x.asset.value).length,was=by(D.plan),to=mapLines(D.text,text);
-  D.extra=[...new Set(D.extra.map(to).filter(Boolean))];D.plan=moveManual(veil(D.text,D.genre),veil(text,D.genre),D.plan);D.text=text;delete D.typing;D.dirty=true;redo();
+  D.extra=[...new Set(D.extra.map(to).filter(Boolean))];D.plan=moveManual(veil(D.text,D.genre),veil(text,D.genre),D.plan);D.text=text;delete D.typing;D.dirty=D.newText=true;redo();
   return Math.max(0,was-by(D.plan));
 }
 async function becomeUpdate(){
@@ -1370,7 +1389,7 @@ async function saveAll(list){
     if(added)files["library/speakers.json"]=JSON.stringify(known,null,1)+"\n";
     return{...files,"brain/works.csv":toCsv(t)};
   });
-  list.forEach((o,k)=>{o.id=ids[k];o.isNew=false;o.dirty=false;o.similar=null;o.titleBy=o.genreBy="manual";if(o.status==="未保存")o.status="準備中"});
+  list.forEach((o,k)=>{o.id=ids[k];o.isNew=false;o.dirty=false;delete o.newText;o.similar=null;o.titleBy=o.genreBy="manual";if(o.status==="未保存")o.status="準備中"});
   await loadTables();say("保存しました。");
 }
 const save=()=>saveAll([D]);
@@ -1399,11 +1418,18 @@ async function checkRoom(){
 async function make(trial){
   const run=loadRun();if(run&&!run.done)throw new Error("ほかの動画を作成中です。終わってから押してください。");
   if(!trial)await checkRoom();
+  const {need}=picsPlan(),pics=autoPics();
   if(D.dirty||D.isNew)await save();
+  const job={need,work:D.id,title:D.title,trial:!!trial,talk:isTalk(),seconds:D.r.seconds};
+  if(pics.length&&await tryStock(D.id,D.title,pics,job)){show();return}
+  if(pics.length&&need.length)return; // 画像が無いままでは作れない
+  await makeJob(job);show();
+}
+async function makeJob({work,title,trial,talk,seconds,pics}){
   const list=await modes(),mode=trial?list.find(m=>m.includes("冒頭")):list.find(m=>m==="make"||m==="動画を作る");
   const last=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
-  await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:D.id,...(mode?{mode}:{})}})});
-  saveRun({work:D.id,title:D.title,after:last,at:Date.now(),trial:!!trial,seconds:D.r.seconds,kind:(trial?"light":"make")+(isTalk()?"-talk":""),rate:rates()[(trial?"light":"make")+(isTalk()?"-talk":"")]||0});say("作成を始めました。画面を閉じても続きます。");show();
+  await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:work,...(mode?{mode}:{})}})});
+  const kind=(trial?"light":"make")+(talk?"-talk":"");saveRun({work,title,after:last,at:Date.now(),trial,seconds,...(pics?{pics}:{}),kind,rate:rates()[kind]||0});say("作成を始めました。画面を閉じても続きます。");
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
@@ -1411,17 +1437,38 @@ const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>J
 const PIXABAY="Pixabay",hasStock=()=>tree.has("stock.py")&&tree.has(".github/workflows/stock.yml"),stockSite=()=>sites.rows.find(s=>s.site===PIXABAY)||{},stockOk=()=>!!stockSite().checked;
 const rawStock=async id=>{try{return JSON.parse(await read(`projects/${id}/stock.json`)||"null")}catch(e){return null}};
 const pixLink=(url,text)=>/^https:\/\/pixabay\.com\//.test(url||"")?termsLink(url,text):null;
-async function startStock(id,title,scenes){
+// 作品を保存した時と、動画を作る時に、足りない画像を自動で用意する。人が保存や作成を押した時だけで、
+// 新しい台本・直した台本・まだ一度も探していない作品に限る(何度も同じ物を探さない)
+const picsKey="studio-auto-pics",picsOn=()=>{try{return localStorage.getItem(picsKey)!=="off"}catch(e){return true}};
+function picsPlan(force){
+  const run=loadRun(),none={cuts:[],use:[],need:[]};if(!D||D.posted||!hasStock()||!stockOk()||run&&!run.done)return none;
+  if(!force&&(!picsOn()||!(D.isNew||D.newText||!tree.has(`projects/${D.id}/stock.json`))))return none;
+  const {cuts,all,list}=stockWants(),asks=stockQueries(D.r.a,all,dict,isTalk(),D.genre==="horror");
+  const use=list.map(s=>({line:s.line,...asks[all.indexOf(s)]})).filter(x=>x.words.length&&x.words.every(w=>mask(w)===w)).slice(0,10);
+  return{cuts,use,need:list.filter(s=>{const old=D.r.scenes.find(x=>x.line===s.line);return old?sceneState(old).ng:!isTalk()}).map(s=>s.line)}; // need: 画像が無いと動画を作れない場面
+}
+const picsCover=p=>p.use.length>0&&p.need.length>0&&p.need.every(n=>p.use.some(x=>x.line===n));
+function autoPics(force){
+  const {cuts,use}=picsPlan(force),add=use.map(x=>x.line).filter(n=>cuts.includes(n));if(add.length){D.extra.push(...add);redo();touch()}
+  return use;
+}
+// 画像を探せなくても、保存や動画作りは止めない。next があれば、終わった後に動画を作る
+async function tryStock(id,title,scenes,next){
+  try{await startStock(id,title,scenes,next);say(next?"先に、足りない画像を探しています。終わったら、続けて動画を作ります。この画面を閉じた時は、次に開いた時に続けます。":"保存しました。足りない画像を探しています。1〜2分で入ります。");return true}
+  catch(e){say((next?"":"保存しました。")+"画像の自動追加は始められませんでした。"+e.message,true);return false}
+}
+async function saveWithPics(){const pics=autoPics();await save();if(pics.length)await tryStock(D.id,D.title,pics)}
+async function startStock(id,title,scenes,next){
   const run=loadRun();if(run&&!run.done)throw new Error("ほかの作業中です。終わってから押してください。");
   if(!stockOk())throw new Error("先に、Pixabayの規約を読んで確認してください。");
   const last=(await api("actions/workflows/stock.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
   await api("actions/workflows/stock.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id,scenes:scenes?JSON.stringify(scenes):""}})});
-  saveRun({after:last,at:Date.now(),wf:"stock",work:id,title});
+  saveRun({after:last,at:Date.now(),wf:"stock",work:id,title,...(next?{next}:{})});
 }
 // 追加が終わったら、開いている作品にも同じ画像を入れる。ほかの直しかけは残す
 async function takeStock(run){
   const x=await rawStock(run.work),list=(x?.items||[]).filter(i=>i.run===String(run.id));
-  run.stock={ok:list.filter(i=>!i.note&&i.id).length,all:list.length,notes:[...new Set(list.map(i=>i.note).filter(Boolean))]};
+  run.stock={lines:list.filter(i=>!i.note&&i.id).map(i=>i.line),ok:list.filter(i=>!i.note&&i.id).length,all:list.length,notes:[...new Set(list.map(i=>i.note).filter(Boolean))]};
   if(D?.id!==run.work)return;
   const now=JSON.parse(await read(planOf(run.work))||"null");
   for(const i of list){if(i.note||!i.id)continue;const s=D.r.scenes.find(s=>s.line===i.line),was=D.dirty;if(!s)continue;setImage(s,manual(i.id));D.dirty=was||now?.scenes.find(s=>s.line===i.line)?.image?.value!==i.id}
@@ -1485,7 +1532,13 @@ async function checkRun(){
   run.steps=steps.filter(s=>s.started_at&&s.status!=="queued"&&s.status!=="pending").map(s=>({name:s.name,at:Date.parse(s.started_at),...(s.completed_at?{end:Date.parse(s.completed_at)}:{}),...(s.conclusion==="skipped"?{skip:true}:{})}));
   if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
     const rate=run.ok&&run.kind?rateOf(run):0;if(rate)try{localStorage.setItem(rateKey,JSON.stringify({...rates(),[run.kind]:rate}))}catch(e){}}
-  if(run.done){await refresh();await loadTables();if(run.ok&&run.wf==="stock"&&run.work)await takeStock(run);if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}saveRun(run);
+  if(run.done){await refresh();await loadTables();if(run.ok&&run.wf==="stock"&&run.work)await takeStock(run);if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}
+  // 画像が終わったら、続けて動画を作る。ほかの画面が先に始めていたら、二重には作らない
+  if(run.done&&run.next){const now=loadRun(),next=run.next;if(!now||now.wf!=="stock"||!now.next||now.after!==run.after)return now;delete run.next;saveRun(run);
+    const got=run.stock?.lines||[],lack=(next.need||[]).filter(n=>!got.includes(n));
+    if(lack.length){say(`${lack.length}場面の画像が見つからなかったので、動画はまだ作っていません。「画像」から選んでください。`,true);return run}
+    try{await makeJob({...next,pics:got.length});if(got.length)say(`画像を${got.length}枚入れて、動画を作り始めました。画面を閉じても続きます。`);return loadRun()}catch(e){say("画像は終わりましたが、動画を始められませんでした。もう一度押してください。"+e.message,true)}return run}
+  saveRun(run);
   return run;
 }
 const screenName=()=>history.state?.name||"home";
@@ -1504,7 +1557,7 @@ function runCard(only){
     const yt=run.wf==="youtube",gd=run.wf==="drive",px=run.wf==="stock",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt||gd||px?"結果の画面を開く":run.done&&run.ok&&!hasWatch()?"結果の画面を開く(動画はここから保存)":run.done&&!run.ok?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
     const head=px?run.work?run.done?run.ok?run.stock?.ok?`「${run.title}」に画像を${run.stock.ok}枚追加しました`:`「${run.title}」に合う画像は見つかりませんでした`:`「${run.title}」の画像を追加できませんでした`:`「${run.title}」の画像を探しています`:run.done?run.ok?"Pixabayにつながりました":"Pixabayにつながりません":"Pixabayの接続を確かめています":gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
       run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
-    const next=px?run.work?[run.stock?.ok?"人の顔やロゴが写っていないか、場面に合うかを、必ず目で確かめてください。":"Gemini用の指示文で作るか、探す言葉を変えてください。",run.stock&&run.stock.ok<run.stock.all&&run.stock.ok?`${run.stock.all-run.stock.ok}場面は入りませんでした(${run.stock.notes.join("、")})。`:""].join(""):"鍵は使えます。":gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。",
+    const next=px?run.work?[run.stock?.ok?"人の顔やロゴが写っていないか、場面に合うかを、必ず目で確かめてください。":"Gemini用の指示文で作るか、探す言葉を変えてください。",run.stock&&run.stock.ok<run.stock.all&&run.stock.ok?`${run.stock.all-run.stock.ok}場面は入りませんでした(${run.stock.notes.join("、")})。`:""].join(""):"鍵は使えます。":gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。"+(run.pics?`画像${run.pics}枚は自動で選びました。人の顔やロゴが写っていないか、場面に合うかも確かめてください。`:""),
       why=px||gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
     box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
       run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.wf==="stock"&&run.work&&screenName()!=="images"&&btn("画像を確かめる ›","btn2",async()=>{if(D?.id!==run.work)await openWork(run.work);go("images")}),run.done&&run.ok&&run.work&&!run.wf&&hasWatch()&&screenName()!=="work"&&btn("▶ 動画を見る","btn",async()=>{if(D?.id!==run.work)await openWork(run.work);go("work")}),run.done&&run.ok&&run.work&&run.wf!=="stock"&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
@@ -1513,7 +1566,7 @@ function runCard(only){
   let miss=0; // 一瞬の通信切れでは知らせない。続いた時だけ知らせ、戻ったら消す
   const LOST="進み具合を確かめられません。作業は続いています。電波が戻ると、また表示します。";
   const tick=async()=>{if(!box.isConnected)return;const was=loadRun();if(!was||was.done)return;
-    try{const r=await checkRun();if(!box.isConnected)return;if(r?.done)return show();draw(r);if(miss>=3&&$("msg").textContent===LOST)say("");miss=0}catch(e){if(!e.offline)say(e.message,true);else if(++miss===3)say(LOST,true)}
+    try{const r=await checkRun();if(!box.isConnected)return;if(r?.done||r?.wf!==was.wf)return show();draw(r);if(miss>=3&&$("msg").textContent===LOST)say("");miss=0}catch(e){if(!e.offline)say(e.message,true);else if(++miss===3)say(LOST,true)}
     setTimeout(tick,loadRun()?.wf==="stock"?4000:15000)};
   const beat=()=>{if(!box.isConnected||loadRun()?.done)return;paint();setTimeout(beat,1000)};
   setTimeout(tick,300);setTimeout(beat,1000);return box;
@@ -1683,9 +1736,9 @@ views.work=async()=>{
   if(!D.isNew)put(btn("自動で決め直す(変更済みは残します)","link",()=>{redo();touch();show();say("自動の項目を決め直しました。")}));
   const run=loadRun(),busy=run&&!run.done;
   const mk=btn(busy?"作業中です":list.some(x=>/試作のみ/.test(x[0]))?"試作の動画を作る":"投稿直前まで進める","btn",()=>make(false));mk.disabled=stop||busy;
-  const second=trial?btn("試し動画","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await save();show()}):null;if(second&&trial)second.disabled=stop||busy;
+  const second=trial?btn("試し動画","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await saveWithPics();show()}):null;if(second&&trial)second.disabled=stop||busy;
   if(second&&trial)put(el("p","s",`「試し動画」は、初めの${LIGHT_SECONDS}秒だけの軽い動画です。画質を落として、声と雰囲気を早く確かめられます。`));
-  foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await save();show()}));
+  foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await saveWithPics();show()}));
 };
 // ---- 画面: 時間の流れ ----
 const rowOf=x=>lib.rows.find(r=>r.id===x.id)||x.name&&lib.rows.find(r=>r.commercial!=="no"&&onDisk(r)&&(r.tags||"").split(";").includes(x.name)&&(!x.type||r.type===x.type));
@@ -2171,7 +2224,13 @@ views.images=()=>{
   put(topBar("画像",mask(D.title)));
   put(loadRun()?.wf==="stock"&&runCard(D.id));
   const wants=hasStock()?stockWants():null;
-  if(wants?.list.length)put(btn(wants.cuts.length?`話題ごとに、無料の画像を${Math.min(10,wants.list.length)}枚まとめて追加 ›`:`足りない${wants.list.length}場面に、無料の画像を追加 ›`,"btn2",()=>toStock()),D.isNew&&el("p","s","押すと、先にこの作品を保存します。"));
+  if(wants?.list.length){
+    const busy=loadRun()&&!loadRun().done,b=btn(busy?"作業中です":`画像を自動で用意する(${Math.min(10,wants.list.length)}枚)`,"btn2",async()=>{
+      if(!stockOk())return toStock();
+      const pics=autoPics(true);if(!pics.length)throw new Error("探す言葉の手がかりがありません。「探す言葉を見て選ぶ」から入れてください。");
+      if(D.dirty||D.isNew)await save();await startStock(D.id,D.title,pics);show();say("画像を探し始めました。1〜2分で入ります。画面を閉じても続きます。")});b.disabled=!!busy;
+    put(b,D.isNew&&el("p","s","押すと、先にこの作品を保存します。"),btn("探す言葉を見て選ぶ ›","link",()=>toStock()));
+  }
   put(btn("Gemini用の指示文をまとめて見る ›","link",()=>go("prompts")));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
@@ -2202,15 +2261,15 @@ views.images=()=>{
 const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);return t.ng||t.plain||t.generic&&t.by==="auto"});
 // 画像が要る場面。長い場面は、話題が変わる所で区切った形で出す(追加を押すまで、作品には入れない)
 function stockWants(){
-  const cuts=splitTopics(D.r.a,D.r.scenes,dict,isTalk()),all=cuts.length?buildScenes(D.r.a.lines,D.r.flat,[...D.extra,...cuts],isTalk()):D.r.scenes,lack=new Set(stockLack().map(s=>s.line));
-  return{cuts,all,list:all.filter(s=>cuts.includes(s.line)||lack.has(s.line))};
+  const cuts=splitTopics(D.r.a,D.r.scenes,dict,isTalk()),all=cuts.length?buildScenes(D.r.a.lines,D.r.flat,[...D.extra,...cuts],isTalk()):D.r.scenes,lack=new Set(stockLack().map(s=>s.line)),had=new Set(D.r.scenes.map(s=>s.line));
+  return{cuts,all,list:all.filter(s=>cuts.includes(s.line)||lack.has(s.line)||!had.has(s.line))}; // 区切り直すと、長さで決めた切れ目もずれる
 }
 const toStock=async to=>{if(D.isNew)await save();go("stockpick",to)};
 views.stockpick=({scene}={})=>{
   if(!D||D.isNew||!hasStock())return go("home",null,true);
   put(topBar("無料の画像を追加",mask(D.title)));
   if(!stockOk()){put(el("div","card warnb",el("b","","先に、Pixabayの規約の確認が必要です"),el("p","s","確認が済むまで、画像は探しません。"),btn("規約を確認する ›","btn2",()=>go("stock"))));return}
-  const again=!!scene,{cuts,all,list}=again?{cuts:[],all:D.r.scenes,list:D.r.scenes.filter(s=>s.line===scene)}:stockWants(),asks=stockQueries(D.r.a,all,dict,isTalk()),max=10,picks=[];
+  const again=!!scene,{cuts,all,list}=again?{cuts:[],all:D.r.scenes,list:D.r.scenes.filter(s=>s.line===scene)}:stockWants(),asks=stockQueries(D.r.a,all,dict,isTalk(),D.genre==="horror"),max=10,picks=[];
   if(!list.length){put(el("p","s","足りない画像はありません。"));return}
   put(el("p","s",cuts.length?"話が長いので、話題が変わる所で画像を分けます。いらない所はチェックを外してください。探す言葉も変えられます。台本の文章は送りません。":"台本の内容から、探す言葉を決めました。変えることもできます。台本の文章は送りません。"));
   list.forEach((s,k)=>{
@@ -2238,6 +2297,8 @@ views.stock=()=>{
     await commit("Pixabayの規約を確認",async()=>{const t=await table("library/sites.csv",SITE_COLS),r=t.rows.find(y=>y.site===PIXABAY);if(!r)throw new Error("サイトの登録がありません。");r.checked=today();return{"library/sites.csv":toCsv(t)}});await loadTables();show();say("確認日を記録しました。")});yes.disabled=true;ok.onchange=()=>yes.disabled=!ok.checked;
   put(el("div","card"+(x.checked?"":" warnb"),el("b","",x.checked?`規約: 確認済み(${x.checked})`:"1. 規約を読む"),!x.checked&&el("p","s","確認するまで、画像は探しません。"),el("p","pre",x.rules||""),el("div","",termsLink("https://pixabay.com/ja/service/license-summary/","画像の利用条件を読む"),termsLink(x.terms_url,"利用規約を読む")),!x.checked&&[el("label","check",ok,el("span","","2つとも読み、動画に使えることを確かめました")),yes]));
   if(x.checked)put(el("div","card",el("b","","接続"),el("p","s","鍵は、GitHubのSecretsに PIXABAY_KEY の名前で登録します。"),btn("Pixabayの接続を確かめる","btn2",async()=>{await startStock("","Pixabay",null);show();say("確かめています。1分ほどで結果が出ます。")})));
+  if(x.checked){const c=input("","checkbox");c.checked=picsOn();c.onchange=()=>{try{localStorage.setItem(picsKey,c.checked?"on":"off")}catch(e){}say(c.checked?"自動にしました。":"自動をやめました。")};
+    put(el("div","card",el("label","check",c,el("span","","作品を保存した時と動画を作る時に、自動で用意する",el("small","","新しい台本と、直した台本が対象です。1回10枚、1日30枚まで")))))}
   const t=el("textarea","tall");t.value=Object.entries(dict).map(([a,b])=>`${a}=${b}`).join("\n");
   put(el("h2","","探す言葉の表"),el("p","s","1行に1つ「台本の言葉=英語」。台本にこの言葉があると、右の言葉で探します。足した言葉は、場所や時間より先に使います。"),t);
   foot(btn("表を保存","btn",async()=>{const list=own(t);if(list.some(p=>p.length!==2||!p[0]||!p[1]||p[1].length>60))throw new Error("「台本の言葉=英語」の形で入力してください。");
@@ -2335,7 +2396,7 @@ views.script=()=>{
     D.typing!==undefined&&btn("直す前に戻す","link",()=>{delete D.typing;show()}));
   if(isTalk())put(btn("キャラ設定に合わせて直してもらう(Gemini) ›","link",async()=>{if(D.typing!==undefined)throw new Error("直しかけの台本があります。先に反映してください。");if(D.isNew||D.dirty)await save();T={mode:"edit",source:D.text,id:D.id||""};keepT();go("tidy")}));
   if(D.memo)put(el("details","card",el("summary","","整える前の文を見る"),el("pre","pre",mask(D.memo))));
-  foot(btn("下書き保存","btn2",async()=>{const m=apply();await save();show();say(m+"保存しました。続きはいつでも開けます。")}),
+  foot(btn("下書き保存","btn2",async()=>{const m=apply();await saveWithPics();show();if(!loadRun()||loadRun().done)say(m+"保存しました。続きはいつでも開けます。")}),
     btn("これでよい","btn",()=>{const m=apply();history.back();if(m)setTimeout(()=>say(m+"動画には、次に作る時から入ります。"),300)}));
 };
 views.lines=()=>{
