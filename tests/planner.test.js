@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -428,4 +428,10 @@ test("掛け合いの背景: たまに変え、一瞬だけ戻らない。OPは�
   assert.deepEqual(f(s([4,"a"],[30,"a"],[41,"a"],[70,"a"],[83,"a"],[125,"a"],[166,"a"]),170),[[0,"a",0],[41,"a",1],[83,"a",2],[125,"a",0]]);
   const r=X.decide({text:Array.from({length:8},(_,i)=>`${i%2?"花子":"太郎"}：台詞${i}です。`).join("\n")}),head=(o,off)=>X.timelineOf(r.a.lines,{...r.plan,orientation:{value:o,by:"manual"},...(off?{opening_off:true}:{})},{opening:4}).head;
   assert.equal(head("landscape"),4);assert.equal(head("landscape",true),.3);assert.equal(head("portrait"),.3);
+});
+test("ニコニ・コモンズ: IDが要り、クレジットに必ず入り、投稿の日に確かめ直す",()=>{
+  const r={id:"B1",origin:"site",name:"曲",site:X.NICO,author:"作者",url:"https://commons.nicovideo.jp/works/nc123",commercial:"yes",terms_url:"https://commons.nicovideo.jp/",checked:"2026-12-31"};
+  assert.deepEqual(J(X.missing(r)),[]);assert.deepEqual(J(X.missing({...r,url:"https://commons.nicovideo.jp/"})),["url"]);assert.deepEqual(J(X.missing({...r,commercial:"",checked:""})),["commercial","checked"]);
+  assert.match(X.creditLine(r),/nc123/);assert.equal(X.creditLine({...r,credit:"音楽: 作者"}),"音楽: 作者 / nc123");assert.equal(X.creditLine({...r,credit:"作者 nc123"}),"作者 nc123");assert.equal(X.creditLine({...r,site:"S",credit:"作者"}),"作者");
+  const ids=(rows,d)=>J(X.recheck({assets:["B1"]},rows,d)).map(x=>x.id);assert.deepEqual(ids([r],"2027-01-01"),["B1"]);assert.deepEqual(ids([r],"2026-12-31"),[]);assert.deepEqual(ids([{...r,site:"S"}],"2027-01-01"),[]);
 });

@@ -261,13 +261,15 @@ const LABEL={name:"素材名",origin:"種別",site:"サイト名・ツール名"
 // AIの画像はGeminiだけを使う。守ることは下書きで、規約を読んだ人が直す
 const GEMINI={site:"Gemini",commercial:"yes",terms_url:"https://policies.google.com/terms?hl=ja",rules:"・他の人の作品、商品、実在の人物に似せない\n・AIで作ったことを隠さず、人が作った物だと偽らない\n・本物の写真に見える画像を使ったら、投稿の時に「改変されたコンテンツ」の質問に正しく答える"};
 const siteRules=(site,sites)=>(sites.find(s=>s.site===site)?.rules||(site==="Gemini"?GEMINI.rules:"")||"").trim();
+// 素材ごとに条件が違うサイト。ガイドラインで、公開する時に素材のID(nc〜など)を表示する決まり(studio.py の NICO と同じ)
+const NICO="ニコニ・コモンズ",nicoId=r=>r.site===NICO?((r.url||"").match(/(?:nc|sm|im|mg|lv|td)\d+/)||[""])[0]:"";
 function missing(r){ // studio.py の missing_fields と同じ。クレジットは必ず載せるので、要否は求めない
   if(!ORIGIN[r.origin])return["origin"];
   const need=["name"];
   if(r.origin!=="own")need.push("site","commercial","terms_url","checked");
   if(r.origin==="site")need.push("author","url");
   if(r.credit_required==="yes")need.push("credit");
-  return need.filter(k=>!(r[k]||"").trim());
+  return need.filter(k=>!(r[k]||"").trim()||k==="url"&&r.site===NICO&&!nicoId(r));
 }
 const usable=r=>!missing(r).length&&r.commercial!=="no";
 const usedCount=r=>(r.used_in||"").split(";").filter(Boolean).length;
@@ -760,7 +762,7 @@ const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(
   bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
 const sameCore=(a,b)=>{const flat=x=>Array.isArray(x)?x.map(flat):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,flat(x[k])]):x;return JSON.stringify(flat(a))===JSON.stringify(flat(b))};
 const clock=s=>{const p=n=>String(n).padStart(2,"0");return s>=3600?`${Math.floor(s/3600)}:${p(Math.floor(s/60)%60)}:${p(s%60)}`:`${Math.floor(s/60)}:${p(s%60)}`};
-const creditLine=r=>r.credit||(r.origin?[r.name,r.author,r.site,r.url].filter(Boolean).join(" / "):"")||`${r.source||r.id+" 入手元未記入"}(${r.license||"条件未確認"})`;
+const creditLine=r=>r.credit&&(id=>r.credit+(id&&!r.credit.includes(id)?" / "+id:""))(nicoId(r))||(r.origin?[r.name,r.author,r.site,r.url].filter(Boolean).join(" / "):"")||`${r.source||r.id+" 入手元未記入"}(${r.license||"条件未確認"})`;
 const introOf=(post,theme,title)=>[((theme.post_template||"").match(/## 説明文\n([\s\S]*?)(?=\n+## |$)/)||["",""])[1].trim().replace("{title}",title),post.opening].filter(Boolean).join("\n");
 function postText({post,plan,title,theme,channel={},rows}){
   title=mask(title.trim());const own=(plan.tags?.value||[]).map(mask),tags=[...new Set([...theme.tags,...(channel.tags||[]),...own,title])];
@@ -786,6 +788,8 @@ function rulesOf(post,rows,sites=[]){
   return[...out].map(([rules,names])=>({rules,names}));
 }
 // できた動画を投稿できない理由。今の台帳で判断するので、あとから出典を記入すれば消える
+// 投稿の直前に、最新の条件をもう一度確かめる素材(ガイドラインの決まり)
+const recheck=(post,rows,day)=>rows.filter(r=>r.site===NICO&&post.assets.includes(r.id)&&r.checked!==day);
 function postBlockers(post,rows,speakers){
   const out=post.unregistered.map(n=>`台帳に未登録で、出典が分かりません: ${n}`);
   for(const id of post.assets){const r=rows.find(r=>r.id===id);
@@ -1992,8 +1996,12 @@ views.post=async()=>{
     if(D.plan.orientation?.value==="portrait"&&post.seconds>180)put(el("p","al",`! ${clock(post.seconds)}あるので、ショートになりません`));
     if([...t.title].length>100)put(el("p","al","! 題名が100文字を超えています"));
     if([...t.description].length>5000)put(el("p","al","! 説明文が5000文字を超えています。書き出しを短くしてください"));
-    const card=(name,text,note,more)=>{const pre=el("p","pre",text),c=btn("コピー","link",()=>copy(text,pre));c.disabled=bad.length>0;return el("div","card",el("div","hd",el("b","",name),c),pre,note&&el("p","s",note),more)};
-    if(!D.posted&&hasYt())texts.append(ytCard(post,yt,old,bad,t));
+    const card=(name,text,note,more)=>{const pre=el("p","pre",text),c=btn("コピー","link",()=>copy(text,pre));c.disabled=bad.length+hold.length>0;return el("div","card",el("div","hd",el("b","",name),c),pre,note&&el("p","s",note),more)};
+    const again=D.posted?[]:recheck(post,lib.rows,today());
+    if(again.length)texts.append(el("div","card warnb",el("b","","投稿の前に、もう一度確かめてください"),el("p","s","ニコニ・コモンズの素材は、作者が条件を後から変えられます。投稿する日に、最新の条件を見る決まりです。"),again.map(r=>termsLink(r.url,`${r.name||r.id} のページを開く ›`)),btn("全部見た。今も使える","btn2",async()=>{const ids=again.map(r=>r.id);say("保存しています…");
+      await commit("ニコニ・コモンズの利用条件を再確認",async()=>{const tb=await table("library/assets.csv",LIB_COLS);for(const r of tb.rows)if(ids.includes(r.id)&&r.site===NICO)r.checked=today();return{"library/assets.csv":toCsv(tb)}});await loadTables();show();say("今日の確認を記録しました。")}),el("p","s","使えなくなっていた時は、素材を替えて動画を作り直してください。")));
+    const hold=again.length?["ニコニ・コモンズの素材の、最新の条件を確かめてください"]:[];
+    if(!D.posted&&hasYt())texts.append(ytCard(post,yt,old,[...bad,...hold],t));
     if(gd)texts.append(driveCard(gd));
     if(!D.posted)texts.append(thumbCard());
     texts.append(card("題名",t.title,"",[btn("変更する","link",()=>go("title")),btn("サムネイルの指示文を作る ›","link",()=>go("thumb"))]),card("説明文",t.description,"クレジットも必ず一緒にコピーされます",[btn("書き出しを変更する","link",()=>go("intro")),post.chapters.some(c=>c.line)&&btn("目次の名前を変更する","link",()=>go("chapters"))]),card("タグ",t.tags,"",btn("変更する","link",()=>go("tags"))));
@@ -2303,7 +2311,7 @@ views.sound=()=>{
     if(free.length){const where=select([...(one?[]:[["","場面を選んでください"],["all",amb.length?`残りの全部(${free.length}場面)`:`全部の場面(${free.length})`]]),...free.map(s=>[String(s.line),mask(s.name)])],one?String(free[0].line):""),what=select([["","音を選んでください"],...bedList("","")],""),
       box=el("details","card",el("summary","","＋ 場面を選んで足す"),field("流す場面",where),field("流す音",what),btn("足す","btn2",()=>{if(!where.value||!what.value)throw new Error("場面と音を選んでください。");setAmb(where.value==="all"?free.map(s=>s.line):[Number(where.value)],what.value);again()}));put(box)}
     if((D.plan.ambience||[]).some(x=>isManual(x.asset)))put(btn("環境音を自動に戻す","link",()=>{delete D.plan.ambience;redo();touch();again()}))}
-  const all=btn("探す音の一覧をコピー","btn2",()=>copy([`BGM: ${mask(look())}`,...used.map((c,k)=>`効果音${k+1}(${c.tag}): ${mask(c.look)}\n  場面: ${mask(c.text).slice(0,40)}`)].join("\n"),all));put(el("div","two",all),el("p","s","「OpenTracks」は、イメージの文が入った検索を開きます。「効果音工房」は、近い音が並ぶページを開きます。ダウンロードには、サイトの無料登録が要ることがあります。"));
+  const all=btn("探す音の一覧をコピー","btn2",()=>copy([`BGM: ${mask(look())}`,...used.map((c,k)=>`効果音${k+1}(${c.tag}): ${mask(c.look)}\n  場面: ${mask(c.text).slice(0,40)}`)].join("\n"),all));put(el("div","two",all),el("p","s","「OpenTracks」は、イメージの文が入った検索を開きます。「効果音工房」は、近い音が並ぶページを開きます。ダウンロードには、サイトの無料登録が要ることがあります。"),sites.rows.some(s=>s.site===NICO)&&termsLink("https://commons.nicovideo.jp/","ニコニ・コモンズで探す(素材ごとに条件が違います) ›"));
   foot(btn("下書き保存","btn2",async()=>{await save();again();say("音の下書きを保存しました。続きはいつでも開けます。")}),btn("これでよい","btn",()=>history.back()));
 };
 views.tags=()=>{
@@ -2424,7 +2432,7 @@ async function blobSha(bytes){const h=utf8(`blob ${bytes.length}\0`),all=new Uin
 const suggestTags=(text,mood)=>[...new Set([...tagCounts(text).keys(),...(mood?[mood]:[])])];
 // サイトの規約を台帳に残す。登録済みのサイトは、確認日が空の時だけ書き足す
 async function keepSite(files,s){
-  if(!s.site||!s.commercial||!s.terms_url)return;
+  if(!s.site||!s.commercial||!s.terms_url||s.site===NICO)return; // 素材ごとに確かめるサイトは、まとめて「確認済み」にしない
   const t=await table("library/sites.csv",SITE_COLS),x=t.rows.find(y=>y.site===s.site);
   const more=x&&s.checked&&!x.checked?["checked"]:[]; // 「守ること」は素材ごとのもの。サイトの決まりとして残さない
   if(x&&!more.length)return;
@@ -2467,7 +2475,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
   let first=true;
   const auto=()=>{ // AIはGeminiに決める。サイト素材も、収益化は「使える」から始める
     if(v.origin==="ai"&&(!v.site||first&&v.site==="Gemini"&&!draft)){const x=sites.rows.find(y=>y.site==="Gemini")||{};for(const k of SITE_COLS)if(k!=="rules")v[k]=v[k]||x[k]||GEMINI[k]||""}
-    else if(v.origin==="site"&&!v.commercial)v.commercial="yes";first=false};
+    else if(v.origin==="site"&&!v.commercial&&v.site!==NICO)v.commercial="yes";first=false};
   const preview=()=>{shown.replaceChildren();if(!file)return;shown.append(el("p","s",`選んだファイル: ${file.name}`));if(isPic(v)){const i=el("img"),u=URL.createObjectURL(file);i.alt="";i.onload=i.onerror=()=>URL.revokeObjectURL(u);i.src=u;shown.append(i)}};
   const fileIn=input("","file"),setAccept=()=>fileIn.accept=isPic(v)?"image/*":".mp3,.wav,.m4a,audio/*";setAccept();
   fileIn.onchange=()=>guard(async()=>{file=fileIn.files[0];if(!file)return;const bytes=new Uint8Array(await file.arrayBuffer());
@@ -2485,15 +2493,19 @@ views.asset=({id,type,scene,draft,want}={})=>{
       const names=sites.rows.map(x=>x.site).filter(n=>n!=="Gemini"),gem=v.origin==="ai"&&v.site==="Gemini",pick=select([["","選んでください"],...names.map(n=>[n,n]),["+","＋ 新しく入力"]],names.includes(v.site)?v.site:v.site?"+":"");
       pick.onchange=()=>{const x=sites.rows.find(y=>y.site===pick.value);if(x||sites.rows.some(y=>y.site===v.site))for(const c of SITE_COLS)v[c]=c==="rules"?"":x?.[c]||"";else v.site="";draw();if(pick.value==="+")form.querySelector("[data-site]")?.focus()};
       if(gem)form.append(el("p","s","ツール: Gemini"));
-      else{if(names.length)form.append(field("登録済みのサイトから選ぶ",pick));const site=input(v.site);site.dataset.site="1";site.placeholder="例: サイトの名前";F("site",site)}
+      else{if(names.length)form.append(field("登録済みのサイトから選ぶ",pick));const site=input(v.site);site.dataset.site="1";site.placeholder="例: サイトの名前";F("site",site);const was=site.onchange;site.onchange=()=>{was();if(v.site===NICO){v.commercial=v.checked="";draw()}}}
       if(v.origin==="site"){const f=authorField(v.author,v.site,isPic(v),x=>{v.author=x;mark()});marks.push(["author",f]);form.append(f);F("url",input(v.url,"url"))}
-      F("commercial",select([["yes","○ 収益化に使える"],["no","× 使えない"]],v.commercial));
-      if(!gem)F("terms_url",input(v.terms_url,"url"));
+      const nico=v.site===NICO;
+      if(nico){ // 3つとも確かめた時だけ、投稿に使える
+        const box=el("div","card"),asks=["「利用許可範囲」が「どこでも」か「インターネット全般」","「動画配信サイトでの収益化」の個人が「OK」(「要連絡」は、作者の許可をもらうまで使えません)","説明文と「独自に定める条件」に、使えなくなる条件が書かれていない"],ok=asks.map(()=>v.commercial==="yes"&&!!v.checked),note=el("p"),say2=()=>{note.className=v.commercial?"s":"al";note.textContent=v.commercial?`確かめた日: ${v.checked}`:"3つとも確かめるまで、試作だけに使えます"};
+        box.append(el("b","","素材のページで確かめること"),el("p","s","条件は素材ごとに違います。上のURLのページを見て、当てはまる物だけに印を付けてください。"),...asks.map((t,k)=>{const c=input("","checkbox");c.checked=ok[k];c.onchange=()=>{ok[k]=c.checked;const all=ok.every(Boolean);v.commercial=all?"yes":"";v.checked=all?today():"";say2();mark()};return el("label","check",c,t)}),note);say2();form.append(box);
+      }else F("commercial",select([["yes","○ 収益化に使える"],["no","× 使えない"]],v.commercial));
+      if(!gem&&!nico)F("terms_url",input(v.terms_url,"url"));
       form.append(...[terms,gem&&termsLink("https://policies.google.com/terms/generative-ai/use-policy?hl=ja","生成AIで禁止されていることを開く ›")].filter(Boolean));
       const rule=el("textarea","short");rule.value=v.rules;rule.placeholder="例: 曲だけを配らない / 商品のロゴに使わない";F("rules",rule);
       const base=siteRules(v.site,sites.rows);form.append(el("p","s","この素材だけの決まりがある時に書きます。空でも進めます。"),base&&el("details","",el("summary","s",`${v.site} 全体の決まりを見る`),el("p","pre",base)));
-      F("checked",input(v.checked,"date"));form.append(read);
-      if(!gem){const c=input(v.credit);c.onchange=()=>v.credit=c.value.trim();form.append(field("クレジットの文面(規約に決まりがある時だけ)",c),el("p","s","空でも、素材名・作者・サイト名を説明文に自動で載せます。"))}
+      if(!nico){F("checked",input(v.checked,"date"));form.append(read)}
+      if(!gem){const c=input(v.credit);c.onchange=()=>v.credit=c.value.trim();form.append(field(nico?"希望する権利表記(「必須」と書かれている時だけ)":"クレジットの文面(規約に決まりがある時だけ)",c),el("p","s",nico?"空でも、素材名・作者・素材のID(nc〜)を説明文に自動で載せます。":"空でも、素材名・作者・サイト名を説明文に自動で載せます。"))}
     }
     const tags=input(v.tags.replace(/;/g,"、"));tags.onchange=()=>{v.tags=[...new Set(tags.value.split(/[、,;]/).map(t=>t.trim()).filter(Boolean))].join(";")};
     const quick=el("div","chips");for(const t of [...(v.type==="chara"?[]:MOODS),...(v.type==="image"?["汎用","掛け合い用","朝","昼","夕方","夜"]:v.type==="se"?SOUNDS.map(x=>x[1]):[])]){const has=()=>v.tags.split(";").includes(t);quick.append(btn(t,has()?"on":"",()=>{v.tags=(has()?v.tags.split(";").filter(x=>x!==t):[...v.tags.split(";").filter(Boolean),t]).join(";");draw()}))}
@@ -2644,7 +2656,7 @@ views.bulk=()=>{
     foot(btn(items.length?`${items.length}件を登録`:"ファイルを選んでください","btn",saveBulk));$("foot").firstChild.disabled=!items.length};
   const draw=()=>{form.replaceChildren();const F=(k,label,i)=>{i.onchange=()=>{const was=v.site;v[k]=i.value.trim();if(k==="site"){if(sites.rows.some(s=>s.site===was||s.site===v.site))for(const c of ["credit","terms_url","checked","rules"])v[c]="";draw()}if(k==="checked"&&sites.rows.some(s=>s.site===v.site))i.parentNode.className=v.checked?"":"need";notes()};form.append(field(label,i))};
     form.append(chips([["image","画像"],["bgm","BGM"],["se","効果音"]],v.type,t=>{if(t===v.type)return;if((t==="image")!==pics()){items=[];f.value=""}if(v.site===(firstSite(v.type)?.site||"")){v.site=firstSite(t)?.site||"";v.checked=v.rules=""}v.type=t;v.tags=t==="image"?["怖い"]:[];accept();draw();rows()}));if(pics()&&v.site===PHOTO)form.append(el("p","s","「ぱくたそ」は、自動でまとめて集めることを禁止しています。写真はサイトで1枚ずつ、Mサイズで保存してから、ここでまとめて選んでください。"));
-    F("site","サイト(登録済みなら、規約の記入はいりません)",select([...sites.rows.filter(s=>s.site!=="Gemini").map(s=>[s.site,s.site]),["","＋ 新しいサイト"]],sites.rows.some(s=>s.site===v.site)?v.site:""));
+    F("site","サイト(登録済みなら、規約の記入はいりません)",select([...sites.rows.filter(s=>s.site!=="Gemini"&&s.site!==NICO).map(s=>[s.site,s.site]),["","＋ 新しいサイト"]],sites.rows.some(s=>s.site===v.site)?v.site:""));
     if(!sites.rows.some(s=>s.site===v.site)){F("site","サイト名",input(v.site));F("commercial","収益化",select([["yes","○ 収益化に使える"],["no","× 使えない"]],v.commercial));
       F("credit","クレジットの文面(規約に決まりがある時だけ)",input(v.credit||""));F("terms_url","規約のURL",input(v.terms_url||"","url"));F("checked","規約を確認した日",input(v.checked||"","date"))}
     const reg=sites.rows.find(s=>s.site===v.site);
