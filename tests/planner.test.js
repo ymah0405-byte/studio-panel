@@ -349,7 +349,7 @@ test("台本を整える: メモだけを見分け、指示文を作り、文が
 test("掛け合いの指示文: キャラ設定と名前を入れ、直す時は話の流れを変えさせない",()=>{
   const cast=[["太郎","のんびり"],["花子",""]],p=X.talkPrompt({source:"お昼",cast}),q=X.talkPrompt({source:"太郎：やあ。",cast,edit:true});
   assert.match(p,/約3分\(900字/);assert.match(p,/「太郎：」か「花子：」/);assert.match(p,/【キャラ設定 太郎】\nのんびり\n/);assert.match(p,/【メモ】\nお昼$/);
-  assert.match(q,/話の流れ、出来事、オチ、数字は変えない/);assert.match(q,/設定なし/);assert.match(q,/【台本】\n太郎：やあ。$/);assert.ok(!/約3分/.test(q));
+  assert.match(q,/話の流れ、出来事、オチ、数字は変えない/);assert.match(q,/設定なし/);for(const x of [p,q])assert.match(x,/政治と宗教の話、残虐なこと/);assert.match(q,/そこだけ当たりさわり/);assert.ok(!/そこだけ当たりさわり/.test(p));assert.match(q,/【台本】\n太郎：やあ。$/);assert.ok(!/約3分/.test(q));
 });
 
 test("立ち絵: 1色の背景とすき間だけを透明にし、押した所を足し、模様の背景は断る",()=>{
