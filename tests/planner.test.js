@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -515,4 +515,13 @@ test("お題から台本を作る指示文: 短いお題は出来事から考え
   const p={who:"34歳の女性。夜勤の看護師\n幽霊は信じていない",end:"desu",sex:"",me:""},a=X.talePrompt({theme:"4階で止まるエレベーター",p,minutes:12}),b=X.talePrompt({theme:"夜勤の話。".repeat(60),p:{who:"",end:"dearu",sex:"男",me:""},minutes:10});
   for(const w of ["34歳の女性。夜勤の看護師\n幽霊は信じていない","「私」だけ","「です・ます」","約12分(3,600〜4,200字","書いていない出来事は","【お題】\n4階で止まるエレベーター","写さない","題名で、先の展開を明かさない"])assert.ok(a.includes(w),w);
   assert.match(b,/メモに無い大事な出来事を勝手に足さない/);assert.match(b,/・男性\n/);assert.match(b,/「俺」だけ/);assert.ok(!/undefined|null/.test(a+b));
+});
+test("メモを要素に分け、足りない要素を出す。埋めた事と、決まっていない事を指示文に入れる",()=>{
+  const lack=(t,o)=>J(X.partsOf(t,o)).filter(x=>!x.ok).map(x=>x.name);
+  assert.deepEqual(lack("深夜の病院。誰も呼んでいないのに、毎晩4階で止まるエレベーター"),["そこにいた理由","出てくる人","だんだん強くなる気配","一番怖い所","その後・終わり方"]);
+  assert.deepEqual(lack("山／ハイキング／古びた聖堂／この場所にはなさそうな不自然なものを見つける／後日知り合いたちと探索することにする／不気味なものを見つける／恐怖に包まれたので帰る／後日談として、現地の人から聞いてわかる"),["いつ"]);
+  assert.equal(lack("").length,8);assert.deepEqual(lack("山／ハイキング",{off:["where"]}).includes("どこ"),true);
+  const theme="深夜の病院のエレベーター",parts=X.partsOf(theme,{fill:{people:"先輩が1人\n何か知っている",where:"5階建ての古い病院"}}),a=X.talePrompt({theme,p:{who:"",end:"dearu",sex:"",me:""},parts});
+  assert.match(a,/【決めた事】\n・どこ: 5階建ての古い病院\n・出てくる人: 先輩が1人。何か知っている$/);assert.match(a,/まだ決まっていないので、話に合うように考えて決める: そこにいた理由、最初の違和感/);assert.ok(!/決めて?る: .*(?:いつ|どこ|出てくる人)/.test(a));
+  assert.ok(!/決めた事|まだ決まっていない/.test(X.talePrompt({theme,p:{who:"",end:"dearu",sex:"",me:""}})));
 });
