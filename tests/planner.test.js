@@ -442,7 +442,7 @@ test("ニコニ・コモンズ: IDが要り、クレジットに必ず入り、�
 });
 test("朗読: 場面ごとに違う物を探す。怪談は暗い写真を先に探し、初めの場面は明るいまま",()=>{
   const part=(t,n=12)=>Array.from({length:n},()=>t),text=["山の話",...part("私は山道を歩いていた。よく晴れた日で、鳥の声が聞こえた。"),...part("聖堂の奥にステンドグラスがあった。聖堂は静かで、床に光が落ちていた。"),...part("地下室に下りると、古い手記が置かれていた。地下室の空気は冷たかった。"),...part("雨の夜、病院の廊下を歩いた。病院の明かりは消えていた。")].join("\n");
-  const r=X.decide({text}),d=X.stockWords([]),cuts=X.splitTopics(r.a,r.scenes,d,false),all=X.buildScenes(r.a.lines,r.flat,cuts,false),q=dark=>J(X.stockQueries(r.a,all,d,false,dark).map(x=>x.words));
+  const r0=X.decide({text}),r={...r0,scenes:X.buildScenes(r0.a.lines,r0.flat,[],false)},d=X.stockWords([]),cuts=X.splitTopics(r.a,r.scenes,d,false),all=X.buildScenes(r.a.lines,r.flat,cuts,false),q=dark=>J(X.stockQueries(r.a,all,d,false,dark).map(x=>x.words));
   const a=q(true);assert.ok(a.length>=3);assert.equal(new Set(a.map(x=>x[0])).size,a.length);assert.deepEqual(a[0],["mountain"]);assert.ok(a.slice(1).every(x=>/ (dark|night|rain|evening)$/.test(x[0])&&x.length===2));
   assert.ok(q(false).every(x=>!/dark/.test(x[0])));
   const own=X.stockQueries(r.a,all,X.stockWords([{ja:"手記",en:"diary desk"}]),false,true).map(x=>x.words[0]);assert.ok(own.includes("diary desk dark"));
@@ -750,4 +750,11 @@ test("怪談の朗読: BGMが恐怖になる所だけ画像を替え、終わっ
   const one=of([img("IMG001","廊下")]);assert.ok(one.plan.scenes.every(s=>s.image.value==="IMG001"));assert.deepEqual(J(one.generic),[one.scenes.find(s=>s.line===9).name]);
   const gap=X.fillPlan({plan:one.plan,text,rows:[img("IMG001","廊下")],genre:"horror"});assert.deepEqual(J(gap.gaps.images.map(x=>x.line)),[9]);
   const later=X.fillPlan({plan:one.plan,text,rows:[img("IMG001","廊下"),img("IMG002","廊下;怖い")],genre:"horror"});assert.equal(later.gaps.images.length,0);assert.equal(later.plan.scenes.find(s=>s.line===9).image.value,"IMG002");assert.equal(later.filled,1);
+});
+test("演出: 長い怪談は、無音を3回まで入れ、静かな話でも後半に山場を1つ作る",()=>{
+  const day="私は朝の道を歩いた。よく晴れて、穏やかな日だった。",dull="私は荷物を運び、いつもの棚に並べた。作業は予定の通りに進んだ。",odd="奇妙な違和感があった。なぜか棚が薄暗い。",top="閉めたはずの扉が、目の前で開いていた。私は息を止めた。妙な気配がした。",last="私は今も、その店で働いている。";
+  const text=["## 一",...Array(8).fill(day),"## 二",odd,odd,...Array(32).fill(dull),"## 三",...Array(6).fill(dull),top,...Array(9).fill(dull),last].join("\n"),r=X.decide({text,rows:SONGS,genre:"horror"}),m=r.plan.music,quiet=m.filter(x=>x.mood==="hush");
+  assert.ok(quiet.length>=2&&quiet.length<=3);assert.ok(quiet.every(x=>x.asset.value===""));
+  const fear=m.filter(x=>x.mood==="fear"),line=text.split("\n").indexOf(top)+1;assert.equal(fear.length,1);assert.equal(fear[0].line,line+1);assert.ok(quiet.some(x=>x.line===line));
+  assert.equal(m.at(-1).mood,"hush");assert.ok(r.plan.scenes.some(s=>s.line===line+1),"画像を替える所で場面を分ける");
 });
