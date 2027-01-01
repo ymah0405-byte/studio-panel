@@ -1483,7 +1483,9 @@ function taleTopics(body,dict){
     for(const [k,n] of tagCounts(t))if(dict[k]&&!["時間"].includes(KIND_OF.get(k))&&!["車","魚","食べ物","店","自宅"].includes(k))add(k,n*near)});
   return[...out].sort((x,y)=>y[1]-x[1]);
 }
-const taleEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALE[k]||dict[k];
+// 1語だけだと、別の物の写真が出る言葉(key はパソコンのキーボード、corridor は地下鉄の通路)。怪談では、古い宿や家の物に寄せる
+const TALE_WORD={鍵:"old key|padlock",廊下:"old hallway|hallway",旅館:"ryokan|japanese room",扉:"old wooden door|wooden door"};
+const taleEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALE[k]||TALE_WORD[k]||dict[k];
 // 場面ごとの探す言葉。前の場面と違う話題を選ぶ
 function stockQueries(a,scenes,dict,talk,dark){
   const kinds=imageScenes(a,scenes,talk),used=new Set();
@@ -1501,7 +1503,10 @@ function stockQueries(a,scenes,dict,talk,dark){
         return{words:[...new Set([[main,mood].filter(Boolean).join(" "),wide||main])],tags:[best,time].filter(Boolean)};
       }
     }
-    return stockQuery(kinds[k],text,dict,talk);
+    const own=talk?dict:{...dict,...Object.fromEntries(Object.entries(TALE_WORD).filter(([w])=>dict[w]===STOCK[w]).map(([w,t])=>[w,t.split("|")[0]]))},q=stockQuery(kinds[k],text,own,talk);if(talk||q.words.length||scenes.length<2)return q;
+    // 怪談は、画像の無い場面があると本番を作れない。ほかの場面と同じ話題でも、その場面に出る物なら探す(同じ写真は選ばれない)
+    const again=(taleTopics([s.name,...body],dict)[0]||[])[0];if(!again)return q;
+    const [main,wide]=taleEn(again,dict).split("|");return{words:[...new Set([main,wide||main])],tags:[again]};
   });
 }
 // 場面から [くわしい言葉, 場所だけの言葉] を作る。手がかりが無い場面は空にして、無理に探さない
@@ -3753,7 +3758,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="2598cd59f9ae";let checkedAt=0;
+const BUILD="a5d4448e195e";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();

@@ -674,6 +674,11 @@ test("景色を並べた断片の話: 物の多さ、今の事のような文、
   const lot={着地:"安堵",前提:"親切は、良い事になって返ってくる",業:"皆のためと言って、断れない一人に押しつけた",kind:"先回り"};
   assert.equal(X.leaksOf("1つ目の気配は、階段の下だった。",lot).length,1);assert.equal(X.leaksOf("皆のためと言って、荷を運んだ。\n断れない人だった。",lot).length,1);assert.equal(X.leaksOf("2つ目の角を曲がった。\n兄は黙って荷を運んだ。",lot).length,0);
 });
+test("怪談の画像: 別の物が出やすい1語だけでは探さず、画像の無い場面を残さない",()=>{
+  const body=w=>Array.from({length:8},()=>`夜、${w}の前で足音がした。`).join("\n"),text=`## 一\n${body("鍵")}\n## 二\n${body("廊下")}\n## 三\n${body("鍵")}`,r=X.decide({text,genre:"horror"}),d=X.stockWords([]),q=J(X.stockQueries(r.a,r.scenes,d,false,true));
+  assert.ok(q.every(x=>x.words.length),JSON.stringify(q));assert.match(q[0].words[0],/^old key/);assert.match(q[1].words[0],/^old hallway/);assert.ok(!q.some(x=>x.words.includes("key")||x.words.includes("corridor")));
+  assert.match(X.stockQueries(r.a,r.scenes,X.stockWords([{ja:"鍵",en:"iron key"}]),false,true)[0].words[0],/^iron key/);
+});
 // 決まりが増えすぎると、Geminiはどれも守らなくなる。足す時は、ほかを減らすか、採点の方で見つける
 test("指示文の長さ: 台本を除いて、字数と決まりの数に上限がある",()=>{
   const taste=Array.from({length:30},()=>"冷めた所".repeat(40)),todo=Array.from({length:X.FIX_MAX},()=>"直す所".repeat(20)),size=(n,q,max,rules)=>{const k=(q.match(/^・/gm)||[]).length;assert.ok(q.length<=max,`${n}: ${q.length}字`);assert.ok(k<=rules,`${n}: 決まり${k}個`)};
