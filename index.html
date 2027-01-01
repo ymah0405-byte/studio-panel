@@ -19,6 +19,8 @@ small{display:block;color:var(--sub);font-size:14px;line-height:1.5}em{font-styl
 .btn,.btn2{flex:1.6;width:100%;text-align:center;border-radius:14px;padding:12px 8px;min-height:50px;font-weight:600}.btn{background:var(--act);color:var(--on)}.btn2{flex:1;background:var(--soft);color:var(--act)}label+.btn,label+.btn2{margin-top:14px}.btn:disabled,.btn2:disabled{opacity:.4}.btn:active,.btn2:active,.paste:active{opacity:.8}
 .paste{display:flex;align-items:center;gap:14px;width:100%;background:linear-gradient(105deg,var(--night),var(--act) 55%,var(--act2));color:var(--on);border-radius:18px;padding:18px;margin:18px 0 20px;box-shadow:var(--sh)}.paste svg{width:26px;height:26px;flex:none}.paste b{display:block;font-size:18px;line-height:1.35}.paste small{color:inherit;opacity:.92}
 .hd{display:flex;justify-content:space-between;align-items:center}.top{display:flex;gap:4px;align-items:center;margin:-6px 0 16px -10px}.top b{display:block;font-size:20px;line-height:1.35}.back{font-size:32px;line-height:1;min-width:42px;min-height:46px;text-align:center;color:var(--act)}
+.mapimg{display:block;width:100%;border:1px solid var(--line);border-radius:12px;background:#fbfaf7;margin-top:10px;min-height:200px}
+.avh{display:flex;gap:8px;align-items:center}.avh .link{flex:1;text-align:left;margin:0}.mini{min-width:40px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 9px;font-size:15px}.mini:disabled{opacity:.35}.avant textarea{min-height:64px}.av2{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}.av2 label{min-width:0}.av2 select{width:100%}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chips button{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:7px 13px;font-size:15px;min-height:38px;color:var(--sub)}.chips .on{background:var(--act);border-color:var(--act);color:var(--on);font-weight:600}
 .card{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;box-shadow:var(--sh)}.card p{margin:4px 0}.warnb{background:var(--warns);border-color:transparent}.w{display:flex;gap:14px;align-items:center;width:100%}.wk{padding-bottom:4px}.tools{display:flex;gap:4px;margin-top:12px;border-top:1px solid var(--line)}.tool{white-space:nowrap;flex:1 1 auto;display:flex;gap:5px;align-items:center;justify-content:center;min-height:46px;font-size:15px;font-weight:500;color:var(--act)}.tool svg{width:19px;height:19px;flex:none}.tool.rm{flex:none;padding:0 6px;color:var(--ng)}.tool:active{opacity:.6}.ren{padding-bottom:10px}.w>div:not(.ic){min-width:0;flex:1}.w>img,.w>.ic{width:104px;height:70px;object-fit:cover;border-radius:12px;flex:none}.w b{line-height:1.4}
 .pill{display:inline-block;margin-top:7px;border-radius:20px;padding:2px 11px;font-size:14px;font-weight:600;background:var(--soft);color:var(--act)}.pill.warn{background:var(--warns);color:var(--warn)}.pill.au{background:var(--mints);color:var(--mint)}
@@ -227,7 +229,7 @@ const VOICE_LINES=["男","女","女・怒り","女・哀しみ","女・ささや
 const voiceRole=(voice,narrator)=>VOICE_LINES.includes(voice)?voice+"のセリフ":narrator?`語り(${narrator})`:"";
 function rolesUsed(lines,plan){
   if(plan.form!=="narration")return[];const flat=Object.fromEntries(Object.entries(plan.roles||{}).map(([n,r])=>[n,r.value]));
-  return[...new Set(lines.map((_,i)=>isBody(lines,flat,i+1)?voiceRole(plan.voices?.[i+1]?.value,plan.narrator?.value):""))].filter(Boolean);
+  return[...new Set([...lines.map((_,i)=>isBody(lines,flat,i+1)?voiceRole(plan.voices?.[i+1]?.value,plan.narrator?.value):""),...(plan.avant||[]).map(x=>voiceRole(x.voice,plan.narrator?.value))])].filter(Boolean);
 }
 // 見出しごとに1場面。見出しが無ければ長さで分ける。extra は手で足した切れ目
 function buildScenes(lines,roles,extra=[],single=false){
@@ -500,8 +502,8 @@ function musicFor(a,flat,rows){
   return list.map(x=>({line:x.line,asset:auto(taken[x.mood]||""),mood:x.mood}));
 }
 // 動画の中で、曲がいつからいつまで流れるか(studio.py の music_track と同じ決め方)
-function musicSpans(music,clips,total){
-  const out=[];for(const x of music||[]){const c=clips.find(c=>c.line>=x.line);if(!c)continue;const start=out.length?c.shown??c.start:0,id=x.asset.value;
+function musicSpans(music,clips,total,head=0){
+  const out=[];for(const x of music||[]){const c=clips.find(c=>c.line>=x.line);if(!c)continue;const start=out.length?c.shown??c.start:head,id=x.asset.value;
     if(out.length&&out.at(-1).id===id)continue;if(out.length&&out.at(-1).start>=start)out.pop();out.push({start,id,line:x.line,mood:x.mood||""})}
   return out.map((s,i)=>({...s,end:out[i+1]?.start??total}));
 }
@@ -656,7 +658,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   if(!talk){const v=voicesOf(a,flat),mine=Object.entries(old.voices||{}).filter(([n,x])=>isManual(x)&&isBody(a.lines,flat,Number(n))),all=Object.fromEntries([...Object.entries(v.voices).map(([n,x])=>[n,auto(x)]),...mine]);
     if(Object.keys(all).length)plan.voices=all;const n=isManual(old.narrator)?old.narrator:auto(v.narrator);if(n.value||isManual(n))plan.narrator=n}
   if(old.soften_off?.length)plan.soften_off=old.soften_off;if(talk&&old.opening_off)plan.opening_off=true;
-  if(old.thumb)plan.thumb=old.thumb;
+  if(old.thumb)plan.thumb=old.thumb;if(!talk&&old.avant?.length)plan.avant=old.avant;if(old.map)plan.map=old.map;
   const names=Object.entries(old.chapters||{}).filter(([n])=>plan.scenes.some(s=>s.line===Number(n)));if(names.length)plan.chapters=Object.fromEntries(names);
   const written=a.lines.some(l=>/^#\s*BGM:/.test(l)),mood=MOOD[genre];
   const bgm=rows.filter(r=>r.type==="bgm"&&usable(r)&&tagsOf(r).includes(mood)).sort((x,y)=>usedCount(x)-usedCount(y))[0];
@@ -748,7 +750,8 @@ function moveManual(oldText,newText,plan){
   const memo=plan.sound_memo&&{...plan.sound_memo,cues:(plan.sound_memo.cues||[]).filter(c=>a[c.line-1]&&to(c.line)&&has(c)).map(c=>({...c,line:to(c.line)}))};
   const amb=[];for(const x of plan.ambience||[])if(isManual(x.asset)&&a[x.line-1]&&to(x.line)&&!amb.some(y=>y.line===to(x.line)))amb.push({...x,line:to(x.line)});
   const music=[];for(const x of (plan.music||[]).some(x=>isManual(x.asset))?plan.music:[])if(a[x.line-1]&&to(x.line)&&!music.some(y=>y.line===to(x.line)))music.push({...x,line:to(x.line)});
-  return{...plan,music:music.sort((x,y)=>x.line-y.line),...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,faces,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
+  const avant=(plan.avant||[]).map(x=>{const {line,...rest}=x,n=line&&a[line-1]?to(line):0;return n?{...rest,line:n}:rest}); // 言葉は人が決めた物なので、そのまま残す
+  return{...plan,...(avant.length?{avant}:{}),...(plan.map?{map:moveMap(plan.map,n=>a[n-1]?to(n):0)}:{}),music:music.sort((x,y)=>x.line-y.line),...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,faces,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
 }
 // ---- 台本を整える: Geminiに貼る指示文 ----
 // メモばかりで、読める文がまだ少ない台本
@@ -870,6 +873,67 @@ function fearOf(a,flat){
   ].map(([key,name,got,max,tip])=>({key,name,got,max,tip,weak:got<max*0.65}));
   const base=parts.reduce((v,x)=>v+x.got,0),cools=coolOf(a,all,list,told),rate=Math.max(0.3,Math.round(cools.reduce((v,x)=>v*x.rate,1)*100)/100),score=Math.round(base*rate);
   return{score,base,rate,parts,cools,ok:score>=FEAR_OK};
+}
+// ---- 物語のマップ: 人物の関係、流れ、伏線、怖い所を1枚にまとめる ----
+// 保存する形 {people:[{name,note}], links:[{a,b,text}], beats:[{line,text}], seeds:[{from,to,text}], fears:[{line,level,text}]}。行は台本の行番号
+const MAP_MAX={people:7,links:10,beats:12,seeds:7,fears:8,pics:60},MAP_ME=/^(?:語り手|私|俺|僕|自分|主人公|あたし|わし)/;
+const MAP_WHO=/(?<![一-龥])(?:父|母|兄|姉|弟|妹|妻|夫)(?![一-龥])|お?(?:母|父|兄|姉|祖母|祖父)さん|祖[父母]|叔[父母]|伯[父母]|友人|友達|同僚|先輩|後輩|上司|彼女|彼氏|住人|管理人|大家|店主|館長|看護師|医師|先生|女の子|男の子|老人|老婆|隣人|同級生|運転手|警察官?|住職|神主|社長|店長/g;
+function mapAuto(a,flat,scenes){
+  const body=a.lines.map((l,i)=>({n:i+1,t:speechText(l).replace(/^!/,"")})).filter(x=>x.t&&isBody(a.lines,flat,x.n)),all=body.map(x=>x.t).join("\n"),short=(t,n)=>t.length>n?t.slice(0,n-1)+"…":t,count=new Map();
+  for(const w of all.match(MAP_WHO)||[]){const k=w.replace(/^お?(.+?)さん$/,"$1");count.set(k,(count.get(k)||0)+1)}
+  const people=a.form==="dialogue"?a.speakers.map(x=>({name:x[0],note:""})):[{name:"語り手",note:""},...[...count].filter(x=>x[1]>1).sort((x,y)=>y[1]-x[1]).slice(0,5).map(([name])=>({name,note:""}))];
+  const beats=scenes.slice(0,MAP_MAX.beats).map(s=>({line:s.body[0]||s.line,text:short(s.name.replace(/ その\d+$/,""),22)}));
+  // 前半に出て、しばらく出ず、最後にもう一度出る言葉
+  const N=body.length,words=new Map();body.forEach((x,i)=>{for(const w of new Set(x.t.match(/[一-龥々]{2,}|[ァ-ヶー]{3,}/g)||[]))words.set(w,[...(words.get(w)||[]),i])});
+  const seeds=[...words].map(([w,l])=>({w,first:l[0],last:l.at(-1),gap:Math.max(0,...l.slice(1).map((v,k)=>v-l[k]))})).filter(x=>x.first<N*.6&&x.last>N*.85&&x.gap>N*.3).sort((x,y)=>y.gap-x.gap).slice(0,3).sort((x,y)=>x.first-y.first).map(x=>({from:body[x.first].n,to:body[x.last].n,text:`「${x.w}」がもう一度出る`}));
+  const pts=body.map((x,i)=>({...x,i,v:(SIGN.test(x.t)?1:0)+(HIT.test(x.t.replace(/(?:いた|なかった)。$/,""))?2:0)})),near=p=>pts.slice(Math.max(0,p.i-2),p.i+3).reduce((s,x)=>s+x.v,0),fears=[];
+  for(const p of pts.filter(p=>p.v).map(p=>({...p,s:near(p)})).sort((x,y)=>y.s-x.s||y.v-x.v)){if(fears.length>=4)break;if(fears.every(f=>Math.abs(f.i-p.i)>N*.08))fears.push(p)}
+  const top=Math.max(1,...fears.map(f=>f.s));
+  return{people,links:people.length>1&&a.form!=="dialogue"?people.slice(1).map(x=>({a:"語り手",b:x.name,text:""})):[],beats,seeds,fears:fears.sort((x,y)=>x.n-y.n).map(f=>({line:f.n,level:Math.max(1,Math.round(f.s/top*5)),text:short(f.t,30)}))};
+}
+function mapPrompt(a,flat,{scenes=[],images=[]}={}){
+  const pics=scenes.length>0;
+  return["次の台本を読み、物語の地図を作るための情報だけを書き出してください。台本の案、感想、書き直しは要りません。","","書き方(1行に1つ。区切りは「｜」。行番号は、台本の左の数字):","【人物】名前｜どんな人か(15字まで)","【関係】名前｜名前｜2人の関係(10字まで)","【流れ】行番号｜その場面で起きる事(20字まで)","【伏線】伏線を置いた行番号｜意味が分かる行番号｜何がどうつながるか(25字まで)","【恐怖】行番号｜強さ1〜5｜なぜ怖いか(25字まで)",...(pics?["【画像】場面の始まりの行番号｜合う画像のID(無ければ なし)｜写真を探す英語の言葉(2〜4語)"]:[]),"",
+    "決まり:","・台本に書いてある事だけを使う。書いていない事を、想像で足さない","・語り手は「語り手」と書く","・人物は7人まで、関係は10個まで、流れは5〜10個、伏線は7個まで、恐怖は4〜8個。数を合わせるために無理に増やさない","・伏線が回収されていない時は、意味が分かる行番号を「なし」と書く","・恐怖の強さ5は、一番怖い1か所だけ",...(pics?["・【画像】は、下の「場面」の全部に1行ずつ書く。言葉が同じかどうかではなく、その場面で目に見えている場所や物で選ぶ","・場所、建物の種類、時間帯、季節が台本と食い違う画像は選ばない。迷う時は「なし」と書く。同じ画像を続けて使ってよい","・英語の言葉は、その場面の場所や物の写真が見つかる、具体的な名詞にする(例: old japanese kitchen night)。人の顔、血、怪物は入れない","","場面:",...scenes.map(x=>`${x.line}: ${x.name}`),"","使える画像(ID: 名前 / 印):",...(images.length?images.map(r=>`${r.id}: ${r.name||""} / ${(r.tags||"").replace(/;/g,"、")}`):["なし"])]:[]),"","台本:",...a.lines.map((l,i)=>l&&(isBody(a.lines,flat,i+1)||flat[i+1]==="heading"||l.startsWith("## "))?`${i+1}: ${l}`:"").filter(Boolean)].join("\n");
+}
+// Geminiの返事を読む。形の合わない行は数えて知らせる
+function readMap(text,lines){
+  const out={people:[],links:[],beats:[],seeds:[],fears:[],pics:[]},KIND={人物:"people",関係:"links",流れ:"beats",伏線:"seeds",恐怖:"fears",画像:"pics"},num=t=>{const m=String(t||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).match(/\d+/),n=m?+m[0]:0;return n>=1&&n<=lines?n:0},cut=(t,n)=>[...(t||"").trim()].slice(0,n).join("");let kind="",bad=0;
+  for(const raw of splitLines(text||"")){
+    let l=raw.replace(/\*\*|`/g,"").replace(/^[\s・*\-#>]+/,"").trim();const m=l.match(/^[【\[]?(人物|関係|流れ|伏線|恐怖|画像)[】\]]?\s*[:：]?\s*/);if(m){kind=KIND[m[1]];l=l.slice(m[0].length)}
+    if(!l||!kind||!/[|｜]/.test(l)){if(l&&kind)bad++;continue}
+    const p=l.split(/\s*[|｜]\s*/).map(x=>x.trim()),list=out[kind];if(list.length>=MAP_MAX[kind])continue;
+    if(kind==="people"&&p[0])list.push({name:cut(p[0],10),note:cut(p[1],20)});
+    else if(kind==="links"&&p[0]&&p[1])list.push({a:cut(p[0],10),b:cut(p[1],10),text:cut(p[2],14)});
+    else if(kind==="beats"&&num(p[0])&&p[1])list.push({line:num(p[0]),text:cut(p[1],30)});
+    else if(kind==="seeds"&&num(p[0])&&p[2])list.push({from:num(p[0]),to:num(p[1]),text:cut(p[2],40)});
+    else if(kind==="fears"&&num(p[0])&&p[2])list.push({line:num(p[0]),level:Math.min(5,Math.max(1,num(p[1])||Number(p[1])||3)),text:cut(p[2],40)});
+    else if(kind==="pics"&&num(p[0])&&p[1]){const id=(p[1].match(/IMG\d+/)||[""])[0],words=(p[2]||"").replace(/[^A-Za-z0-9 \-]/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,6).join(" ");if(id||words)list.push({line:num(p[0]),id,words})}
+    else bad++;
+  }
+  for(const l of out.links)for(const n of [l.a,l.b])if(!out.people.some(x=>x.name===n)&&out.people.length<MAP_MAX.people)out.people.push({name:n,note:""});
+  out.links=out.links.filter(l=>l.a!==l.b&&[l.a,l.b].every(n=>out.people.some(x=>x.name===n)));
+  for(const k of ["beats","fears"])out[k].sort((x,y)=>x.line-y.line);out.seeds.sort((x,y)=>x.from-y.from);
+  return{map:out,bad,ok:out.beats.length+out.seeds.length+out.fears.length>0};
+}
+// Geminiが選んだ画像を、場面に入れる。人が選んだ場面と、使えない画像は変えない
+function placePics(plan,pics,images){
+  const done={set:0,kept:0,none:0},usableIds=new Set(images.map(r=>r.id)),at=line=>pics.findLast(p=>p.line===line);
+  const scenes=plan.scenes.map(s=>{const p=at(s.line);if(!p)return s;if(!p.id||!usableIds.has(p.id)){if(!isManual(s.image))done.none++;return s}if(isManual(s.image)){if(s.image.value!==p.id)done.kept++;return s}done.set++;return{...s,image:manual(p.id)}});
+  return{plan:{...plan,scenes},...done};
+}
+// 無料の写真を探す言葉。Geminiが台本を読んで決めた言葉があれば、それを先に使う
+function askWords(asks,scenes,pics=[]){
+  return asks.map((q,k)=>{const w=pics.findLast(p=>p.line===scenes[k].line)?.words;return w?{...q,words:[...new Set([w,...q.words])].slice(0,2),tags:q.tags?.length?q.tags:[]}:q});
+}
+const moveMap=(m,to)=>({...m,beats:(m.beats||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),fears:(m.fears||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),pics:(m.pics||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),seeds:(m.seeds||[]).map(x=>({...x,from:to(x.from),to:x.to?to(x.to):0})).filter(x=>x.from)});
+// 1枚にまとめる中身。時間の順に並べた行と、怖さの線
+function mapSheet(map,clips,total){
+  const at=n=>{const c=clips.find(c=>c.line>=n)||clips.at(-1);return c?c.start:0},rows=[...map.beats.map(x=>({kind:"beat",line:x.line,at:at(x.line),text:x.text})),...map.fears.map((x,i)=>({kind:"fear",line:x.line,at:at(x.line),text:x.text,level:x.level,no:i+1})),
+    ...map.seeds.flatMap((x,i)=>[{kind:"seed",line:x.from,at:at(x.from),text:x.text,no:i+1,open:!x.to},...(x.to?[{kind:"back",line:x.to,at:at(x.to),text:x.text,no:i+1}]:[])])],order={beat:0,seed:1,back:2,fear:3};
+  rows.sort((x,y)=>x.at-y.at||order[x.kind]-order[y.kind]||x.no-y.no);
+  const P=120,wide=total*.045,curve=Array.from({length:P+1},(_,k)=>{const t=k/P*total;return Math.max(0,...map.fears.map(f=>f.level/5*Math.exp(-(((t-at(f.line))/wide)**2))))});
+  const me=map.people.findIndex(x=>MAP_ME.test(x.name));return{rows,curve,total,center:me,people:map.people,links:map.links};
 }
 // 語り手 {end:"desu"|"dearu", who:人が自由に書いたペルソナ, sex, me}。空の項目は、ペルソナから読み取る
 const sexIn=t=>{const self=w=>new RegExp(`(?<!彼)(?:${w})(?![とがをに]|の(?:子|上司|同僚|友))`).test(t||""),w=self("女性|女子(?!と)|女(?![一-龥])|主婦|母親"),m=self("男性|男子(?!と)|男(?![一-龥])|主夫|父親");return w===m?"":w?"女":"男"},sexFor=p=>p.sex||sexIn(p.who);
@@ -1059,7 +1123,7 @@ function alike(a,b){
 }
 // 開いた後に、別の所で設計書が変わっていた時に合わせる。片方だけが変えた項目はそれを使い、両方が変えた項目は clash に入れて自分の方を残す
 // moved は、自分が台本を直した時。行番号がずれるので、行番号で決めた項目は合わせない
-const PLAN_ANY=["post_title","channel","orientation","bgm","intro","tags","series","narrator","thumb","soften_off","opening_off"];
+const PLAN_ANY=["post_title","channel","orientation","bgm","intro","tags","series","narrator","thumb","soften_off","opening_off","avant","map"];
 function mergePlan(base,mine,theirs,moved){
   const same=(a,b)=>{const f=x=>Array.isArray(x)?x.map(f):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,f(x[k])]):x;return JSON.stringify(f(a))===JSON.stringify(f(b))},plan={...mine},clash=[];
   for(const k of new Set([...Object.keys(base),...Object.keys(theirs)])){
@@ -1393,11 +1457,22 @@ function looksOf(spans,key,end){
 }
 // 掛け合いの初めに、題名を大きく出す秒数。ショートは、すぐ話し始める
 const openingSec=(plan,sec)=>plan.form!=="dialogue"||plan.orientation?.value==="portrait"||plan.opening_off?0:Math.min(8,Math.max(0,sec||0));
+// アバン: 題名の前に流す短い場面。人が作る。{text, voice, line:元の行, image, look:"dark"|"black", se, rest}
+// 秒の決まりは studio.py の AVANT、AVANT_IN、AVANT_HUSH、TITLE_SEC、TITLE_OUT と同じ
+const AVANT={rest:{short:.35,normal:.8,long:1.8},first:.3,hush:1.3,title:4.4,out:.9,max:8,good:[5,10]};
+function avantSpans(plan,veil,talk,rate,heard){
+  const list=talk?[]:(plan.avant||[]).map((x,k)=>({...x,k,text:veil(tidy(x.text)).replace(/^!+/,"").trim(),voice:x.voice||"語り",line:x.line||0})).filter(x=>x.text),real=heard?heard(list):[];let t=AVANT.first;
+  return list.map((x,k)=>{const live=real[k]||null,say=live?live.sec:Math.max(.5,x.text.length*PER_CHAR.tell*.9/rate),rows=wrapRows(x.text,24),at=rowStarts(rows,say),start=k?t:0,scene=Math.max(0,plan.scenes.findLastIndex(s=>s.line<=(x.line||1))),out={...x,live,start,shown:t,talkEnd:t+say,end:t+say+(AVANT.rest[x.rest]||AVANT.rest.normal),scene,rowsAt:rows.map((text,n)=>({text,at:t+at[n],y:n-(rows.length-1)/2}))};t=out.end;return out});
+}
+// 題名の行と字の大きさ(studio.py の title_rows と同じ)
+const titleRows=t=>{const rows=t.length<=11?[t]:wrapRows(t,Math.max(6,Math.min(14,Math.ceil(t.length/2)+1)));return[rows,Math.min(92,Math.floor(1120/Math.max(...rows.map(r=>r.length))))]};
+// 題名と一緒に鳴らす低い音(studio.py の title_boom と同じ式)。-1〜1の並び
+const titleBoom=rate=>Float32Array.from({length:Math.floor(rate*3.2)},(_,i)=>{const t=i/rate,e=Math.exp;return 15000/32768*(Math.sin(2*Math.PI*(38*t+6*(1-e(-t*9))))*e(-t*1.5)*(1-e(-t*220))+.35*Math.sin(2*Math.PI*76*t)*e(-t*3))*Math.min(1,(3.2-t)/.3)});
 function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0,heard}={}){
-  rate=rate||(plan.form==="dialogue"?1.15:0.9);const {screens,bgm}=screensOf(lines,plan,{words,veil}),talk=plan.form==="dialogue",head=talk?openingSec(plan,opening)||0.3:2,clips=[],scenes=[],all=screens.flatMap(s=>s.clips),real=heard?heard(all):[];let t=head;
+  rate=rate||(plan.form==="dialogue"?1.15:0.9);const {screens,bgm}=screensOf(lines,plan,{words,veil}),talk=plan.form==="dialogue",avant=avantSpans(plan,veil||(x=>x),talk,rate,heard),titleAt=avant.length?avant.at(-1).end+AVANT.hush:0,lead=avant.length?titleAt+AVANT.title+AVANT.out:0,head=talk?openingSec(plan,opening)||0.3:lead||2,clips=[],scenes=[],all=screens.flatMap(s=>s.clips),real=heard?heard(all):[];let t=head;
   const planned=new Map(plan.scenes.map(s=>[s.name,s])),amb=new Map((plan.ambience||[]).map(x=>[x.line,x]));
   for(const s of screens){
-    if(scenes.at(-1)?.name!==s.scene)scenes.push({start:clips.length?t:0,name:s.scene,line:planned.get(s.scene)?.line,at:clips.length});
+    if(scenes.at(-1)?.name!==s.scene)scenes.push({start:clips.length?t:lead,name:s.scene,line:planned.get(s.scene)?.line,at:clips.length});
     const from=t,mine=[],count=s.clips.reduce((n,c)=>n+c.rows.length,0);let row=0;
     for(const c of s.clips){
       const live=real[clips.length],say=live?live.sec:Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?beat(c,next):(c.text.endsWith("。")?0.9:0.5)+(c.pause?PAUSE_SEC:0),wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
@@ -1409,7 +1484,8 @@ function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0,heard}={}){
   scenes.forEach((s,k)=>{s.end=scenes[k+1]?.start??t;const x=amb.get(s.line);if(x?.asset.value)s.amb={id:x.asset.value,level:x.level||"normal"}});
   const beds=[];for(const s of scenes){const last=beds.at(-1);if(!s.amb)continue;if(last&&last.end===s.start&&last.id===s.amb.id&&last.level===s.amb.level)last.end=s.end;else beds.push({...s.amb,start:s.start,end:s.end,line:s.line})}
   const looks=talk&&clips.length?looksOf(clips.map(c=>({start:c.start,name:scenes[c.scene].name})),n=>planned.get(n)?.image?.value||n,t):[];
-  return{talk,head,opening:talk&&head>0.3,looks,clips,scenes,beds,sounds:clips.filter(c=>c.se&&(c.se.id||c.se.name)).map(c=>({...c.se,start:c.shown,end:c.end})),music:musicSpans(plan.music,clips,t+(talk?0.8:tail)),bgm:plan.music?.length?"":plan.bgm?.value||bgm,end:t,total:t+(talk?0.8:tail)};
+  const extra=avant.filter(x=>x.se).map(x=>({id:x.se,start:x.shown,end:x.end,avant:x.k}));
+  return{talk,head,avant,titleAt,lead,opening:talk&&head>0.3,looks,clips,scenes,beds,sounds:[...extra,...clips.filter(c=>c.se&&(c.se.id||c.se.name)).map(c=>({...c.se,start:c.shown,end:c.end}))],music:musicSpans(plan.music,clips,t+(talk?0.8:tail),lead),bgm:plan.music?.length?"":plan.bgm?.value||bgm,end:t,total:t+(talk?0.8:tail)};
 }
 // 作ってある声(voice.json)を、今の台本の文に当てる。文、声、速さ、読み方のどれかが変わった文は null(声を入れ直す所)
 const kata=t=>String(t||"").replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
@@ -1455,7 +1531,7 @@ const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(
   ...(p.ambience?.some(x=>x.asset.value)?{ambience:p.ambience.filter(x=>x.asset.value).map(x=>[x.line,x.asset.value,x.level||"normal"])}:{}),
   ...(Object.keys(p.voices||{}).length?{voices:Object.fromEntries(Object.entries(p.voices).map(([n,v])=>[n,v.value]))}:{}),...(p.narrator?.value?{narrator:p.narrator.value}:{}),...(p.soften_off?.length?{soften_off:p.soften_off}:{}),...(p.opening_off?{opening_off:true}:{}),
   ...(l=>l.length?{faces:Object.fromEntries(l)}:{})(Object.entries(p.faces||{}).filter(([,v])=>v.value!==PLAIN).map(([n,v])=>[n,v.value])),
-  ...(p.music?.length?{music:p.music.map(x=>[x.line,x.asset.value])}:{}),bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
+  ...(p.avant?.length?{avant:p.avant}:{}),...(p.music?.length?{music:p.music.map(x=>[x.line,x.asset.value])}:{}),bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
 const sameCore=(a,b)=>{const flat=x=>Array.isArray(x)?x.map(flat):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,flat(x[k])]):x;return JSON.stringify(flat(a))===JSON.stringify(flat(b))};
 const clock=s=>{const p=n=>String(n).padStart(2,"0");return s>=3600?`${Math.floor(s/3600)}:${p(Math.floor(s/60)%60)}:${p(s%60)}`:`${Math.floor(s/60)}:${p(s%60)}`};
 const creditLine=r=>r.credit&&(id=>r.credit+(id&&!r.credit.includes(id)?" / "+id:""))(nicoId(r))||(r.origin?[r.name,r.author,r.site,r.url].filter(Boolean).join(" / "):"")||`${r.source||r.id+" 入手元未記入"}(${r.license||"条件未確認"})`;
@@ -1487,8 +1563,8 @@ function postText({post,plan,title,theme,channel={},rows}){
 }
 // 素材を消す時、設計書からその素材を外す。使っていなければ null
 function dropAsset(plan,id){
-  const hit=x=>x?.value===id;if(!(plan.scenes||[]).some(s=>hit(s.image))&&!hit(plan.bgm)&&![...(plan.sounds||[]),...(plan.ambience||[]),...(plan.music||[])].some(s=>hit(s.asset)))return null;
-  const out={...plan,scenes:plan.scenes.map(({image,...s})=>image&&!hit(image)?{...s,image}:s),sounds:(plan.sounds||[]).filter(s=>!hit(s.asset))};if(hit(plan.bgm))delete out.bgm;if(plan.music){out.music=plan.music.filter(x=>!hit(x.asset));if(!out.music.length)delete out.music}if(plan.ambience)out.ambience=plan.ambience.filter(x=>!hit(x.asset));
+  const hit=x=>x?.value===id;if(!(plan.scenes||[]).some(s=>hit(s.image))&&!hit(plan.bgm)&&![...(plan.sounds||[]),...(plan.ambience||[]),...(plan.music||[])].some(s=>hit(s.asset))&&!(plan.avant||[]).some(x=>x.image===id||x.se===id))return null;
+  const out={...plan,...(plan.avant?{avant:plan.avant.map(({image,se,...x})=>({...x,...(image&&image!==id?{image}:{}),...(se&&se!==id?{se}:{})}))}:{}),scenes:plan.scenes.map(({image,...s})=>image&&!hit(image)?{...s,image}:s),sounds:(plan.sounds||[]).filter(s=>!hit(s.asset))};if(hit(plan.bgm))delete out.bgm;if(plan.music){out.music=plan.music.filter(x=>!hit(x.asset));if(!out.music.length)delete out.music}if(plan.ambience)out.ambience=plan.ambience.filter(x=>!hit(x.asset));
   return out;
 }
 // 使った素材の、規約で守ること(同じ文は1回だけ)
@@ -2002,12 +2078,19 @@ const flowWith=(g,lines,plan,heard)=>timelineOf(lines,plan,{heard,words:readings
 function withCredits(f){
   const ids=new Set(),add=x=>{const r=x&&rowOf(x);if(r)ids.add(r.id)},cast=f.talk?castOf(D.plan):{};
   for(const s of f.scenes){const p=D.plan.scenes.find(x=>x.line===s.line);add({id:p?.image?.value||"",name:p?.image?.value?"":s.name,type:"image"})}
+  for(const x of f.avant)if(x.look!=="black")add(avantPic(x).row||{});
   f.sounds.forEach(add);f.beds.forEach(b=>add({id:b.id}));(f.music||[]).forEach(m=>m.id&&add({id:m.id}));if(f.bgm)add({id:f.bgm,name:f.bgm,type:"bgm"});
   for(const n in cast)for(const face of new Set([PLAIN,...f.clips.filter(c=>c.who===n).map(c=>c.face)])){const x=faceOf(cast[n],face);for(const k of ["chara","chara_open"])if(x?.[k])add({id:x[k]})}
-  const voices=[...new Set((f.talk?Object.values(cast):rolesNow().map(r=>voiceRoles[r])).map(x=>x?.voice).filter(Boolean))].map(v=>"VOICEVOX:"+v).concat(!f.talk&&f.clips.some(c=>!roleOfClip(c,D.plan))?"VOICEVOX:(声の名前は、作る時に入ります)":[]),look=ENDING[!f.talk?"wide":D.plan.orientation?.value==="portrait"?"tall":"talk"];
+  const voices=[...new Set((f.talk?Object.values(cast):rolesNow().map(r=>voiceRoles[r])).map(x=>x?.voice).filter(Boolean))].map(v=>"VOICEVOX:"+v).concat(!f.talk&&[...f.avant,...f.clips].some(c=>!roleOfClip(c,D.plan))?"VOICEVOX:(声の名前は、作る時に入ります)":[]),look=ENDING[!f.talk?"wide":D.plan.orientation?.value==="portrait"?"tall":"talk"];
   f.credits=[];f.roll=f.total;f.look=look;
   for(const page of creditPages(endingOf(voices,lib.rows.filter(r=>ids.has(r.id))),look[0],look[1],mask)){const end=f.total+pageSec(page);f.credits.push({start:f.total,end,page});f.total=end}
   if(f.music?.length)f.music.at(-1).end=f.total;return f;
+}
+// アバンの1文に出す画像。選んでいなければ、元の文の場面の画像
+function avantPic(x){
+  if(x.look==="black")return{black:true};
+  if(x.image){const r=lib.rows.find(r=>r.id===x.image);return r&&onDisk(r)?{path:"library/"+r.file,row:r,name:r.name||r.id}:{ng:"画像がありません"}}
+  const s=D.r.scenes.findLast(s=>s.line<=(x.line||1))||D.r.scenes[0],st=s?sceneState(s):{};return{...st,row:st.r||null,name:st.r?.name||st.name||""};
 }
 function sceneState(s){
   const p=D.plan.scenes.find(x=>x.line===s.line),id=p?.image?.value;
@@ -2021,8 +2104,8 @@ function sceneState(s){
   return isTalk()?{plain:true}:{ng:"画像なし"};
 }
 const songsOn=()=>!!D.plan.music?.length,canSongs=()=>D.genre==="horror"&&!isTalk()&&!D.r.a.lines.some(l=>/^#\s*BGM:/.test(l));
-const soundIds=()=>[D.plan.bgm?.value,...(D.plan.music||[]).map(x=>x.asset.value),...D.plan.sounds.map(s=>s.asset?.value),...(D.plan.ambience||[]).map(x=>x.asset.value)].filter(Boolean);
-const banned=()=>{const ids=[...D.plan.scenes.map(s=>s.image?.value),...soundIds()];return lib.rows.filter(r=>ids.includes(r.id)&&r.commercial==="no")};
+const soundIds=()=>[D.plan.bgm?.value,...(D.plan.music||[]).map(x=>x.asset.value),...D.plan.sounds.map(s=>s.asset?.value),...(D.plan.ambience||[]).map(x=>x.asset.value),...(D.plan.avant||[]).map(x=>x.se)].filter(Boolean);
+const banned=()=>{const ids=[...D.plan.scenes.map(s=>s.image?.value),...(D.plan.avant||[]).map(x=>x.image),...soundIds()];return lib.rows.filter(r=>ids.includes(r.id)&&r.commercial==="no")};
 const goneSound=()=>soundIds().some(id=>!lib.rows.some(r=>r.id===id&&onDisk(r)));
 // 言い換えても残る、伏せ字とピー音になる行
 const hardNg=()=>D.r.a.lines.map((l,i)=>[i+1,l]).filter(([n,l])=>isBody(D.r.a.lines,D.r.flat,n)&&mask(l)!==l);
@@ -2104,7 +2187,7 @@ async function startFrom(text,whole=false,source=""){
   if(list.length){const a=analyze(text),r=decide({text});S={text,list,title:r.titles[0].replace(/^【[^】]*】/,"").slice(0,50)||"無題",seconds:r.seconds};if(!a.title)S.title="シリーズ";go("split",null,true);say(`${list.length}話の台本です。話ごとに分けました。`);return}
   D=draft(text,source?{memo:source}:{});
   if(best&&best.score>=0.5&&!(whole&&S&&works.rows.find(r=>r.id===best.id)?.series===S.title))D.similar={id:best.id,score:best.score,old:best.old,title:works.rows.find(r=>r.id===best.id)?.title||best.id};
-  redo();if(source){T=null;keepT()}go("work",null,!whole);say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
+  redo();if(source){T=null;keepT()}go("work",null,!whole);if(mapOn()&&!D.similar)go("map");say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
 }
 const episodeDraft=e=>{D=draft(e.text,{plan:{series:S.title},known:`${e.no} ${e.name}`,title:`${e.no} ${e.name}`.slice(0,40),titleBy:"manual"});redo();return D};
 // 台本を差し替える。手で直した所は、同じ文の行へ移す。場所が無くなって外れた音の数を返す
@@ -2225,7 +2308,7 @@ const picsKey="studio-auto-pics",picsOn=()=>{try{return localStorage.getItem(pic
 function picsPlan(force){
   const run=loadRun(),none={cuts:[],use:[],need:[]};if(!D||D.posted||!hasStock()||!stockOk()||run&&!run.done)return none;
   if(!force&&(!picsOn()||!(D.isNew||D.newText||!tree.has(`projects/${D.id}/stock.json`))))return none;
-  const {cuts,all,list}=stockWants(),asks=stockQueries(D.r.a,all,dict,isTalk(),D.genre==="horror");
+  const {cuts,all,list}=stockWants(),asks=askWords(stockQueries(D.r.a,all,dict,isTalk(),D.genre==="horror"),all,D.plan.map?.pics);
   const use=list.map(s=>({line:s.line,...asks[all.indexOf(s)]})).filter(x=>x.words.length&&x.words.every(w=>mask(w)===w)).slice(0,10);
   return{cuts,use,need:list.filter(s=>{const old=D.r.scenes.find(x=>x.line===s.line);return old?sceneState(old).ng:!isTalk()}).map(s=>s.line)}; // need: 画像が無いと動画を作れない場面
 }
@@ -2427,15 +2510,20 @@ async function rename(id,title){
   await loadTables();if(D?.id===id)D.title=title;
 }
 // 作品を消す: projects/ID の中と、GitHubに置いた動画を消す。台帳の行は、番号を使い回さないように残す。投稿済みは消さない
+// 素材の台帳から、消す作品の使用の記録だけを外す。素材の行とファイルは残す
+async function freeAssets(id){
+  const t=await table("library/assets.csv",LIB_COLS),ids=r=>(r.used_in||"").split(";").filter(Boolean),hit=t.rows.filter(r=>ids(r).includes(id));if(!hit.length)return{};
+  for(const r of hit)r.used_in=ids(r).filter(x=>x!==id).join(";");return{"library/assets.csv":toCsv(t)};
+}
 async function removeWork(id,name){
   await sure();const run=loadRun();
   if(run&&!run.done&&run.work===id)throw new Error("この作品は作成中です。終わるか中断してから、削除してください。");
-  if(!confirm([`「${mask(name)}」を削除しますか？`,"台本と、GitHubに置いた動画も消えます。",(tree.has(`projects/${id}/youtube.json`)||tree.has(`projects/${id}/drive.json`))&&"YouTubeやGoogleドライブに入れた物は消えません。","画面からは元に戻せません。"].filter(Boolean).join("\n\n")))return false;
+  if(!confirm([`「${mask(name)}」を削除しますか？`,"消える物: この作品の台本、設定、作品だけの画像、声、GitHubに置いた動画","残る物: 「素材」に登録した画像・曲・効果音(ほかの作品でも使えます)",(tree.has(`projects/${id}/youtube.json`)||tree.has(`projects/${id}/drive.json`))&&"YouTubeやGoogleドライブに入れた物は消えません。","画面からは元に戻せません。"].filter(Boolean).join("\n\n")))return false;
   say("削除しています…");
   await commit(`${id} を削除`,async()=>{
     const t=await table("brain/works.csv",WORK_COLS),w=t.rows.find(r=>r.id===id);if(w?.posted)throw new Error("投稿済みの作品は、削除できません。");
     if(w)w.status="削除";else t.rows.push({...Object.fromEntries(WORK_COLS.map(c=>[c,""])),id,status:"削除"});
-    return{...Object.fromEntries([...tree.keys()].filter(p=>p.startsWith(`projects/${id}/`)).map(p=>[p,null])),"brain/works.csv":toCsv(t)}});
+    return{...Object.fromEntries([...tree.keys()].filter(p=>p.startsWith(`projects/${id}/`)).map(p=>[p,null])),"brain/works.csv":toCsv(t),...await freeAssets(id)}});
   if(D?.id===id)D=null;if(readLeft()?.work?.id===id)dropLeft();if(P?.id===id){P=null;keepP()}if(T?.id===id){T=null;keepT()}if(run?.work===id)saveRun(null);
   for(const d of await draftList().catch(()=>[]))if(d.work===id)await draftDrop(d.key).catch(()=>0);
   await loadTables();
@@ -2876,11 +2964,21 @@ function inkBox(im){
   for(let y=0,i=3;y<h;y++)for(let x=0;x<w;x++,i+=4)if(p[i]){if(x<a)a=x;if(x>r)r=x;if(y<b)b=y;e=y}
   return r<0?[0,0,w,h]:[a,b,r-a+1,e-b+1];
 }
+// 題名の筆文字。アバンのある作品を見る時だけ読み込む。無い時は、いつもの字で出す
+const BRUSH="library/fonts/yuji-boku.ttf";let brush=null;
+const brushFont=()=>brush||=(async()=>{if(!tree.has(BRUSH))return;const f=new FontFace("Panel Brush",await bytesOf(BRUSH));await f.load();document.fonts.add(f)})().catch(()=>{brush=null});
+// 赤い題名を1枚の絵にする。かすれ方は目安(本番は studio.py の title_card)
+function inkTitle(title,w,h){
+  const c=el("canvas"),g=c.getContext("2d"),[rows,size]=titleRows(title);c.width=w*2;c.height=h*2;g.scale(w*2/1280,h*2/720);g.font=`${size}px "Panel Brush","Noto Serif CJK JP","Noto Serif JP",serif`;g.textAlign="center";g.textBaseline="middle";
+  g.shadowColor="#5a0000";g.shadowBlur=26;g.fillStyle="#c4100c";rows.forEach((r,k)=>g.fillText(r,640,360+(k-(rows.length-1)/2)*size*1.35));return c;
+}
 // 1枚の画面を描く。大きさ・位置・出方は本体に合わせ、霧などの細かい効果は省く
 function flowPainter(f,canvas,redraw){
   const v=themeOf(D.genre).visual||{},tall=f.talk&&D.plan.orientation?.value==="portrait",[W,H]=f.talk?tall?[1080,1920]:[1920,1080]:[1280,720],w=tall?360:640,h=w*H/W,g=canvas.getContext("2d"),bgs=new Map(),figs=new Map(),boxes=new Map(),now=screen;canvas.width=w;canvas.height=h;
-  const states=f.scenes.map(sceneState);
-  states.forEach(s=>{if(s.path&&!bgs.has(s.path)){bgs.set(s.path,null);loaded(s.path).then(i=>{if(now!==screen)return;bgs.set(s.path,toned(i,v,w,h));redraw()}).catch(()=>0)}});
+  const states=f.scenes.map(sceneState),hooks=f.avant.map(avantPic);let titleInk=null;
+  if(f.avant.length)brushFont().then(()=>{if(now===screen){titleInk=null;redo1()}});
+  const redo1=()=>redraw();
+  [...hooks,...states].forEach(s=>{if(s.path&&!bgs.has(s.path)){bgs.set(s.path,null);loaded(s.path).then(i=>{if(now!==screen)return;bgs.set(s.path,toned(i,v,w,h));redraw()}).catch(()=>0)}});
   const cast=f.talk?castOf(D.plan):{},people=Object.keys(cast);
   for(const n of people)for(const face of new Set([PLAIN,...f.clips.filter(c=>c.who===n).map(c=>c.face)]))for(const k of ["chara","chara_open"]){const r=lib.rows.find(r=>r.id===faceOf(cast[n],face)[k]);if(r&&onDisk(r))loaded("library/"+r.file).then(i=>{if(now!==screen)return;figs.set(n+face+k,i);boxes.set(i,inkBox(i));redraw()}).catch(()=>0)}
   const shade=el("canvas");
@@ -2898,10 +2996,18 @@ function flowPainter(f,canvas,redraw){
     if(roll){const [,,size,step,top]=f.look,ink=f.talk?"#fff":rgb(v.ending_color),o={serif:!f.talk},n=roll.page.length;g.fillStyle=f.talk?"#10172f":"#000";g.fillRect(0,0,W,H);const a=clip01((t-roll.start)/.6)*clip01((roll.end-t)/.6);
       g.globalAlpha=a;text("クレジット",W/2,top,Math.round(size*1.2),ink,o);roll.page.forEach(([head,line],k)=>{g.globalAlpha=head?a*.6:a;text(line,W/2,H/2+top/3+(k-(n-1)/2)*step,head?Math.round(size*.85):size,ink,o)});g.globalAlpha=1;return}
     if(!f.talk&&t>=f.end){const u=t-f.end;g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=clip01((u-(v.ending_hold||0))/(v.ending_fade||1))*clip01(f.total-t)*(v.ending_alpha??1);text(title,W/2,(v.ending_y||280)+80,46,rgb(v.ending_color),{serif:true});g.globalAlpha=1;return}
+    if(f.lead&&t<f.lead){
+      g.fillStyle="#000";g.fillRect(0,0,W,H);
+      if(t>=f.titleAt){const u=t-f.titleAt;titleInk||=inkTitle(title,w,h);g.globalAlpha=clip01(u/.18)*clip01((AVANT.title+.3-u)/.8)*(u>.3||!moving?1:Math.floor(t*12)%2?1:.75);g.drawImage(titleInk,0,0,W,H);g.globalAlpha=1;return}
+      const k=f.avant.findIndex(x=>t<x.end),x=f.avant[k],p=hooks[k];if(!x)return;
+      if(!p.black){const same=y=>y&&!y.black&&!!p.path&&y.path===p.path,lit=x=>x.look==="dark"?.45:1,from=same(hooks[k-1]),end=f.avant.at(-1).end;
+        backdrop(p,(v.zoom_base||1)+(v.zoom_amount||0)*t/Math.max(1,end)/2);g.drawImage(shade,0,0,W,H);
+        const light=(from?lit(x)+(lit(f.avant[k-1])-lit(x))*(1-clip01((t-x.start)/.5)):lit(x)*clip01((t-x.start)/.5))*(same(hooks[k+1])?1:clip01((x.end-t)/.35));g.globalAlpha=1-light;g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=1}
+      const all=mask(x.text);let pos=0;for(const r of x.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((x.end-t)/.3);if(g.globalAlpha>0)text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(v.subtitle_color),{serif:true,shadow:true});pos+=r.text.length}g.globalAlpha=1;return}
     const s=sceneAt(f,t),st=states[f.scenes.indexOf(s)];
     if(!f.talk){
       let i=f.scenes.indexOf(s);while(i&&states[i-1].path===st.path)i--; // 同じ画像が続く間は、動きを切らない
-      backdrop(st,(v.zoom_base||1)+(v.zoom_amount||0)*(1-Math.cos(Math.PI*(t-(i?f.scenes[i].start:0))/(v.zoom_period||22)))/2);g.drawImage(shade,0,0,W,H);
+      backdrop(st,(v.zoom_base||1)+(v.zoom_amount||0)*(1-Math.cos(Math.PI*(t-f.scenes[i].start)/(v.zoom_period||22)))/2);g.drawImage(shade,0,0,W,H);
       if(t<f.head){g.globalAlpha=clip01(t/.35)*clip01((f.head-t)/.25);text(title,W/2,360,64,rgb(v.subtitle_color),{serif:true,shadow:true})}
       else for(const c of f.clips)if(c.from<=t&&t<c.until)for(const r of c.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((c.until-t)/.25);if(g.globalAlpha>0){const all=mask(c.text),k=c.rowsAt.indexOf(r),pos=c.rows.slice(0,k).join("").length;text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(c.hit?v.emphasis_color:v.subtitle_color),{serif:true,shadow:true})}}
       g.globalAlpha=1-clip01((t-s.start)/.6)*clip01((s.end-t)/.4);g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=1;return;
@@ -2921,16 +3027,25 @@ function flowPainter(f,canvas,redraw){
   };
 }
 // 声・曲・効果音を鳴らす。声に対する大きさは、本番(studio.py の BGM_LEVEL、SE_LEVEL、AMBIENCE)と同じ。声がまだ無い作品では目安
+let boomWav="";
+function boomUrl(){
+  if(boomWav)return boomWav;const rate=22050,x=titleBoom(rate),b=new DataView(new ArrayBuffer(44+x.length*2)),put4=(at,s)=>[...s].forEach((c,i)=>b.setUint8(at+i,c.charCodeAt(0)));
+  put4(0,"RIFF");b.setUint32(4,36+x.length*2,true);put4(8,"WAVEfmt ");b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,rate,true);b.setUint32(28,rate*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);put4(36,"data");b.setUint32(40,x.length*2,true);
+  x.forEach((v,i)=>b.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true));return boomWav=URL.createObjectURL(new Blob([b.buffer],{type:"audio/wav"}));
+}
 function flowSound(f){
   const all=new Map(),made=told?.id===D.id?told.made:null,mix=(id,db,rough)=>made?.loud?.[id]?Math.min(1,made.level*10**(db/20)/made.loud[id]):rough;
   const get=(x,type)=>{const r=rowOf({...x,type});if(!r||!onDisk(r))return null;if(!all.has(r.id)){const a=new Audio();a.preload="auto";all.set(r.id,{id:r.id,a,url:fileUrl("library/"+r.file,soundType(r.file)).then(u=>{a.src=u},()=>0)})}return all.get(r.id)};
   const AMB={soft:[-26,.06],normal:[-20,.12],loud:[-14,.24]},songs=f.music?.length?f.music:f.bgm?[{id:f.bgm,name:f.bgm,start:0,end:f.total}]:[];
   let on=false,bed=null,se=null,last=null;const live=new Set();
   const play=(x,at,loop)=>{x.a.loop=loop;x.url.then(()=>{if(!on||!x.a.src||!live.has(x))return;const go=()=>{if(!on||!live.has(x))return;const t=Math.max(0,at());x.a.currentTime=loop&&x.a.duration?t%x.a.duration:t;x.a.play().catch(()=>0)};x.a.readyState?go():x.a.addEventListener("loadedmetadata",go,{once:true})})};
+  // 題名と一緒に鳴る低い音
+  const boom=f.lead?{id:"boom",a:new Audio(boomUrl()),url:Promise.resolve()}:null;if(boom)all.set("boom",boom);let boomed=false;
   const halt=x=>{if(x){live.delete(x);x.a.pause()}};let time=0;
   return{
-    start(t){on=true;time=t;last=null;bed=null;se=null;live.clear();for(const s of f.sounds)get(s,"se")},
+    start(t){on=true;time=t;boomed=t>f.titleAt+.5;last=null;bed=null;se=null;live.clear();for(const s of f.sounds)get(s,"se")},
     step(t){time=t;
+      if(boom&&!boomed&&t>=f.titleAt){boomed=true;boom.a.volume=.9;live.add(boom);play(boom,()=>time-f.titleAt,false)}
       const want=new Map();songs.forEach((m,k)=>{const v=m.id?songLevel(songs,k,t,f.total):0,x=v>0&&get(m,"bgm");if(x)want.set(x,[v*mix(x.id,-20,.12),m.start])});
       for(const s of songs){const x=s.id&&get(s,"bgm");if(x&&!want.has(x)&&live.has(x))halt(x)}
       for(const [x,[v,start]] of want){x.a.volume=Math.min(1,v);if(!live.has(x)){live.add(x);play(x,()=>time-start,true)}}
@@ -2940,12 +3055,12 @@ function flowSound(f){
 }
 // 声を鳴らす。文ごとに、声のファイルの決まった所を鳴らす。声が鳴っている間は、画面を声に合わせる
 function flowVoice(f){
-  const a=new Audio();a.preload="auto";let ready=null,bad=false,since=0;const has=f.clips.some(c=>c.live),fail=why=>{bad=true;say(`声を鳴らせませんでした(${why})。もう一度「再生」を押してください。直らない時は、この表示をClaudeに送ってください。`,true)};
+  const a=new Audio();a.preload="auto";let ready=null,bad=false,since=0;const has=[...f.avant,...f.clips].some(c=>c.live),fail=why=>{bad=true;say(`声を鳴らせませんでした(${why})。もう一度「再生」を押してください。直らない時は、この表示をClaudeに送ってください。`,true)};
   const load=()=>ready||=voiceUrl(told).then(u=>new Promise((ok,ng)=>{a.onloadedmetadata=()=>ok();a.onerror=()=>ng(new Error("声を読み込めませんでした。"));a.src=u;a.load();setTimeout(ok,4000)})).catch(e=>{ready=null;throw e});
   return{has,load,start(){bad=false;since=0},stop(){a.pause()},
     // 次に出す時刻を返す。声の頭出しが終わるまでは、前の時刻(was)で待つ
     step(t,was){
-      const c=t>=f.head&&t<f.end?clipAt(f,t):null,want=c?.live?c.live.a+t-c.shown:-1;
+      const c=t>=f.head&&t<f.end?clipAt(f,t):f.avant.find(x=>x.shown<=t&&t<x.end)||null,want=c?.live?c.live.a+t-c.shown:-1;
       if(bad||want<0||want>=a.duration){if(!a.paused)a.pause();return t}
       const off=a.currentTime-want;
       // スマホは、再生を始めるまで中身を読み込まない。読み込みを待つ前に、まず再生を始める
@@ -2954,12 +3069,12 @@ function flowVoice(f){
       if(Math.abs(off)>.3){a.currentTime=want;return was}return Math.max(was,t+off)}};
 }
 let flowZoom=16,flowMute=false,flowPlaying=()=>false;
-let workTab=localStorage.worktab||"text";const TABS=[["text","台本"],["sound","画像と音"],["set","設定"]];
+let workTab=localStorage.worktab||"text";const TABS=[["text","台本"],["avant","アバン"],["sound","画像と音"],["set","設定"]];
 views.flow=()=>{workTab="sound";views.work()}; // 前からある呼び名
 // edit に台本を書く欄を渡すと、見出しの代わりにそれを出す
 function studio({edit,more=[],count=0,stop}={}){
   const now=screen,again=()=>{const y=scrollY;show();scrollTo(0,y)},f=D.r.scenes.length?flowOf():null;
-  const tools=!edit&&el("div","two tool3",btn(D.typing===undefined?D.posted?"台本を見る":"台本を直す":"台本を直す(直しかけ)","btn2",()=>go("script")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait")));
+  const tools=!edit&&el("div","two tool3",btn(D.typing===undefined?D.posted?"台本を見る":"台本を直す":"台本を直す(直しかけ)","btn2",()=>go("script")),btn("物語のマップ","btn2",()=>go("map")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait")));
   if(!f?.clips.length)return put(edit||[el("p","s","読む文がありません。"),tools,more]);
   if(!edit&&D.id&&told?.id!==D.id)loadVoice(D.id).then(()=>{if(now===screen&&D&&!flowPlaying())again()}).catch(e=>{if(now===screen)say("声を確かめられませんでした。"+e.message,true)});
   const canvas=el("canvas","stage");
@@ -2973,14 +3088,15 @@ function studio({edit,more=[],count=0,stop}={}){
   const lanes=el("div","lanes"),scroll=el("div","scroll",lanes),px=flowZoom,lane=(cls,items)=>{const l=el("div","lane "+cls);for(const x of items){const b=btn("","clip "+(x.cls||""),()=>{pause();to(x.start+.4<x.end?x.start+.4:x.start,true)});b.style.left=x.start*px+"px";b.style.width=Math.max((x.end-x.start)*px-2,3)+"px";b.append(el("span","",x.text));if(x.path)picture(x.path,i=>{b.style.backgroundImage=`linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.12)),url("${i.src}")`});b.setAttribute("aria-label",`${clock(Math.floor(x.start))} ${x.text}`);l.append(b)}lanes.append(l)};
   lanes.style.width=f.total*px+"px";
   const ruler=el("div","lane ruler"),gap=px<10?30:px<30?10:5;for(let s=0;s<f.total;s+=gap){const m=el("span","",clock(s));m.style.left=s*px+"px";ruler.append(m)}lanes.append(ruler);
-  lane("img",f.scenes.map(s=>{const st=sceneState(s);return{...s,text:st.path?mask(s.name):st.plain?"無地":"画像なし",path:st.path,cls:st.path||st.plain?"":"bad"}}));
-  lane("sub",[...(f.talk&&!f.opening?[]:[{start:0,end:f.head,text:"題名",cls:"soft"}]),...f.clips.map(c=>({start:c.start,end:c.end,text:(c.who?mask(c.who)+": ":"")+mask(c.text)})),...(f.talk?[]:[{start:f.end,end:f.roll,text:"終わり",cls:"soft"}]),...f.credits.map(x=>({start:x.start,end:x.end,text:"クレジット",cls:"soft"}))]);
+  lane("img",[...f.avant.map(x=>{const p=avantPic(x);return{start:x.start,end:x.end,text:"アバン",path:p.path,cls:p.path?"":p.ng?"bad":"soft"}}),...f.scenes.map(s=>{const st=sceneState(s);return{...s,text:st.path?mask(s.name):st.plain?"無地":"画像なし",path:st.path,cls:st.path||st.plain?"":"bad"}})]);
+  lane("sub",[...(f.talk&&!f.opening?[]:[...f.avant.map(x=>({start:x.start,end:x.end,text:mask(x.text)})),{start:f.titleAt,end:f.head,text:"題名",cls:"soft"}]),...f.clips.map(c=>({start:c.start,end:c.end,text:(c.who?mask(c.who)+": ":"")+mask(c.text)})),...(f.talk?[]:[{start:f.end,end:f.roll,text:"終わり",cls:"soft"}]),...f.credits.map(x=>({start:x.start,end:x.end,text:"クレジット",cls:"soft"}))]);
   lane("se",f.sounds.map(s=>({...s,text:"♪ "+flowName(s)})));
   lane("bed",f.beds.map(b=>({...b,text:flowName(b)})));
   lane("bgm",f.music?.length?f.music.filter(m=>m.id).map(m=>({...m,text:flowName({id:m.id})})):f.bgm?[{start:0,end:f.total,text:flowName({id:f.bgm,name:f.bgm})}]:[]);
   const names=el("div","names",["","画像","字幕","効果音","環境音","BGM"].map(x=>el("span","",x))),board=el("div","board",scroll,names,el("div","needle"));names.setAttribute("aria-hidden","true");
   const info=el("div","");
   const detail=()=>{
+    const h=f.avant.find(x=>t<x.end);if(h){const key="アバン/"+h.k;if(key===shownClip)return;shownClip=key;follow(null);info.replaceChildren(el("h2","","アバン(題名の前)"),el("div","list",row("字幕",mask(h.text),"",()=>{D.at=h.shown+.4;workTab=localStorage.worktab="avant";again()},"押すと、アバンを直せます"),row("画像",h.look==="black"?"黒い画面":avantPic(h).name||"画像なし","",null),row("効果音",h.se?flowName({id:h.se}):"なし","",null)));return}
     const c=t>=f.head&&t<f.end?clipAt(f,t):null,s=sceneAt(f,t),st=sceneState(s),key=(c?c.start:t<f.head?"題名":f.credits.length&&t>=f.roll?"クレジット":"終わり")+"/"+s.start;if(key===shownClip)return;shownClip=key;follow(c);
     const span=x=>`${clock(Math.floor(x.start))}〜${clock(Math.floor(x.end))}`,x=c&&f.sounds.find(x=>x.start===c.shown),bed=f.beds.find(b=>b.start<=t&&t<b.end),keep=fn=>()=>{D.at=t;fn()};
     const ses=lib.rows.filter(r=>r.type==="se"&&r.commercial!=="no"&&onDisk(r)),raw=c&&speechText(D.r.a.lines[c.line-1]||"").replace(/^!+/,""),word=!c||raw.startsWith(c.text.slice(0,8))?"":c.text.slice(0,12),key2=x?{line:x.line,word:x.word}:c&&{line:c.line,word};
@@ -3014,20 +3130,112 @@ function studio({edit,more=[],count=0,stop}={}){
   scroll.onscroll=()=>{if(playing||now!==screen||Math.abs(scroll.scrollLeft-t*px)<2)return;t=Math.min(f.total-.01,scroll.scrollLeft/px);D.at=t;draw();detail()};
   const strip=flowStrip(f);strip.append(seek);
   // 声: まだ無い文があれば、ここで入れる
-  const lack=f.clips.filter(c=>!c.live).length,run=loadRun(),busy=run&&!run.done,mine=run?.voice&&run.work===D.id&&(busy||!run.ok),ask=lack&&!mine?btn(speak.has?"変わった文の声を入れる":"VOICEVOXの声を入れる","btn2",makeVoice):null;if(ask&&busy)ask.disabled=true;
-  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.clips.length}文)。`:"VOICEVOXの声はまだ入っていません。今は曲と効果音だけが鳴ります。"),!lack&&el("p","s",`VOICEVOXの声つき(${[...new Set((told?.made?.clips||[]).map(c=>c.voice).filter(Boolean))].join("・")||"全部の文"})`),mine&&!busy&&lack>0?btn("もう一度、VOICEVOXの声を入れる","btn2",makeVoice):ask);
+  const lack=[...f.avant,...f.clips].filter(c=>!c.live).length,run=loadRun(),busy=run&&!run.done,mine=run?.voice&&run.work===D.id&&(busy||!run.ok),ask=lack&&!mine?btn(speak.has?"変わった文の声を入れる":"VOICEVOXの声を入れる","btn2",makeVoice):null;if(ask&&busy)ask.disabled=true;
+  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.avant.length+f.clips.length}文)。`:"VOICEVOXの声はまだ入っていません。今は曲と効果音だけが鳴ります。"),!lack&&el("p","s",`VOICEVOXの声つき(${[...new Set((told?.made?.clips||[]).map(c=>c.voice).filter(Boolean))].join("・")||"全部の文"})`),mine&&!busy&&lack>0?btn("もう一度、VOICEVOXの声を入れる","btn2",makeVoice):ask);
   const toneLink=!f.talk&&btn(`声の調子を変える(今: ${toneName(themeOf(D.genre))}) ›`,"link",()=>{pause();go("tone",D.genre)});
   flowPlaying=()=>playing&&now===screen;
   const screenBox=el("div","screen"+(f.talk?" below":""),canvas,el("div","ctl",pb,mute,time)),player=el("div","player",screenBox,strip);canvas.onclick=()=>pb.click();
   if(edit){put(el("div","studio still",player,edit));to(t);return}
-  const panes={text:el("div","pane",tools,polishable()&&polishCard(),tale),
+  const panes={text:el("div","pane",tools,polishable()&&polishCard(),tale),...(f.talk?{}:{avant:avantPane(f,{again,jump:v=>{pause();to(v)}})}),
     set:el("div","pane",more),
     sound:el("div","pane",chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s",`帯を左右に動かすと、その時間の画面が出ます。${lack?"声がまだの所の秒数は、目安です。":""}`),info,lack||mine?null:voice,toneLink)};
-  const tabs=el("div","tabs",TABS.map(([k,name])=>{const b=btn(name,"",()=>{if(workTab===k)return;open(k);const y=box.offsetTop;if(scrollY>y)scrollTo(0,y);to(t)});b.dataset.k=k;b.setAttribute("role","tab");if(k==="set"&&count){const n=el("i",stop?"stop":"",String(count));n.setAttribute("aria-label",stop?`作る前に必要なことがあります`:`確認 ${count}件`);b.append(n)}return b}));tabs.setAttribute("role","tablist");player.append(tabs);
+  const tabs=el("div","tabs",TABS.filter(([k])=>k!=="avant"||!f.talk).map(([k,name])=>{const b=btn(name,"",()=>{if(workTab===k)return;open(k);const y=box.offsetTop;if(scrollY>y)scrollTo(0,y);to(t)});b.dataset.k=k;b.setAttribute("role","tab");if(k==="set"&&count){const n=el("i",stop?"stop":"",String(count));n.setAttribute("aria-label",stop?`作る前に必要なことがあります`:`確認 ${count}件`);b.append(n)}return b}));tabs.setAttribute("role","tablist");player.append(tabs);
   const open=k=>{workTab=localStorage.worktab=k;for(const x in panes)panes[x].hidden=x!==k;box.classList.toggle("loose",k==="set");for(const b of tabs.children){const on=b.dataset.k===k;b.className=on?"on":"";b.setAttribute("aria-selected",on)}};
   const box=el("div","studio",player,(lack>0||mine)&&voice,...Object.values(panes));put(box);open(panes[workTab]?workTab:"text");
   to(t);settled=true;
 }
+// ---- 物語のマップ: 人物の関係、流れ、伏線、怖い所を、1枚の絵にする ----
+const mapKey="studio-map",mapOn=()=>{try{return localStorage.getItem(mapKey)!=="off"}catch(e){return true}};
+const INK={fg:"#1b1f33",sub:"#5c6178",line:"#dfe1ea",back:"#fbfaf7",card:"#ffffff",fear:"#b3261e",soft:"#f6dedb",seed:"#3b4fa8",seedSoft:"#e3e7f7"};
+// 幅1080の縦長の1枚。高さは、中身の量で決まる
+function drawMap(m,{title,sub,auto}){
+  const W=1080,M=48,c=el("canvas"),g=c.getContext("2d"),font=(n,b)=>{g.font=`${b?700:400} ${n}px "Noto Sans JP","Noto Sans CJK JP","Hiragino Sans",sans-serif`},fit=(t,w)=>{const out=[];let s="";for(const ch of t){if(s&&g.measureText(s+ch).width>w&&!"、。」』）！？ー".includes(ch)){out.push(s);s=""}s+=ch}if(s)out.push(s);return out};
+  const say=(t,x,y,n,color,{b,al="left"}={})=>{font(n,b);g.fillStyle=color;g.textAlign=al;g.textBaseline="middle";g.fillText(t,x,y)},round=(x,y,w,h,r,fill,stroke,lw=2)=>{g.beginPath();g.roundRect(x,y,w,h,r);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.stroke()}};
+  // 行の高さを先に決める
+  const TX=250,RW=W-M-TX,rows=m.rows.map(r=>{font(r.kind==="beat"?30:27,r.kind==="beat");const own=r.kind==="beat"?0:r.kind==="fear"?178:120,lines=fit(mask(r.text),RW-own-(r.kind==="beat"?0:24));return{...r,own,lines,h:Math.max(r.kind==="beat"?58:54,lines.length*38+18)}}),gap=10;
+  font(40,true);const big=fit(title,W-M*2),top=M+big.length*52+76,peopleH=m.people.length>3?470:m.people.length?170:0,fearH=m.rows.some(r=>r.kind==="fear")?250:0,listTop=top+(peopleH?peopleH+66:0)+(fearH?fearH+118:0)+66;
+  let y=listTop;for(const r of rows){if(r.kind==="beat")y+=14;r.y=y;y+=r.h+gap}const H=y+70;
+  c.width=W;c.height=H;g.fillStyle=INK.back;g.fillRect(0,0,W,H);
+  big.forEach((t,k)=>say(t,M,M+26+k*52,40,INK.fg,{b:true}));say(sub,M,M+26+big.length*52,24,INK.sub);
+  const head=(t,y,note)=>{say(t,M,y,30,INK.fg,{b:true});if(note){font(30,true);const x=M+g.measureText(t).width+18;say(note,x,y+2,22,INK.sub)}};let at=top+20;
+  if(peopleH){
+    head("人物の関係",at);const cy=at+40+peopleH/2,pos=new Map(),mid=m.center>=0?m.center:-1,rest=m.people.filter((_,i)=>i!==mid),BW=210;
+    if(mid>=0)pos.set(m.people[mid].name,[rest.length===1?W/2-260:W/2,cy]);rest.forEach((p,k)=>{const n=rest.length,a=n===1?Math.acos(260/(W/2-M-BW/2)):n===2?k*Math.PI:-Math.PI/2+k/n*2*Math.PI;pos.set(p.name,[W/2+Math.cos(a)*(W/2-M-BW/2),cy+(n<3?0:Math.sin(a)*(peopleH/2-50))])});
+    // 真ん中の人の上を通る線は、横へふくらませる
+    const bow=l=>{const [x1,y1]=pos.get(l.a),[x2,y2]=pos.get(l.b),x=(x1+x2)/2,y=(y1+y2)/2,me=mid>=0?m.people[mid].name:"";if(!me||l.a===me||l.b===me||Math.hypot(x-W/2,y-cy)>140)return[x,y];return Math.abs(x1-x2)<Math.abs(y1-y2)?[x+390,y]:[x,y+210]};
+    for(const l of m.links){const [x1,y1]=pos.get(l.a),[x2,y2]=pos.get(l.b);g.strokeStyle="#a9aec2";g.lineWidth=3;const [cx,cy2]=bow(l);g.beginPath();g.moveTo(x1,y1);g.quadraticCurveTo(cx,cy2,x2,y2);g.stroke()}
+    for(const l of m.links){if(!l.text)continue;const [x1,y1]=pos.get(l.a),[x2,y2]=pos.get(l.b),t=mask(l.text);font(23);const w=g.measureText(t).width+24,[cx,cy2]=bow(l),x=(x1+x2)/4+cx/2,y=(y1+y2)/4+cy2/2;round(x-w/2,y-19,w,38,19,INK.back,INK.line);say(t,x,y,23,INK.fg,{al:"center"})}
+    for(const p of m.people){const [x,y]=pos.get(p.name),me=m.people.indexOf(p)===mid;font(20);const note=p.note?fit(mask(p.note),BW-20).slice(0,2):[],h=58+note.length*26;round(x-BW/2,y-h/2,BW,h,16,me?INK.fg:INK.card,me?null:"#8a90a8",3);say(mask(p.name),x,y-h/2+30,28,me?"#fff":INK.fg,{b:true,al:"center"});note.forEach((t,k)=>say(t,x,y-h/2+62+k*26,20,me?"#d8dbea":INK.sub,{al:"center"}))}
+    at+=peopleH+66}
+  if(fearH){
+    head("怖さの流れ",at,auto?"言葉から数えた目安":"数字は、下の一覧の番号");const x0=M,x1=W-M,y0=at+40+fearH,hh=fearH-50,X=t=>x0+t/m.total*(x1-x0),Y=v=>y0-v*hh;
+    g.beginPath();g.moveTo(x0,y0);m.curve.forEach((v,k)=>g.lineTo(x0+k/(m.curve.length-1)*(x1-x0),Y(v)));g.lineTo(x1,y0);g.closePath();g.fillStyle=INK.soft;g.fill();
+    g.beginPath();m.curve.forEach((v,k)=>g[k?"lineTo":"moveTo"](x0+k/(m.curve.length-1)*(x1-x0),Y(v)));g.strokeStyle=INK.fear;g.lineWidth=4;g.lineJoin="round";g.stroke();
+    g.strokeStyle="#b9bdcc";g.lineWidth=2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y0);g.stroke();
+    for(let k=0;k<=4;k++)say(clock(Math.round(m.total*k/4)),X(m.total*k/4),y0+22,20,INK.sub,{al:k?k===4?"right":"center":"left"});
+    let last=-99;for(const r of rows.filter(r=>r.kind==="fear")){const x=Math.min(x1-16,Math.max(x0+16,X(r.at))),v=m.curve[Math.round(r.at/m.total*(m.curve.length-1))],yy=Y(v)-(x-last<36?50:0);last=x;g.beginPath();g.arc(x,yy,17,0,7);g.fillStyle=INK.fear;g.fill();g.strokeStyle=INK.back;g.lineWidth=3;g.stroke();say(String(r.no),x,yy+1,21,"#fff",{b:true,al:"center"})}
+    at+=fearH+118}
+  head("話の流れ",at);
+  // 伏線の線: 置いた所から、意味が分かる所まで。重ならないように列を分ける
+  const AX=M+108,ends=[];g.strokeStyle="#c9cddb";g.lineWidth=2;
+  const seeds=[...new Set(rows.filter(r=>r.kind==="seed").map(r=>r.no))].map(no=>({no,a:rows.find(r=>r.kind==="seed"&&r.no===no),b:rows.find(r=>r.kind==="back"&&r.no===no)}));
+  for(const s of seeds){const ya=s.a.y+s.a.h/2,yb=s.b?s.b.y+s.b.h/2:ya+46;let k=ends.findIndex(e=>e<ya-6);if(k<0)k=ends.length;ends[k]=yb;const x=TX-22-Math.min(k,5)*17;g.strokeStyle=INK.seed;g.lineWidth=3;g.setLineDash(s.b?[]:[6,7]);g.beginPath();g.moveTo(TX,ya);g.lineTo(x+8,ya);g.quadraticCurveTo(x,ya,x,ya+8);if(s.b){g.lineTo(x,yb-8);g.quadraticCurveTo(x,yb,x+8,yb);g.lineTo(TX,yb)}else g.lineTo(x,yb);g.stroke();g.setLineDash([])}
+  for(const r of rows){const my=r.y+r.h/2;say(clock(Math.floor(r.at)),M,my,23,INK.sub);
+    if(r.kind==="beat"){round(AX-8,my-8,16,16,8,INK.fg);r.lines.forEach((t,k)=>say(t,TX,my+(k-(r.lines.length-1)/2)*38,30,INK.fg,{b:true}));continue}
+    const fear=r.kind==="fear",tone=fear?INK.fear:INK.seed;round(TX,r.y,RW,r.h,12,fear?INK.soft:INK.seedSoft);
+    const tag=fear?`恐怖${r.no}`:r.kind==="seed"?`${auto?"候補":"伏線"}${r.no}`:`${auto?"再び":"回収"}${r.no}`;round(TX+12,my-18,86,36,8,tone);say(tag,TX+55,my+1,21,"#fff",{b:true,al:"center"});
+    if(fear)for(let k=0;k<5;k++){g.beginPath();g.arc(TX+111+k*10.5,my,4,0,7);g.fillStyle=k<r.level?INK.fear:"#e3b9b5";g.fill()}
+    r.lines.forEach((t,k)=>say(t+(r.open&&k===r.lines.length-1?"(未回収)":""),TX+r.own,my+(k-(r.lines.length-1)/2)*38,27,INK.fg))}
+  say(auto?"自動で作った下書きです。伏線は、もう一度出る言葉の候補です。":"Geminiの読み取りをもとに作った図です。",M,H-34,21,INK.sub);return c;
+}
+views.map=()=>{
+  if(!D)return go("home",null,true);
+  const f=flowOf(),made=D.plan.map,map=made||mapAuto(D.r.a,D.r.flat,D.r.scenes);put(topBar("物語のマップ",mask(D.title)));
+  if(!f.clips.length){put(el("p","s","読む文がありません。"));return}
+  const sheet=drawMap(mapSheet(map,f.clips,f.end),{title:mask(D.title),sub:`約${Math.round(f.total/60)}分・${f.clips.length}文`,auto:!made}),pic=el("img","mapimg"),now=screen;pic.alt="人物の関係、話の流れ、伏線、怖い所をまとめた図";put(pic);
+  sheet.toBlob(b=>{if(now!==screen)return;const u=URL.createObjectURL(b),save=el("a","btn dl","画像で保存");pic.src=u;save.href=u;save.download=`${mask(D.title).replace(/[\\/:*?"<>|\s]+/g,"_").slice(0,40)}_マップ.png`;foot(save)},"image/png");
+  const images=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&usable(r)&&!forTalk(r)),reply=el("textarea","short");reply.placeholder="Geminiの返事を、ここに貼り付け";reply.setAttribute("aria-label","Geminiの返事");
+  const ask=btn("1. 指示文をコピー","btn2",()=>copy(mapPrompt(D.r.a,D.r.flat,{scenes:D.posted||isTalk()?[]:D.r.scenes,images}),ask,"コピーしました。Geminiに貼ってください。")),box=el("div","card",el("b","",made?"読み直してもらう":"くわしいマップにする"),el("p","s",made?"台本を大きく直した時などに使います。":"今の図は、言葉を数えただけの下書きです。Geminiに台本を読んでもらうと、関係、伏線、怖い理由まで入り、場面に合う画像も選び直します。"),ask,reply,
+    btn("2. マップに反映","btn2",()=>{const x=readMap(reply.value,D.r.a.lines.length);if(!x.ok)throw new Error("マップの形になっていません。Geminiの返事を、全部コピーして貼ってください。");D.plan.map=x.map;let note="";if(x.map.pics.length&&!isTalk()&&!D.posted){const q=placePics(D.plan,x.map.pics,images);D.plan=q.plan;useSaved();note=[q.set&&`${q.set}場面の画像を選び直しました。`,q.none&&`${q.none}場面は合う画像が無く、「画像」の画面から探せます。`,q.kept&&`人が選んだ${q.kept}場面は、そのままです。`].filter(Boolean).join("")}touch();show();scrollTo(0,0);say(note+(x.bad?`読めない行が${x.bad}ありました。ほかは反映しました。`:"マップに反映しました。")+"残すには、作品を保存してください。")}),
+    made&&btn("自動の下書きに戻す","link",()=>{delete D.plan.map;touch();show()}));
+  put(box,D.dirty&&!D.posted&&btn("保存する","btn2",async()=>{await save();show()}));
+};
+// ---- アバン: 題名の前に流す短い場面を、人が作る ----
+const AVANT_LOOK=[["","ふつう"],["dark","暗くする"],["black","黒い画面"]],AVANT_REST=[["short","短い"],["normal","ふつう"],["long","長い"]];
+const setAvant=(list,again)=>{if(list.length)D.plan.avant=list;else delete D.plan.avant;touch();again?.()};
+function avantPane(f,{again,jump}){
+  const list=D.plan.avant||[],box=el("div","pane avant"),sec=f.avant.length?f.avant.at(-1).talkEnd:0,[low,high]=AVANT.good,still=!!D.posted,
+    change=(k,o)=>{const x={...list[k],...o};for(const n in x)if(x[n]===""||x[n]===undefined)delete x[n];setAvant(list.map((y,i)=>i===k?x:y),again)},voices=["語り",...VOICE_LINES.filter(x=>voiceRoles[x+"のセリフ"])];
+  box.append(el("div","card slim",el("b","",list.length?`アバン 約${sec.toFixed(1)}秒`:"アバンはまだありません"),
+    el("p","s",!list.length?"題名の前に流す、短い場面です。台本の文を選ぶか、自分で書いて作ります。作ると、題名は黒い画面に赤い筆文字で出ます。":sec<low?`短めです。${low}〜${high}秒が目安です。`:sec>high+2?`長めです。${low}〜${high}秒が目安です。`:"ちょうどよい長さです。流れは、アバン → 無音 → 赤い題名 → 本編です。")));
+  list.forEach((x,k)=>{
+    const at=f.avant.find(y=>y.k===k),p=avantPic(x),text=el("textarea","short"),move=d=>{const l=[...list];[l[k],l[k+d]]=[l[k+d],l[k]];setAvant(l,again)};text.value=x.text;text.rows=2;text.maxLength=72;text.disabled=still;text.setAttribute("aria-label",`アバンの${k+1}文目`);
+    text.onchange=()=>{const v=text.value.replace(/\s*\n\s*/g,"").trim();if(!v){text.value=x.text;say("空にはできません。いらない時は「消す」を押してください。",true);return}change(k,{text:v})};
+    const sel=(name,items,now,set)=>{const s=select(items,now);s.disabled=still;s.onchange=()=>set(s.value);return field(name,s)},ses=lib.rows.filter(r=>r.type==="se"&&r.commercial!=="no"&&onDisk(r)),up=btn("↑","mini",()=>move(-1)),down=btn("↓","mini",()=>move(1));up.setAttribute("aria-label","前へ");down.setAttribute("aria-label","後ろへ");up.disabled=still||!k;down.disabled=still||k===list.length-1;
+    const pic=btn("","chp",()=>go("avantpic",{k}));pic.disabled=still||x.look==="black";pic.append(p.path&&!p.black?picture(p.path):el("div","ic no",p.black?"黒":"なし"),el("span","",p.black?"黒い画面":mask(p.name||"")||p.ng||"画像なし",el("small","",x.image?"選んだ画像":"元の文の場面と同じ")));
+    box.append(el("div","card",el("div","avh",btn(`▶ ${k+1}文目を見る`,"link",()=>at&&jump(at.shown+.5)),el("span","s",at?`${(at.end-at.shown).toFixed(1)}秒`:""),up,down,!still&&btn("消す","mini",()=>setAvant(list.filter((_,i)=>i!==k),again))),
+      text,pic,el("div","av2",sel("声",voices.map(v=>[v,v]),x.voice||"語り",v=>change(k,{voice:v==="語り"?"":v})),sel("見え方",AVANT_LOOK,x.look||"",v=>change(k,{look:v})),sel("効果音",[["","なし"],...ses.map(r=>[r.id,(r.name||r.tags||r.id)+(usable(r)?"":"(出典が未記入)")])],x.se||"",v=>change(k,{se:v})),sel("後の間",AVANT_REST,x.rest||"normal",v=>change(k,{rest:v==="normal"?"":v})))));
+  });
+  if(!still&&list.length<AVANT.max)box.append(el("div","two",btn("台本から選ぶ","btn2",()=>go("avantpick")),btn("自分で書く","btn2",()=>{setAvant([...list,{text:"ここに書く"}],again);const t=[...document.querySelectorAll(".avant textarea")].at(-1);t?.focus();t?.select()})));
+  if(list.length)box.append(el("p","s","文の一部だけを使う時は、いらない所を消してください。台本は変わりません。台本と同じ文は、できている声をそのまま使います。"));
+  return box;
+}
+// 台本の文を選んで、アバンに足す。押した順に並ぶ
+views.avantpick=()=>{
+  if(!D||isTalk())return go("home",null,true);
+  put(topBar("アバンに使う文を選ぶ",mask(D.title)));const f=flowOf(),n=el("p","s"),find=input("","search"),box=el("div","tale"),same=c=>(D.plan.avant||[]).findIndex(x=>x.text===c.text&&(x.voice||"語り")===c.voice);find.placeholder="言葉で探す";
+  const rows=f.clips.map(c=>{const b=btn("","sl",()=>{const list=D.plan.avant||[],k=same(c);if(k<0&&list.length>=AVANT.max)throw new Error(`入れられるのは${AVANT.max}文までです。`);setAvant(k<0?[...list,{text:c.text,line:c.line,...(c.voice!=="語り"?{voice:c.voice}:{})}]:list.filter((_,i)=>i!==k));paintAll()});return[c,b]});
+  const paintAll=()=>{const list=D.plan.avant||[],g=flowOf();n.textContent=list.length?`${list.length}文を選びました(約${g.avant.at(-1).talkEnd.toFixed(1)}秒)。もう一度押すと外れます。`:"使いたい文を、流したい順に押してください。";for(const [c,b] of rows){const k=same(c);b.className="sl"+(k<0?"":" on");b.textContent=(k<0?"":`${k+1}. `)+mask(c.text);b.setAttribute("aria-pressed",k>=0)}};
+  find.oninput=()=>{const q=find.value.trim();for(const [c,b] of rows)b.hidden=!!q&&!c.text.includes(q)};
+  box.append(...rows.map(x=>x[1]));paintAll();put(n,field("探す",find),box);foot(btn("決定","btn",()=>{workTab=localStorage.worktab="avant";D.at=0;history.back()}));
+};
+views.avantpic=({k}={})=>{
+  const x=D?.plan.avant?.[k];if(!x)return go(D?"work":"home",null,true);
+  const set=id=>{const {image,...rest}=x;D.plan.avant[k]=id?{...rest,image:id}:rest;touch();history.back()},counts=tagCounts(x.text),rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&r.commercial!=="no"),first=rankImages(rows,counts,D.genre).map(y=>y.r),grid=el("div","grid");
+  put(topBar("アバンの画像",mask(x.text)),btn("元の文の場面と同じ画像にする","opt"+(x.image?"":" on"),()=>set("")));
+  for(const r of [...new Set([...first,...rows])]){const f=btn("","fig"+(x.image===r.id?" on":""),()=>set(r.id));f.append(picture("library/"+r.file),el("span","",r.name||r.tags.split(";")[0]||r.id,el("small",usable(r)?"":"warn",usable(r)?`使用${usedCount(r)}回`:"出典が未記入")));grid.append(f)}
+  put(rows.length?grid:el("p","s","登録済みの画像がありません。"));
+};
 views.shape=()=>{
   if(!D)return go("home",null,true);
   const now=D.plan.orientation.value,set=v=>{D.plan.orientation=manual(v);touch();show()};
@@ -3390,6 +3598,7 @@ views.images=()=>{
       if(D.dirty||D.isNew)await save();await startStock(D.id,D.title,pics);show();say("画像を探し始めました。1〜2分で入ります。画面を閉じても続きます。")});b.disabled=!!busy;
     put(b,D.isNew&&el("p","s","押すと、先にこの作品を保存します。"),btn("探す言葉を見て選ぶ ›","link",()=>toStock()));
   }
+  put(!isTalk()&&!D.posted&&btn("台本の中身に合う画像を、Geminiに選んでもらう ›","link",()=>go("map")));
   put(btn("Gemini用の指示文をまとめて見る ›","link",()=>go("prompts")));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
@@ -3418,7 +3627,7 @@ views.images=()=>{
 };
 // ---- 画面: 足りない場面の画像を、Pixabayから追加 ----
 // 怪談の朗読は、初めの場面と恐怖の場面だけを探す(ほかは、初めの画像を続ける)
-const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);if(D.r.asks&&!D.r.asks.includes(s.line))return false;return t.ng||t.plain||t.generic&&t.by==="auto"});
+const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);if(t.by!=="manual"&&D.plan.map?.pics?.some(p=>p.line===s.line&&!p.id&&p.words))return true;if(D.r.asks&&!D.r.asks.includes(s.line))return false;return t.ng||t.plain||t.generic&&t.by==="auto"});
 // 画像が要る場面。長い場面は、話題が変わる所で区切った形で出す(追加を押すまで、作品には入れない)
 function stockWants(){
   const cuts=isTalk()?splitTopics(D.r.a,D.r.scenes,dict,true):[],all=cuts.length?buildScenes(D.r.a.lines,D.r.flat,[...D.extra,...cuts],isTalk()):D.r.scenes,lack=new Set(stockLack().map(s=>s.line)),had=new Set(D.r.scenes.map(s=>s.line));
@@ -3429,7 +3638,7 @@ views.stockpick=({scene}={})=>{
   if(!D||D.isNew||!hasStock())return go("home",null,true);
   put(topBar("無料の画像を追加",mask(D.title)));
   if(!stockOk()){put(el("div","card warnb",el("b","","先に、Pixabayの規約の確認が必要です"),el("p","s","確認が済むまで、画像は探しません。"),btn("規約を確認する ›","btn2",()=>go("stock"))));return}
-  const again=!!scene,{cuts,all,list}=again?{cuts:[],all:D.r.scenes,list:D.r.scenes.filter(s=>s.line===scene)}:stockWants(),asks=stockQueries(D.r.a,all,dict,isTalk(),D.genre==="horror"),max=10,picks=[];
+  const again=!!scene,{cuts,all,list}=again?{cuts:[],all:D.r.scenes,list:D.r.scenes.filter(s=>s.line===scene)}:stockWants(),asks=askWords(stockQueries(D.r.a,all,dict,isTalk(),D.genre==="horror"),all,D.plan.map?.pics),max=10,picks=[];
   if(!list.length){put(el("p","s","足りない画像はありません。"));return}
   put(el("p","s",cuts.length?"話が長いので、話題が変わる所で画像を分けます。いらない所はチェックを外してください。探す言葉も変えられます。台本の文章は送りません。":"台本の内容から、探す言葉を決めました。変えることもできます。台本の文章は送りません。"));
   list.forEach((s,k)=>{
@@ -3833,7 +4042,7 @@ function gapPrompts(plan,text,genre,images){
 async function stockJobs(list){
   const jobs=[],ok=w=>w&&mask(w)===w&&!w.includes(";");
   for(const x of list){if(!x.gaps.images.length)continue;
-    const {a,scenes,talk}=planScenes(x.plan,await read(`projects/${x.id}/script.txt`),x.genre),asks=stockQueries(a,scenes,dict,talk,x.genre==="horror");
+    const {a,scenes,talk}=planScenes(x.plan,await read(`projects/${x.id}/script.txt`),x.genre),asks=askWords(stockQueries(a,scenes,dict,talk,x.genre==="horror"),scenes,x.plan.map?.pics);
     const want=x.gaps.images.flatMap(g=>{const q=asks[scenes.findIndex(s=>s.line===g.line)],words=(q?.words||[]).filter(ok).slice(0,2);return words.length?[{line:g.line,words,tags:q.tags.filter(ok)}]:[]});
     for(let i=0;i<want.length;i+=10)jobs.push({id:x.id,title:x.title,scenes:want.slice(i,i+10)})}
   return jobs;
@@ -3925,6 +4134,7 @@ views.settings=()=>{
     btn("この端末から鍵を消す","link",()=>{try{localStorage.removeItem("studio")}catch(e){}cfg={repo:cfg.repo,token:""};tree=new Map();forget();D=null;show();say("鍵を消しました。")}));
   box.open=!tree.size;put(box);if(!tree.size)return;
   put(el("p","s","画面の明るさ"),chips([["light","明るい"],["dark","暗い"]],isDark()?"dark":"light",v=>{try{localStorage.setItem("look",v)}catch(e){}paint();show()}));
+  put(el("p","s","台本を読み込んだ時に、物語のマップを出す"),chips([["on","出す"],["off","出さない"]],mapOn()?"on":"off",v=>{try{localStorage.setItem(mapKey,v)}catch(e){}show()}));
   const box2=el("div");put(box2);let sorting=null; // 並べ替えの途中の順
   const list=()=>{
     const all=Object.keys(chans),head=el("div","hd",el("p","s","チャンネル"),!sorting&&all.length>1&&btn("並べ替え","link",()=>{sorting=[...all];list()}));
@@ -4097,7 +4307,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="5d684f41feda",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="8c41e9707fea",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];

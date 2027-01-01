@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({endingOf,creditPages,pageSec,heardOf,withTone,toneOf,toneName,VOICE_TONES,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({AVANT,avantSpans,titleRows,titleBoom,mapAuto,mapPrompt,readMap,mapSheet,placePics,askWords,endingOf,creditPages,pageSec,heardOf,withTone,toneOf,toneName,VOICE_TONES,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -781,4 +781,31 @@ test("声の調子: 違えば声を入れ直す。テーマの、ほかの行は
   const text='{\n  "voice_rate": 0.9,\n  "tint": [0.92, 1.0]\n}\n';
   for(const t of X.VOICE_TONES){const a=X.withTone(text,t),b=X.withTone(a,t);assert.equal(a,b);assert.equal(X.toneName(JSON.parse(a)),t.name);assert.match(a,/"tint": \[0\.92, 1\.0\]/)}
   assert.equal(X.toneName({voice_rate:.77}),"自分で調整");
+});
+
+const NIGHT=["【怪談】夜の店","私は店を閉めた。","母が笑った。","母の古い時計が鳴った。",...Array.from({length:20},(_,i)=>`${i}番目の棚を拭いた。`),"突然、後ろで足音が聞こえた。","棚に、時計は無かった。"].join("\n");
+test("アバン: 題名の前に流れ、本編と曲は題名の後から始まる",()=>{
+  const r=X.decide({text:NIGHT}),base=X.timelineOf(r.a.lines,r.plan),plan={...r.plan,avant:[{text:"母が笑った。",line:3},{text:"時計は無かった。",rest:"long",look:"dark",se:"SE1"}],music:[{line:2,asset:{value:"B1",by:"auto"}}]},f=X.timelineOf(r.a.lines,plan);
+  assert.equal(base.head,2);assert.equal(base.avant.length,0);assert.equal(base.scenes[0].start,0);assert.equal(f.avant.length,2);assert.equal(f.avant[0].shown,X.AVANT.first);assert.equal(f.avant[1].start,f.avant[0].end);
+  assert.ok(Math.abs(f.titleAt-f.avant[1].end-1.3)<1e-9);assert.ok(Math.abs(f.head-f.titleAt-5.3)<1e-9);assert.equal(f.clips[0].start,f.head);assert.equal(f.scenes[0].start,f.head);assert.equal(f.music[0].start,f.head);assert.equal(f.sounds[0].id,"SE1");
+  assert.ok(Math.abs((f.total-base.total)-(f.head-2))<1e-6);
+  const again=X.decide({text:NIGHT,old:plan});assert.deepEqual(J(again.plan.avant),J(plan.avant));assert.equal(X.sameCore(X.planCore(r.plan),X.planCore(plan)),false);
+  const moved=X.moveManual(NIGHT,NIGHT.replace("母が笑った。","新しい文。\n母が笑った。"),plan);assert.equal(moved.avant[0].line,4);assert.equal(moved.avant[1].text,"時計は無かった。");
+  assert.deepEqual(J(X.dropAsset(plan,"SE1").avant[1]),{text:"時計は無かった。",rest:"long",look:"dark"});
+});
+test("アバンの題名: 長ければ行を分け、画面に収める",()=>{
+  for(const t of ["夜","湯気の立つ時間","とても長い題名を付けた時でも、画面からはみ出さないこと"]){const [rows,size]=X.titleRows(t);assert.equal(rows.join(""),t);assert.ok(Math.max(...rows.map(r=>r.length))*size<=1120)}
+  const b=X.titleBoom(8000);assert.equal(b.length,25600);assert.ok(Math.max(...b)<1&&Math.abs(b.at(-1))<.01);
+});
+test("マップ: 自動の下書きと、Geminiの返事の読み取り",()=>{
+  const r=X.decide({text:NIGHT}),m=X.mapAuto(r.a,r.flat,r.scenes);assert.deepEqual(J(m.people.map(p=>p.name)),["語り手","母"]);assert.ok(m.fears.some(f=>f.line===25),JSON.stringify(m.fears));assert.ok(m.seeds.some(s=>s.from===4&&s.to===26),JSON.stringify(m.seeds));
+  const ask=X.mapPrompt(r.a,r.flat,{scenes:r.scenes,images:[{id:"IMG1",name:"店",tags:"店;夜"}]});assert.match(ask,/3: 母が笑った。/);assert.match(ask,/IMG1: 店 \/ 店、夜/);assert.doesNotMatch(X.mapPrompt(r.a,r.flat),/【画像】/);
+  const got=X.readMap("はい。\n**【人物】** 語り手｜店主\n【関係】語り手｜母｜親子\n- 【流れ】２｜閉店\n【伏線】4｜26｜時計\n【伏線】3｜なし｜母の笑い\n【恐怖】25｜5｜足音\n【恐怖】999｜5｜無い行\n【画像】2｜IMG1｜old shop night!\n【画像】25｜なし｜dark shelf",r.a.lines.length),x=got.map;
+  assert.ok(got.ok);assert.equal(got.bad,1);assert.deepEqual(J(x.people.map(p=>p.name)),["語り手","母"]);assert.equal(x.beats[0].line,2);assert.deepEqual(J(x.seeds.map(s=>s.to)),[0,26]);assert.deepEqual(J(x.pics),[{line:2,id:"IMG1",words:"old shop night"},{line:25,id:"",words:"dark shelf"}]);assert.equal(X.readMap("分かりません",9).ok,false);
+  const f=X.timelineOf(r.a.lines,r.plan),s=X.mapSheet(x,f.clips,f.end);assert.ok(Math.max(...s.curve)<=1);assert.equal(s.rows.filter(y=>y.kind==="back").length,1);assert.ok(s.rows.every((y,i)=>!i||y.at>=s.rows[i-1].at));
+});
+test("Geminiが選んだ画像: 人が選んだ場面は変えず、無い画像は入れない",()=>{
+  const plan={scenes:[{line:1,name:"a",image:{value:"I9",by:"auto"}},{line:5,name:"b",image:{value:"I8",by:"manual"}},{line:9,name:"c"}]},p=X.placePics(plan,[{line:1,id:"IMG1",words:""},{line:5,id:"IMG1",words:""},{line:9,id:"IMG7",words:"old inn"}],[{id:"IMG1"}]);
+  assert.deepEqual(J(p.plan.scenes.map(s=>s.image?.value||"")),["IMG1","I8",""]);assert.deepEqual([p.set,p.kept,p.none],[1,1,1]);
+  assert.deepEqual(J(X.askWords([{words:["inn","house"],tags:["宿"]},{words:[],tags:[]}],[{line:9},{line:12}],[{line:9,id:"",words:"old inn"}])),[{words:["old inn","inn"],tags:["宿"]},{words:[],tags:[]}]);
 });
