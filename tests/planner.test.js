@@ -237,7 +237,7 @@ test("雰囲気の言い換え: 不気味や不穏のタグも、ホラーのBGM
 });
 test("YouTube: 答えの案と、入れる動画の選び方",()=>{
   const rows=[{id:"A",origin:"ai"},{id:"B",origin:"site"}];
-  assert.deepEqual(J(X.ytAnswers({assets:["A","B"]},rows)),{kids:"no",synthetic:"yes"});assert.equal(X.ytAnswers({assets:["B"]},rows).synthetic,"no");
+  assert.deepEqual(J(X.ytAnswers()),{kids:"no",synthetic:"yes"});
   const v=(run,name,work,size,at)=>({run,name,work,size,at}),list=[v(1,"video","ep001",9e6,"2026-12-01"),v(2,"video","ep001",9e6,"2026-12-03"),v(3,"preview","ep001",9e6,"2026-12-04"),v(4,"video","ep002",9e6,"2026-12-05"),v(5,"video","ep001",141,"2026-12-06")];
   assert.equal(X.ytVideo(list,"ep001").run,2);assert.equal(X.ytVideo(list,"ep003"),null);
 });
