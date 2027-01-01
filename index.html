@@ -4,7 +4,7 @@
 <meta name="color-scheme" content="only light">
 <meta name="theme-color" content="#fcfcfe">
 <title>Movie Studio</title>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://api.github.com" crossorigin><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png">
 <style>
 /* 明るい配色が標準。設定で暗い配色に変えられる */
 :root{color-scheme:only light;--bg:#fcfcfe;--sky:#f5f4fc;--card:#fff;--fg:#10172f;--sub:#474e6b;--line:#e6e6f0;--act:#34418f;--act2:#6a479f;--night:#101a42;--on:#fff;--soft:#eff0fa;--mint:#0c7a5f;--mints:#e4f5ee;--warn:#8f560c;--warns:#fdf3e3;--ma:#a23a6c;--mas:#fceef4;--ng:#b3372f;--brush:#9a6fdc;--sh:0 1px 2px rgba(20,29,70,.04),0 6px 20px rgba(20,29,70,.06);--lg1:#17245f;--lg2:#8456cc}
@@ -19,8 +19,8 @@ small{display:block;color:var(--sub);font-size:14px;line-height:1.5}em{font-styl
 .btn,.btn2{flex:1.6;width:100%;text-align:center;border-radius:14px;padding:12px 8px;min-height:50px;font-weight:600}.btn{background:var(--act);color:var(--on)}.btn2{flex:1;background:var(--soft);color:var(--act)}label+.btn,label+.btn2{margin-top:14px}.btn:disabled,.btn2:disabled{opacity:.4}.btn:active,.btn2:active,.paste:active{opacity:.8}
 .paste{display:flex;align-items:center;gap:14px;width:100%;background:linear-gradient(105deg,var(--night),var(--act) 55%,var(--act2));color:var(--on);border-radius:18px;padding:18px;margin:18px 0 20px;box-shadow:var(--sh)}.paste svg{width:26px;height:26px;flex:none}.paste b{display:block;font-size:18px;line-height:1.35}.paste small{color:inherit;opacity:.92}
 .hd{display:flex;justify-content:space-between;align-items:center}.top{display:flex;gap:4px;align-items:center;margin:-6px 0 16px -10px}.top b{display:block;font-size:20px;line-height:1.35}.back{font-size:32px;line-height:1;min-width:42px;min-height:46px;text-align:center;color:var(--act)}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chips button{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:7px 15px;font-size:15px;min-height:38px;color:var(--sub)}.chips .on{background:var(--act);border-color:var(--act);color:var(--on);font-weight:600}
-.card{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;box-shadow:var(--sh)}.card p{margin:4px 0}.warnb{background:var(--warns);border-color:transparent}.w{display:flex;gap:14px;align-items:center;width:100%}.wk{padding-bottom:4px}.tools{display:flex;gap:8px;margin-top:12px;border-top:1px solid var(--line)}.tool{flex:1;display:flex;gap:7px;align-items:center;justify-content:center;min-height:46px;font-size:15px;font-weight:500;color:var(--act)}.tool svg{width:19px;height:19px;flex:none}.tool:active{opacity:.6}.ren{padding-bottom:10px}.w>div:not(.ic){min-width:0;flex:1}.w>img,.w>.ic{width:104px;height:70px;object-fit:cover;border-radius:12px;flex:none}.w b{line-height:1.4}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chips button{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:7px 13px;font-size:15px;min-height:38px;color:var(--sub)}.chips .on{background:var(--act);border-color:var(--act);color:var(--on);font-weight:600}
+.card{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;box-shadow:var(--sh)}.card p{margin:4px 0}.warnb{background:var(--warns);border-color:transparent}.w{display:flex;gap:14px;align-items:center;width:100%}.wk{padding-bottom:4px}.tools{display:flex;gap:4px;margin-top:12px;border-top:1px solid var(--line)}.tool{white-space:nowrap;flex:1 1 auto;display:flex;gap:5px;align-items:center;justify-content:center;min-height:46px;font-size:15px;font-weight:500;color:var(--act)}.tool svg{width:19px;height:19px;flex:none}.tool.rm{flex:none;padding:0 6px;color:var(--ng)}.tool:active{opacity:.6}.ren{padding-bottom:10px}.w>div:not(.ic){min-width:0;flex:1}.w>img,.w>.ic{width:104px;height:70px;object-fit:cover;border-radius:12px;flex:none}.w b{line-height:1.4}
 .pill{display:inline-block;margin-top:7px;border-radius:20px;padding:2px 11px;font-size:14px;font-weight:600;background:var(--soft);color:var(--act)}.pill.warn{background:var(--warns);color:var(--warn)}.pill.au{background:var(--mints);color:var(--mint)}
 .ic{display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--act);background:var(--soft)}.ic svg{width:26px;height:26px}.en{color:var(--warn);background:var(--warns)}.ho{color:var(--ma);background:var(--mas)}.no{background:none;border:1px dashed var(--sub);color:var(--sub)}
 .list{border:1px solid var(--line);border-radius:16px;background:var(--card);margin-top:12px;box-shadow:var(--sh);overflow:hidden}.row{display:flex;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);width:100%;min-height:56px}.row:first-child{border:0}.k{width:64px;color:var(--sub);font-size:15px;flex:none}.k:empty{display:none}.v{flex:1;line-height:1.45;font-weight:500}.v small{font-weight:400}.row i{font-style:normal;color:var(--sub);width:8px}.row em{white-space:nowrap;font-size:13px}.row .ma{background:var(--mas);border-radius:20px;padding:1px 9px}
@@ -949,6 +949,8 @@ function readNotes(text){
   const m=text.match(/【指摘ここから】([\s\S]*?)(?:【指摘ここまで】|$)/),l=(m?m[1]:text).replace(/\*\*/g,"").split("\n").map(t=>t.replace(/^[\s>]*(?:[・•*\-–]|[0-9０-９]{1,2}[.．、:：)）])\s*/,"")).join("\n"),out=notesOf(l).filter(t=>/→|⇒|->/.test(t)).slice(0,12);
   return out.length?out:/指摘(?:は)?(?:なし|ありません|無し)/.test(text)?[]:null;
 }
+// 直した後の台本に、指摘で写した文がそのまま残っている指摘。食い違いは2つの文を写すので、どちらかが変われば直った事にする
+const unfixedNotes=(notes,text)=>{const flat=t=>t.replace(/[\s「」『』]/g,""),now=flat(text);return notes.filter(n=>{const q=[...n.split(/→|⇒|->/)[0].matchAll(/「([^「」]+)」/g)].map(m=>flat(m[1])).filter(t=>t.length>=8);return q.length>0&&q.every(t=>now.includes(t))})};
 // たまった指摘を、短い決まりにまとめてもらう
 const tastePrompt=l=>["次は、怪談の朗読動画を聞いた人が「つまらない」「変だ」と感じた所の一覧です。似た物を1つにまとめ、ほかの話にも当てはまる短い決まりに書き直してください。","",...bullets([`${TASTE_MAKE}個まで。1行に1つ、60字まで`,"その話だけの事は外す","返事は、決まりの行だけにする。番号、記号、前置きは書かない"]),"","【一覧】",...bullets(l)].join("\n");
 const batchForm=(n,form=[])=>[`初めの行に「【${n}本目ここから】」、次に「【題名】」、次に「# 語り手: 男」か「# 語り手: 女」、終わりの行に「【${n}本目ここまで】」と書く`,`場面が変わる所に「## 場面の名前」の行を入れる。題名と場面の名前で、先の展開を明かさない`,...form,"途中を省かない。1回で書き切れない時は止め、「続き」と送られたら、その1本を初めから書き直す","返事は、台本だけにする"];
@@ -1775,7 +1777,7 @@ async function loadParts(){
   if(!tree.has("studio.py"))throw new Error("リポジトリが違うようです。名前を確認してください。");
   await readParts();
 }
-const partFiles=()=>[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/[^/]+\.(csv|json)|brain\/(ng_allow\.txt|ng_fix\.csv|places\.csv|works\.csv|stats\.csv))$/.test(p));
+const partFiles=()=>[...tree.keys()].filter(p=>/^(channels\/([^/]+\/channel|order)\.json|themes\/[^/]+\/theme\.json|library\/(?!pixabay\.json$)[^/]+\.(csv|json)|brain\/(ng_allow\.txt|ng_fix\.csv|places\.csv|works\.csv|stats\.csv))$/.test(p));
 async function readParts(){
   const parts=partFiles();let done=0;await Promise.all(parts.map(p=>bytesOf(p).then(()=>opening(.2+.8*++done/parts.length)))); // まとめて取り寄せ、下で決まった順に読む
   allow=(await read("brain/ng_allow.txt")||"").split(/\s+/).filter(Boolean);places=(await table("brain/places.csv",["place","shown"])).rows.filter(r=>r.place&&r.shown);softs=(await table("brain/ng_fix.csv",["from","to"])).rows;
@@ -1816,7 +1818,7 @@ function skeleton(title,name){
 const TAB={home:"Movie Studio",library:"素材",stats:"分析",settings:"設定"};
 const put=(...n)=>$("view").append(...n.flat(9).filter(Boolean)),foot=(...n)=>$("foot").replaceChildren(...n.filter(Boolean));
 const topBar=(t,s)=>el("div","top",btn("‹","back",()=>history.back()),el("div","",el("b","",t),el("small","",s||"")));
-const ICONS={paste:"M12 5v14M5 12h14",pen:"M4 20l1-4L16.500 4.500a2 2 0 0 1 3 3L8 19zM14.500 6.500l3 3",copy:"M9 9h11v11H9zM5 15H4V4h11v1",horror:"M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z",entertainment:"M4 6h16v10h-9l-4 4v-4H4z"};
+const ICONS={paste:"M12 5v14M5 12h14",pen:"M4 20l1-4L16.500 4.500a2 2 0 0 1 3 3L8 19zM14.500 6.500l3 3",copy:"M9 9h11v11H9zM5 15H4V4h11v1",trash:"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",horror:"M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z",entertainment:"M4 6h16v10h-9l-4 4v-4H4z"};
 const icon=name=>{const n="http://www.w3.org/2000/svg",s=document.createElementNS(n,"svg"),p=document.createElementNS(n,"path");s.setAttribute("viewBox","0 0 24 24");s.setAttribute("aria-hidden","true");p.setAttribute("d",ICONS[name]||ICONS.entertainment);s.append(p);return s};
 // 配色は端末ごとに覚える。初めは明るい方
 const isDark=()=>{try{return localStorage.getItem("look")==="dark"}catch(e){return false}};
@@ -1941,7 +1943,8 @@ async function openWork(id){
   D.memo=await read(base+"memo.txt")||"";D.status=w.status||"準備中";D.posted=w.posted;say("");
 }
 let S=null; // 話が分かれた台本 {text,list,title,seconds}
-async function oldWorks(){const out=[];for(const id of workIds()){const old=await read(`projects/${id}/script.txt`);out.push({id,old,s:spoken(old||"")})}return out}
+const fetchAll=paths=>Promise.all(paths.filter(p=>tree.has(p)).map(p=>bytesOf(p).catch(()=>0))); // 先にまとめて取り寄せる。取れなかった物は、読む時にもう一度試す
+async function oldWorks(){await fetchAll(workIds().map(id=>`projects/${id}/script.txt`));const out=[];for(const id of workIds()){const old=await read(`projects/${id}/script.txt`);out.push({id,old,s:spoken(old||"")})}return out}
 const draft=(text,more={})=>({id:"",isNew:true,text,plan:null,title:"",titleBy:"auto",genre:"",genreBy:"auto",extra:[],dirty:true,status:"未保存",...more});
 async function startFrom(text,whole=false,source=""){
   text=plainNames(text);
@@ -1950,6 +1953,7 @@ async function startFrom(text,whole=false,source=""){
   say("過去の台本と比べています…");await refresh();await loadTables();
   const mine=spoken(text),all=(await oldWorks()).map(x=>({...x,same:x.s.join("")===mine.join(""),score:similarity(x.s,mine)}));
   const memoOf=t=>splitLines(t).map(tidy).filter(Boolean).join("\n");
+  await fetchAll(workIds().map(id=>`projects/${id}/memo.txt`));
   for(const id of workIds()){const m=await read(`projects/${id}/memo.txt`);if(m&&memoOf(m.split(/\n\n【(?:決めた事|ペルソナ)】\n/)[0])===memoOf(text)){await openWork(id);go("work",null,true);say("このメモから作った作品を開きました。");return}}
   if(!whole&&!source&&isRough(text)){T={mode:"write",source:text};keepT();go("tidy",null,true);say("文になっていないメモのようです。台本に整えます。");return}
   const best=all.sort((a,b)=>b.same-a.same||b.score-a.score)[0];
@@ -2002,7 +2006,7 @@ async function saveAll(list){
   say("保存しています…");
   const ids=list.map(w=>w.id);
   await commit(list.length>1?`${list.length}作品を保存`:`${list[0].title.replace(/\s/g," ")} を保存`,async()=>{
-    const files={},t=await table("brain/works.csv",WORK_COLS),known=JSON.parse(await read("library/speakers.json")||"{}");let last=Math.max(0,...[...tree.keys()].map(p=>Number((p.match(/^projects\/ep(\d+)\//)||[])[1]||0))),added=false;
+    const files={},t=await table("brain/works.csv",WORK_COLS),known=JSON.parse(await read("library/speakers.json")||"{}");let last=Math.max(0,...[...tree.keys()].map(p=>Number((p.match(/^projects\/ep(\d+)\//)||[])[1]||0)),...t.rows.map(r=>Number((r.id.match(/^ep(\d+)$/)||[])[1]||0))),added=false;
     for(const [k,o] of list.entries()){
       if(o.isNew)ids[k]="ep"+String(++last).padStart(3,"0");const id=ids[k];
       let w=t.rows.find(r=>r.id===id);
@@ -2246,6 +2250,7 @@ function workTools(r){
   tool("copy","原稿をコピー",async()=>{
     await sure();const text=await read(`projects/${r.id}/script.txt`);if(!text)throw new Error("原稿が見つかりません。");
     await copy(text,box,`「${mask(name)}」の原稿をコピーしました。`)}));
+  if(!r.posted&&r.status!=="投稿済み"){const b=tool("trash","削除",async()=>{if(await removeWork(r.id,name)){show();say(`「${mask(name)}」を削除しました。`)}});b.classList.add("rm");box.append(b)}
   return box;
 }
 async function rename(id,title){
@@ -2254,6 +2259,22 @@ async function rename(id,title){
     const t=await table("brain/works.csv",WORK_COLS),w=t.rows.find(r=>r.id===id);if(!w)throw new Error("台帳にこの作品がありません。");
     w.title=title;return{[`projects/${id}/title.txt`]:title+"\n","brain/works.csv":toCsv(t)}});
   await loadTables();if(D?.id===id)D.title=title;
+}
+// 作品を消す: projects/ID の中と、GitHubに置いた動画を消す。台帳の行は、番号を使い回さないように残す。投稿済みは消さない
+async function removeWork(id,name){
+  await sure();const run=loadRun();
+  if(run&&!run.done&&run.work===id)throw new Error("この作品は作成中です。終わるか中断してから、削除してください。");
+  if(!confirm([`「${mask(name)}」を削除しますか？`,"台本と、GitHubに置いた動画も消えます。",(tree.has(`projects/${id}/youtube.json`)||tree.has(`projects/${id}/drive.json`))&&"YouTubeやGoogleドライブに入れた物は消えません。","画面からは元に戻せません。"].filter(Boolean).join("\n\n")))return false;
+  say("削除しています…");
+  await commit(`${id} を削除`,async()=>{
+    const t=await table("brain/works.csv",WORK_COLS),w=t.rows.find(r=>r.id===id);if(w?.posted)throw new Error("投稿済みの作品は、削除できません。");
+    if(w)w.status="削除";else t.rows.push({...Object.fromEntries(WORK_COLS.map(c=>[c,""])),id,status:"削除"});
+    return{...Object.fromEntries([...tree.keys()].filter(p=>p.startsWith(`projects/${id}/`)).map(p=>[p,null])),"brain/works.csv":toCsv(t)}});
+  if(D?.id===id)D=null;if(readLeft()?.work?.id===id)dropLeft();if(P?.id===id){P=null;keepP()}if(T?.id===id){T=null;keepT()}if(run?.work===id)saveRun(null);
+  for(const d of await draftList().catch(()=>[]))if(d.work===id)await draftDrop(d.key).catch(()=>0);
+  await loadTables();
+  try{await dropWatch(id);await dropVideos((await videos()).list.filter(x=>x.work===id))}catch(e){show();say("作品は削除しました。動画は消せなかったので、設定の「データの整理」で確かめてください。");return false}
+  return true;
 }
 views.home=async()=>{
   put(logo());
@@ -2468,14 +2489,14 @@ views.batch=()=>{
       // 1本だけの時は、始まりと終わりの行が無くても、番号が違っても受け取る
       if(!got.length&&rest.length===1&&out.value.trim().length>800){const l=splitBatch(out.value);got=[{no:rest[0].no,text:l[0]?.text||plainNames(cleanReply(out.value)),done:l[0]?l[0].done:true}]}
       if(!got.length)throw new Error("「【1本目ここから】」の行が見つかりません。Geminiの返事を、全部貼り付けてください。");
-      let kept=0;for(const g of got){const x=B.items.find(y=>y.no===g.no),was=judge(x),now=judge({...x,...g});
+      let kept=0,left=0;for(const g of got){const x=B.items.find(y=>y.no===g.no),was=judge(x),now=judge({...x,...g});
         // 直した返事の方が悪ければ、前の台本を残す
         if(x.text&&x.done&&(!g.done||!x.note&&(was.state==="ok"&&now.state!=="ok"||was.state===now.state&&!(was.twin&&!now.twin)&&(now.score??0)<(was.score??0)))){kept++;continue}
-        if(x.text&&x.done&&x.text!==g.text)x.fix=(x.fix||0)+1;Object.assign(x,{text:g.text,done:g.done});delete x.note}
-      B.reply="";keepB();show();say(`${got.length}本を読み込みました。${kept?`${kept}本は、前の台本の方が良いので残しました。`:""}`)}));
+        if(x.text&&x.done&&x.text!==g.text)x.fix=(x.fix||0)+1;const still=x.text&&x.done&&g.done?unfixedNotes(notesOf(x.note||""),g.text):[];left+=still.length;Object.assign(x,{text:g.text,done:g.done});if(still.length)x.note=still.join("\n");else delete x.note}
+      B.reply="";keepB();show();say(`${got.length}本を読み込みました。${kept?`${kept}本は、前の台本の方が良いので残しました。`:""}${left?`指摘された文が、そのまま残っている所が${left}つあります。指摘の欄に残したので、直すか消してください。`:""}`)}));
   // 不合格や途中の台本も、そのまま人に見せられるようにする
   const every=()=>B.items.filter(x=>x.text).map(x=>`【${x.no}本目ここから】\n${x.text.trim()}\n【${x.no}本目ここまで】`).join("\n\n"),all=btn("","cp",()=>copy(every(),all,"台本を全部コピーしました。"));all.append(icon("copy"));all.setAttribute("aria-label","台本を全部コピー");all.title="台本を全部コピー";
-  put(el("div","hd",el("h2","","結果"),started&&all),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
+  put(el("div","hd",el("h2","","結果"),started&&all),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id&&r.status!=="削除"),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
     if(x.text)d.append(el("pre","pre",mask(x.text)));
     // 人が読んで変だと思った所は、直しに入れる。「覚える」にすると、次の話の指示文と読む役にも入る
     if(x.text&&x.done&&!x.id&&!stale){const n=el("textarea","mini"),keep=input("","checkbox");n.rows=4;n.value=x.mine||"";n.oninput=()=>{x.mine=n.value;keepB()};n.placeholder="例:\n女将が電話に出る所\n→さっき出かけたはず";keep.checked=true;const lab=el("label","check",keep,"次の話にも生かす(覚える)");
@@ -3758,7 +3779,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="a5d4448e195e";let checkedAt=0;
+const BUILD="391dae8fdc6e";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
