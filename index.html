@@ -2874,17 +2874,18 @@ function flowSound(f){
 }
 // 声を鳴らす。文ごとに、声のファイルの決まった所を鳴らす。声が鳴っている間は、画面を声に合わせる
 function flowVoice(f){
-  const a=new Audio();a.preload="auto";let ready=null,bad=false,wait=0;const has=f.clips.some(c=>c.live);
-  const load=()=>ready||=voiceUrl(told).then(u=>new Promise((ok,ng)=>{a.onloadedmetadata=()=>ok();a.onerror=()=>ng(new Error("声を読み込めませんでした。"));a.src=u})).catch(e=>{ready=null;throw e});
-  return{has,load,stop(){a.pause()},
+  const a=new Audio();a.preload="auto";let ready=null,bad=false,since=0;const has=f.clips.some(c=>c.live),fail=why=>{bad=true;say(`声を鳴らせませんでした(${why})。もう一度「再生」を押してください。直らない時は、この表示をClaudeに送ってください。`,true)};
+  const load=()=>ready||=voiceUrl(told).then(u=>new Promise((ok,ng)=>{a.onloadedmetadata=()=>ok();a.onerror=()=>ng(new Error("声を読み込めませんでした。"));a.src=u;a.load();setTimeout(ok,4000)})).catch(e=>{ready=null;throw e});
+  return{has,load,start(){bad=false;since=0},stop(){a.pause()},
     // 次に出す時刻を返す。声の頭出しが終わるまでは、前の時刻(was)で待つ
     step(t,was){
       const c=t>=f.head&&t<f.end?clipAt(f,t):null,want=c?.live?c.live.a+t-c.shown:-1;
       if(bad||want<0||want>=a.duration){if(!a.paused)a.pause();return t}
-      if(a.seeking||a.readyState<3){if(++wait>600)bad=true;return was}wait=0;
-      const off=a.currentTime-want,go=()=>a.play().catch(e=>{if(e.name!=="AbortError")bad=true});
-      if(Math.abs(off)>.3){a.currentTime=want;if(a.paused)go();return was}
-      if(a.paused){go();return t}return Math.max(was,t+off)}};
+      const off=a.currentTime-want;
+      // スマホは、再生を始めるまで中身を読み込まない。読み込みを待つ前に、まず再生を始める
+      if(a.paused){if(Math.abs(off)>.05)a.currentTime=want;a.play().catch(e=>{if(e.name!=="AbortError")fail(e.name)});return was}
+      if(a.seeking||a.readyState<3){if(!since)since=performance.now();else if(performance.now()-since>8000)fail("読み込みが終わらない");return was}since=0;
+      if(Math.abs(off)>.3){a.currentTime=want;return was}return Math.max(was,t+off)}};
 }
 let flowZoom=16,flowMute=false;
 views.flow=async()=>{
@@ -2929,14 +2930,14 @@ views.flow=async()=>{
   const tick=at=>{if(!playing)return;if(now!==screen||document.hidden){playing=false;sound.stop();speak.stop();if(now===screen)pb.textContent="▶ 再生";return}
     t=speak.step(t+Math.min(.3,(at-before)/1000),t);before=at;if(t>=f.total-.05){pause();to(0);return}
     D.at=t;if(!flowMute)sound.step(t);scroll.scrollLeft=t*px;draw();detail();requestAnimationFrame(tick)};
-  const play=async()=>{if(speak.has){pb.textContent="声を準備中…";try{await speak.load()}catch(e){say(e.message,true)}if(now!==screen||playing)return}playing=true;pb.textContent="❚❚ 止める";before=performance.now();if(!flowMute)sound.start(t);requestAnimationFrame(tick)};
+  const play=async()=>{if(speak.has){pb.textContent="声を準備中…";try{await speak.load()}catch(e){say(e.message,true)}if(now!==screen||playing)return;speak.start()}playing=true;pb.textContent="❚❚ 止める";before=performance.now();if(!flowMute)sound.start(t);requestAnimationFrame(tick)};
   document.addEventListener("visibilitychange",function gone(){if(now!==screen)return document.removeEventListener("visibilitychange",gone);if(document.hidden)pause()});
   scroll.addEventListener("pointerdown",pause);scroll.addEventListener("wheel",pause,{passive:true});
   scroll.onscroll=()=>{if(playing||now!==screen||Math.abs(scroll.scrollLeft-t*px)<2)return;t=Math.min(f.total-.01,scroll.scrollLeft/px);D.at=t;draw();detail()};
   const strip=flowStrip(f);strip.append(seek);
   // 声: まだ無い文があれば、ここで入れる
-  const lack=f.clips.filter(c=>!c.live).length,run=loadRun(),busy=run&&!run.done,mine=run?.voice&&run.work===D.id&&(busy||!run.ok),ask=lack&&!mine?btn(speak.has?"変わった文の声を入れる":"声を入れる","btn2",makeVoice):null;if(ask&&busy)ask.disabled=true;
-  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.clips.length}文)。`:"声はまだ入っていません。今は曲と効果音だけが鳴ります。"),mine&&!busy&&lack>0?btn("もう一度、声を入れる","btn2",makeVoice):ask);
+  const lack=f.clips.filter(c=>!c.live).length,run=loadRun(),busy=run&&!run.done,mine=run?.voice&&run.work===D.id&&(busy||!run.ok),ask=lack&&!mine?btn(speak.has?"変わった文の声を入れる":"VOICEVOXの声を入れる","btn2",makeVoice):null;if(ask&&busy)ask.disabled=true;
+  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.clips.length}文)。`:"VOICEVOXの声はまだ入っていません。今は曲と効果音だけが鳴ります。"),!lack&&el("p","s",`VOICEVOXの声つき(${[...new Set((told?.made?.clips||[]).map(c=>c.voice).filter(Boolean))].join("・")||"全部の文"})`),mine&&!busy&&lack>0?btn("もう一度、VOICEVOXの声を入れる","btn2",makeVoice):ask);
   put(topBar("プレビュー",mask(D.title)),el("div","player",canvas,strip,el("div","ctl",pb,mute,time)),voice,
     chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s",`帯を左右に動かすと、その時間の画面が出ます。${lack?"声がまだの所の秒数は、目安です。":""}`),info);
   done();to(t);
@@ -4006,7 +4007,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="128ba2f420c5";let checkedAt=0;
+const BUILD="8b64880e1a82";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
