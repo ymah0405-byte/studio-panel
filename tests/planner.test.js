@@ -496,7 +496,7 @@ test("台本を磨く: 語りだけをそろえ、セリフ・見出し・読点
   assert.match(X.smoothTale(r.text,{end:"dearu",sex:"男"}).text,/俺は廊下を歩いた。\nでも、\n静かだった。/);
 });
 test("台本を磨く: 淡々と気配を重ねた話は基準を超え、気持ちの言葉と種明かしの多い話は届かない",()=>{
-  const good="夜勤明けの朝、私は駅まで歩いた。\nなぜか、鳥の声が聞こえなかった。\n"+Array.from({length:12},(_,k)=>`${"上下奥前横裏"[k%6]}の廊下で、足音が多く聞こえた。\n振り返っても、誰もいなかった。\n確か、携帯の時計は夜中のままだった。\n`).join("")+"その時、すぐ後ろで音が止まった。\n目の前の扉が、少し開いていた。\n写真には、今も1人多く写っている。",
+  const good="夜勤明けの朝、私は駅まで歩いた。\nなぜか、鳥の声が聞こえなかった。\n"+Array.from({length:12},(_,k)=>`${"上下奥前横裏"[k%6]}の廊下で、足音が多く聞こえた。\n振り返っても、誰もいなかった。\n見ると、携帯の時計は夜中のままだった。\n`).join("")+"その時、すぐ後ろで音が止まった。\n目の前の扉が、少し開いていた。\n写真には、今も1人多く写っている。",
     bad="楽しい旅行だった。\n"+"恐怖で背筋が凍りついた！まるで悪夢のようだった！\n".repeat(12)+"正体は悪霊だったという。\n呪いの原因は儀式だった。\n真相は、こういうことだ。";
   const f=t=>{const r=X.decide({text:t,genre:"horror"});return[X.fearOf(r.a,r.flat),r]},[g]=f(good),[b,r]=f(bad);assert.ok(g.ok,String(g.score));assert.ok(!f(good.replace(/夜中のまま/g,"2時15分20秒"))[0].ok);assert.ok(b.score<40,String(b.score));assert.ok(b.cools.find(x=>x.key==="loud").weak);
   const s=X.polishSpots(bad,b,r.a,r.flat);assert.match(s.find(x=>x.name==="説明しすぎ").todo,/種明かし/);for(const x of s)for(const l of x.lines)assert.equal(bad.split("\n")[l.n-1],l.text);
@@ -563,7 +563,7 @@ test("貼り付け: 題名の候補は1つ目を使い、読み上げない。�
   assert.equal(X.analyze("00099_★赤い橋\n\n橋があった。\n夜だった。\n静かだった。").title,"赤い橋");
 });
 test("冷め係数: ありえない場面、露骨な怖がらせ、説明が重なるほど、掛け算で下がる",()=>{
-  const base="夜、誰もいないはずの部屋で足音がした。\n"+"廊下の扉が開いていた。\n私は2階の窓を見た。\n".repeat(14),f=e=>{const r=X.decide({text:base+e+"今も、足音は続いている。",genre:"horror"});return X.fearOf(r.a,r.flat)},rate=(x,k)=>x.cools.find(c=>c.key===k).rate;
+  const base="夜、誰もいないはずの部屋で足音がした。\n"+"廊下の扉が開いていたので、中をのぞいた。\n私は2階の窓を見た。\n".repeat(14),f=e=>{const r=X.decide({text:base+e+"今も、足音は続いている。",genre:"horror"});return X.fearOf(r.a,r.flat)},rate=(x,k)=>x.cools.find(c=>c.key===k).rate;
   const calm=f("");assert.equal(calm.rate,1);assert.equal(calm.score,calm.base);
   const wild=f("女の首が360度回転した。\n口が裂け、血が溢れた。\n強烈な光が部屋を包んだ。\n");assert.ok(rate(wild,"unreal")<0.8);assert.ok(wild.score<calm.score-10);
   const loud=f("怖い！恐怖だ！\n不気味で、ゾッとした……！\nまるで地獄のようだった。\n".repeat(2));assert.ok(rate(loud,"loud")<0.8);
@@ -654,7 +654,7 @@ test("設計の書き写し: 前提や業の文を写した所だけを見つけ
   const lot={kind:"先回り",前提:"数えれば、数は合う",業:"最後の頼みを、後回しにした",着地:"安堵"};
   assert.equal(X.leaksOf("棚を見た。\n数えれば数は合うものだと思っていた。\n最後の頼みを後回しにしたのは兄だった。",lot).length,2);
   assert.deepEqual(J(X.leaksOf("札を3回数えた。\n兄は電話に出なかった。\n棚の数が合わない。",lot)),[]);assert.deepEqual(J(X.leaksOf("数えれば、数は合う。",{...lot,着地:undefined})),[]);
-  const q=X.batchPrompt(X.drawBatch({seed:5}),10);assert.match(q,/作者だけの覚え書き/);assert.match(q,/場面は5つだけにし、1場面を700字より短くしない/);
+  const q=X.batchPrompt(X.drawBatch({seed:5}),10);assert.match(q,/作者だけの覚え書き/);assert.match(q,/場面は5つだけにし、1場面を700字くらいにする/);
 });
 test("具体的すぎる話: 細かい数字が多いと下がり、昔の話には、うろ覚えの話し方を頼む",()=>{
   const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(15)+"今も、音は続いている。",genre:"horror"});return X.fearOf(r.a,r.flat).cools.find(x=>x.key==="exact").rate};
@@ -666,6 +666,13 @@ test("物の異変ばかりの話: 点が下がり、人の気配が中心なら
   const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(15)+"今も、よく分からない。",genre:"horror"});return X.fearOf(r.a,r.flat).cools.find(x=>x.key==="thing")};
   const bad=f("箱が元の所に戻っていた。\n床が少し濡れていた。\n");assert.ok(bad.rate<0.8&&bad.weak,String(bad.rate));assert.equal(f("箱が元の所に戻っていた。\n廊下で足音がした。\n知らない女がこちらを見ていた。\n").rate,1);
   assert.ok(!/貸し倉庫|釣り堀|コインランドリー|元の場所に戻/.test(JSON.stringify(X.DRAW)));assert.match(X.batchPrompt(X.drawBatch({seed:5}),10),/怖さの中心は、人にする/);
+});
+test("景色を並べた断片の話: 物の多さ、今の事のような文、ぶつ切り、「確か」のくり返しで下がる",()=>{
+  const c=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t+"今も、音は続いている。",genre:"horror"});return Object.fromEntries(X.fearOf(r.a,r.flat).cools.map(x=>[x.key,x.rate]))};
+  const things=["長靴","灯籠","湯呑み","箱","時計","看板","帳簿","傘","人形","椅子","タオル","水筒","箒","ラジオ","財布","名札","灰皿","鞄","電球","襖"],bad=c(things.map(w=>`確か、${w}がある。\n隅で揺れている。\n`).join("")),good=c("夜中に足音がしたので、廊下へ出てみた。\n知らない女が立っていたけど、何も言わなかったと思う。\n".repeat(18));
+  for(const k of ["clutter","now","vague","chop"]){assert.ok(bad[k]<0.9,`${k} ${bad[k]}`);assert.equal(good[k],1,k)}
+  const lot={着地:"安堵",前提:"親切は、良い事になって返ってくる",業:"皆のためと言って、断れない一人に押しつけた",kind:"先回り"};
+  assert.equal(X.leaksOf("1つ目の気配は、階段の下だった。",lot).length,1);assert.equal(X.leaksOf("皆のためと言って、荷を運んだ。\n断れない人だった。",lot).length,1);assert.equal(X.leaksOf("2つ目の角を曲がった。\n兄は黙って荷を運んだ。",lot).length,0);
 });
 // 決まりが増えすぎると、Geminiはどれも守らなくなる。足す時は、ほかを減らすか、採点の方で見つける
 test("指示文の長さ: 台本を除いて、字数と決まりの数に上限がある",()=>{
