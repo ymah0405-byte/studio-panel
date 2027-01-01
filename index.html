@@ -1643,7 +1643,7 @@ async function api(path,opt={}){
   catch(x){const e=new Error("通信できませんでした。電波を確かめて、もう一度試してください。");e.offline=true;throw e}
   if(!r.ok){const why={401:"鍵が違うか期限切れです。",403:"鍵の権限が足りないか、回数制限です。",404:"対象が見つかりません。リポジトリ名と鍵の権限を確認してください。"}[r.status]||"GitHubでエラーになりました。";
     const e=new Error(`${why} (${r.status})`);e.status=r.status;throw e}
-  return r.status===204?true:raw?r.arrayBuffer():r.json();
+  return r.status===204||r.status===202?true:raw?r.arrayBuffer():r.json();
 }
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s)};
 const unb64=c=>Uint8Array.from(atob(c.replace(/\n/g,"")),x=>x.charCodeAt(0));
@@ -2137,7 +2137,8 @@ async function checkRun(){
   if(!run.wf)noteRun(run);const r=await api("actions/runs/"+run.id);run.url=r.html_url;
   const jobs=(await api(`actions/runs/${run.id}/jobs`)).jobs||[],steps=jobs.flatMap(j=>j.steps||[]);
   run.steps=steps.filter(s=>s.started_at&&s.status!=="queued"&&s.status!=="pending").map(s=>({name:s.name,at:Date.parse(s.started_at),...(s.completed_at?{end:Date.parse(s.completed_at)}:{}),...(s.conclusion==="skipped"?{skip:true}:{})}));
-  if(r.status==="completed"){run.done=true;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
+  {const now=loadRun();if(now?.stop&&now.after===run.after&&now.wf===run.wf){run.stop=true;delete run.next}} // 確かめている間に、中断が押されていた時
+  if(r.status==="completed"){run.done=true;run.cut=r.conclusion==="cancelled";if(run.cut)delete run.next;run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
     const rate=run.ok&&run.kind?rateOf(run):0;if(rate)try{localStorage.setItem(rateKey,JSON.stringify({...rates(),[run.kind]:rate}))}catch(e){}}
   if(run.done){await refresh();await loadTables();if(run.ok&&run.wf==="stock"&&run.work)await takeStock(run);if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}
   // 画像が終わったら、続けて動画を作る。ほかの画面が先に始めていたら、二重には作らない
@@ -2148,6 +2149,17 @@ async function checkRun(){
   saveRun(run);
   return run;
 }
+// 途中で止める。YouTubeへ入れている間は出さない(入った記録が残らず、二重に入れる元になる)
+const canStop=run=>run.wf!=="youtube"&&!run.stop;
+async function stopRun(run){
+  if(!confirm(run.wf==="stock"?"画像を探すのを中断しますか？":run.wf==="drive"?"接続の確認を中断しますか？":"動画の作成を中断しますか？\n途中まで作った分は残りません。台本や画像は消えません。"))return;
+  const same=x=>x&&x.after===run.after&&x.wf===run.wf;let now=loadRun();if(!same(now))return show();
+  if(!now.done&&!now.id)now=await checkRun();
+  if(!same(now)||now.done){show();return say("もう終わっていました。")}
+  if(!now.id)throw new Error("まだ順番を待っています。少し待ってから、もう一度押してください。");
+  try{await api(`actions/runs/${now.id}/cancel`,{method:"POST"})}catch(e){if(e.status!==409)throw e;show();return say("もう終わる所でした。")}
+  now=loadRun();if(!same(now))return show();if(!now.done){now.stop=true;delete now.next;saveRun(now)}show();say("中断しています。止まるまで、少しかかります。");
+}
 const screenName=()=>history.state?.name||"home";
 function runCard(only){
   const box=el("div");let paint=()=>0,top=0;
@@ -2155,17 +2167,17 @@ function runCard(only){
   const meter=run=>{
     const bar=el("progress"),num=el("b","pct"),label=el("p"),note=el("p","s"),of=el("small");bar.max=100;bar.setAttribute("aria-label","進み具合");
     if(!run.seconds&&D?.id===run.work)run={...run,seconds:D.r.seconds};
-    paint=()=>{const now=Date.now(),g=progressOf(run,now),min=Math.floor((now-run.at)/60000);top=Math.max(top,g.pct);bar.value=top;num.textContent=top+"%";label.textContent=g.label;of.textContent=g.part?`${g.of}つの工程の${g.part}つ目`:"";
-      note.textContent=(g.late?"いつもより時間がかかっています。このまま待ってください。":g.left<60?"もうすぐ終わります":`あと約${Math.ceil(g.left/60)}分(目安)`)+`・${min?min+"分":"1分未満"}経過`};
-    paint();return el("div","meter",el("div","hd",el("div","",label,of),num),bar,note,el("p","s","画面を閉じても、作業は続きます。"));
+    paint=()=>{const now=Date.now(),g=progressOf(run,now),min=Math.floor((now-run.at)/60000);top=Math.max(top,g.pct);bar.value=top;num.textContent=top+"%";label.textContent=run.stop?"中断しています":g.label;of.textContent=g.part?`${g.of}つの工程の${g.part}つ目`:"";
+      note.textContent=run.stop?"止まるまで、少しかかります。":(g.late?"いつもより時間がかかっています。このまま待ってください。":g.left<60?"もうすぐ終わります":`あと約${Math.ceil(g.left/60)}分(目安)`)+`・${min?min+"分":"1分未満"}経過`};
+    paint();return el("div","meter",el("div","hd",el("div","",label,of),num),bar,note,!run.stop&&el("p","s","画面を閉じても、作業は続きます。"),canStop(run)&&btn("中断する","link del",()=>stopRun(run)));
   };
   const draw=run=>{
     paint=()=>0;box.replaceChildren();if(!run||only&&run.work!==only)return;
     const yt=run.wf==="youtube",gd=run.wf==="drive",px=run.wf==="stock",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt||gd||px?"結果の画面を開く":run.done&&run.ok&&!hasWatch()?"結果の画面を開く(動画はここから保存)":run.done&&!run.ok?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
-    const head=px?run.work?run.done?run.ok?run.stock?.ok?`「${run.title}」に画像を${run.stock.ok}枚追加しました`:`「${run.title}」に合う画像は見つかりませんでした`:`「${run.title}」の画像を追加できませんでした`:`「${run.title}」の画像を探しています`:run.done?run.ok?"Pixabayにつながりました":"Pixabayにつながりません":"Pixabayの接続を確かめています":gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
+    const head=run.cut?run.wf==="drive"?"Googleドライブの確認を中断しました":`「${run.title}」を中断しました`:px?run.work?run.done?run.ok?run.stock?.ok?`「${run.title}」に画像を${run.stock.ok}枚追加しました`:`「${run.title}」に合う画像は見つかりませんでした`:`「${run.title}」の画像を追加できませんでした`:`「${run.title}」の画像を探しています`:run.done?run.ok?"Pixabayにつながりました":"Pixabayにつながりません":"Pixabayの接続を確かめています":gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
       run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
     const next=px?run.work?[run.stock?.ok?"人の顔やロゴが写っていないか、場面に合うかを、必ず目で確かめてください。":"Gemini用の指示文で作るか、探す言葉を変えてください。",run.stock&&run.stock.ok<run.stock.all&&run.stock.ok?`${run.stock.all-run.stock.ok}場面は入りませんでした(${run.stock.notes.join("、")})。`:""].join(""):"鍵は使えます。":gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。"+(run.pics?`画像${run.pics}枚は自動で選びました。人の顔やロゴが写っていないか、場面に合うかも確かめてください。`:""),
-      why=px||gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
+      why=run.cut?run.wf==="youtube"?"YouTubeに入ったかどうかを、YouTube Studioで確かめてから、もう一度押してください。":"台本や画像は残っています。いつでも、もう一度始められます。":px||gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
     box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
       run.done?el("p","s",run.ok?next:why):meter(run),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.wf==="stock"&&run.work&&screenName()!=="images"&&btn("画像を確かめる ›","btn2",async()=>{if(D?.id!==run.work)await openWork(run.work);go("images")}),run.done&&run.ok&&run.work&&!run.wf&&hasWatch()&&screenName()!=="work"&&btn("▶ 動画を見る","btn",async()=>{if(D?.id!==run.work)await openWork(run.work);go("work")}),run.done&&run.ok&&run.work&&run.wf!=="stock"&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
   };
@@ -3723,7 +3735,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="b6473637181b";let checkedAt=0;
+const BUILD="0bf81ee500bf";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
