@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -697,6 +697,15 @@ test("直した後に残った指摘: 写した文がそのままなら残し、
   const notes=["「座布団が少しずれていた」 →よくある事","「初めて来た旅館だった」と「去年も同じ部屋に泊まった」 →食い違う","女将が電話に出る所 →おかしい","「靴」 →短すぎて確かめられない"];
   assert.deepEqual(J(X.unfixedNotes(notes,"座布団が少し\nずれていた。初めて来た旅館だった。靴。")),[notes[0]]);
   assert.deepEqual(J(X.unfixedNotes(notes,"初めて来た旅館だった。去年も同じ部屋に泊まった。")),[notes[1]]);
+});
+test("空いている所にだけ素材を入れ、足りない物を挙げる",()=>{
+  const img={...ok,type:"image",id:"IMG001",tags:"旅館;怖い",name:"旅館の部屋"},text="## 冒頭\n旅館に着いた。\nコンコンと、戸を叩く音が聞こえた。\n## 学校\n学校の廊下を歩いた。\n",base=X.decide({text,genre:"horror",rows:[]}).plan;
+  const none=X.fillPlan({plan:base,text,rows:[],genre:"horror"});
+  assert.equal(none.filled,0);assert.equal(none.gaps.images.length,2);assert.equal(none.gaps.sounds.length,1);assert.ok(none.gaps.music.length>=1);
+  const got=X.fillPlan({plan:base,text,rows:[img],genre:"horror"});
+  assert.equal(got.plan.scenes[0].image.value,"IMG001");assert.equal(got.filled,1);assert.equal(got.gaps.images.length,1);assert.equal(base.scenes[0].image,undefined,"元の設計書は変えない");
+  const mine={...base,scenes:[{...base.scenes[0],image:{value:"IMG009",by:"manual"}},base.scenes[1]]};
+  assert.equal(X.fillPlan({plan:mine,text,rows:[img,{...img,id:"IMG009",name:"別",tags:"海"}],genre:"horror"}).plan.scenes[0].image.value,"IMG009");
 });
 test("不自然な会話と、考えすぎ: 食い違うセリフと夫婦の呼び方を見つけ、いちいち打ち消す話は下がる",()=>{
   assert.equal(X.oddTalk("叔父が、横から口を出した。\n男：「叔母さんは何も知らない」\n女：「昨日も会ったのに、久しぶりねえ」").length,2);
