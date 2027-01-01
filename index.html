@@ -268,6 +268,16 @@ function episodes(text){
   return list.length>1&&list.every(e=>analyze(e.text).form==="dialogue")?list:[];
 }
 // 登録の無い話者に、声と色を仮に決める
+// 声の調子。速さ、高さ(0が標準)、抑揚(1が標準)。key は、聞き比べる音(library/tone/)の名前にも使う
+const VOICE_TONES=[{key:"plain",name:"標準",rate:.9,pitch:0,into:1},{key:"low",name:"低め",rate:.88,pitch:-.04,into:1.1},{key:"deep",name:"とても低い",rate:.85,pitch:-.07,into:1.1}];
+const toneOf=t=>({rate:Number(t?.voice_rate??1),pitch:Number(t?.voice_pitch??0),into:Number(t?.voice_intonation??1),act:!!t?.voice_acting}),toneName=t=>{const x=toneOf(t);return VOICE_TONES.find(q=>["rate","pitch","into"].every(k=>near(q[k],x[k])))?.name||"自分で調整"};
+// テーマの声の調子だけを書き換える。ほかの行の書き方は変えない
+function withTone(text,{rate,pitch,into}){
+  const n=v=>String(Math.round(v*100)/100),out=text.replace(/^[ \t]*"voice_(?:pitch|intonation)":[^\n]*\n/gm,"").replace(/^([ \t]*)"voice_rate":[^\n]*\n/m,(m,s)=>`${s}"voice_rate": ${n(rate)},\n${s}"voice_pitch": ${n(pitch)},\n${s}"voice_intonation": ${n(into)},\n`);
+  const x=toneOf(JSON.parse(out));if(!near(x.rate,Number(n(rate)))||!near(x.pitch,Number(n(pitch)))||!near(x.into,Number(n(into))))throw new Error("声の調子を書き込めませんでした。");return out;
+}
+// VOICEVOXの、キャラクターごとの話し方(標準のほか)
+const VOICE_STYLES={"四国めたん":["ささやき","ヒソヒソ","ツンツン","あまあま","セクシー"],"ずんだもん":["ささやき","ヒソヒソ","ヘロヘロ","なみだめ","ツンツン","あまあま","セクシー"],"波音リツ":["クイーン"],"玄野武宏":["悲しみ","ツンギレ","喜び"],"白上虎太郎":["びくびく","おこ","わーい","びえーん"],"青山龍星":["しっとり","囁き","かなしみ","不機嫌","熱血","喜び"],"九州そら":["ささやき","ツンツン","あまあま","セクシー"]};
 const VOICES=["四国めたん","ずんだもん","春日部つむぎ","雨晴はう","波音リツ","玄野武宏","白上虎太郎","青山龍星","冥鳴ひまり","九州そら","剣崎雌雄"];
 const NICK={めたん:"四国めたん",つむぎ:"春日部つむぎ",はう:"雨晴はう",リツ:"波音リツ",龍星:"青山龍星",ひまり:"冥鳴ひまり",そら:"九州そら"};
 function newSpeaker(name,taken){
@@ -1401,11 +1411,12 @@ function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0,heard}={}){
 }
 // 作ってある声(voice.json)を、今の台本の文に当てる。文、声、速さ、読み方のどれかが変わった文は null(声を入れ直す所)
 const kata=t=>String(t||"").replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
-function heardOf(made,clips,plan,{voiceOf=()=>"",rate,readings=[]}={}){
+const near=(a,b)=>Math.abs(Number(a)-b)<.001;
+function heardOf(made,clips,plan,{voiceOf=()=>"",rate,pitch=0,into=1,act=false,readings=[]}={}){
   const all=new Map(),now=new Map(readings.map(r=>[r.word,kata(r.reading)])),was=new Map(Object.entries(made?.readings||{})),moved=[...new Set([...now.keys(),...was.keys()])].filter(w=>now.get(w)!==kata(was.get(w)));
   for(const x of made?.clips||[]){const k=x.text+"\n"+x.role;if(!all.has(k))all.set(k,[]);all.get(k).push(x)}
   return clips.map(c=>{const role=roleOfClip(c,plan),list=all.get(c.text+"\n"+role);if(!list||moved.some(w=>c.text.includes(w)))return null;
-    const x=list.length>1?list.shift():list[0],v=voiceOf(role)||{};return(v.voice||"")===x.voice&&Math.abs(Number(v.rate||rate)-x.rate)<.001?{a:x.at,sec:x.sec}:null});
+    const x=list.length>1?list.shift():list[0],v=voiceOf(role)||{};return(v.voice||"")===x.voice&&near(v.rate||rate,x.rate)&&(plan.form==="dialogue"||near(pitch,x.pitch??0)&&near(into,x.into??1)&&act===!!x.act&&(v.style||"")===(x.style||""))?{a:x.at,sec:x.sec}:null});
 }
 // その文を読む役(studio.py の voice_role と同じ)。空なら、ジャンルの声
 const roleOfClip=(c,plan)=>plan.form==="dialogue"?c.who:c.voice==="男"||c.voice==="女"?c.voice+"のセリフ":plan.narrator?.value?`語り(${plan.narrator.value})`:"";
@@ -2230,7 +2241,7 @@ async function loadVoice(id){
 }
 const dropVoice=()=>{if(told?.url)URL.revokeObjectURL(told.url);told=null};
 const voiceUrl=async v=>v.url||=URL.createObjectURL(new Blob([await api("git/blobs/"+v.sha,{raw:true})],{type:"audio/mp4"}));
-const heardNow=()=>{const made=D?.id&&told?.id===D.id&&told.made;if(!made)return;const cast=isTalk()?castOf(D.plan):voiceRoles;return clips=>heardOf(made,clips,D.plan,{voiceOf:n=>cast[n],rate:themeOf(D.genre).voice_rate,readings:readings.rows})};
+const heardNow=()=>{const made=D?.id&&told?.id===D.id&&told.made;if(!made)return;const cast=isTalk()?castOf(D.plan):voiceRoles;return clips=>heardOf(made,clips,D.plan,{voiceOf:n=>cast[n],...toneOf(themeOf(D.genre)),readings:readings.rows})};
 const dropWatch=async id=>{if(!hasWatch())return;try{await api("git/refs/heads/watch/"+id,{method:"DELETE"})}catch(e){if(e.status!==404&&e.status!==422)throw e}};
 let film={}; // 読み込んだ動画は1本だけ覚える
 async function filmUrl(x){
@@ -2706,6 +2717,7 @@ views.voices=()=>{
   const who=D.plan.narrator,used=rolesNow(),lines=D.r.a.lines.map((l,i)=>[i+1,l]).filter(([n])=>isBody(D.r.a.lines,D.r.flat,n));
   put(topBar("声",mask(D.title)),el("p","s","語り手"),chips([["","ジャンルの声"],["男","男性"],["女","女性"]],who?.value||"",v=>{D.plan.narrator=manual(v);touch();show()}),
     isManual(who)&&btn("自動に戻す","link",()=>{delete D.plan.narrator;redo();touch();show()}));
+  put(el("div","list",toneRow(D.genre)));
   if(used.length)put(el("p","s","使う声"),el("div","list",used.map(roleRow)));
   put(btn("男女の声を分けてもらう(Gemini) ›","link",async()=>{if(D.posted)throw new Error("投稿済みの作品は、台本を変えられません。");if(D.typing!==undefined)throw new Error("直しかけの台本があります。先に「台本を直す」で反映してください。");if(D.isNew||D.dirty)await save();T={mode:"mark",source:D.text,id:D.id||"",who:who?.value||""};keepT();go("tidy")}));
   const box=el("div"),row1=([n,l])=>{
@@ -2715,13 +2727,31 @@ views.voices=()=>{
   if(talkLines.length<lines.length){const more=btn("語りの行も全部見る","link",()=>{fill(true);more.remove()});put(more)}
   foot(btn("これでよい","btn",()=>history.back()));
 };
-const roleRow=n=>{const x=voiceRoles[n]||{voice:"未登録"};return row("",n,"",()=>go("role",n),`声: ${x.voice}${x.checked?"":"・条件が未確認"}`)};
+const roleRow=n=>{const x=voiceRoles[n]||{voice:"未登録"};return row("",n,"",()=>go("role",n),`声: ${x.voice}${x.style?`(${x.style})`:""}${x.checked?"":"・条件が未確認"}`)};
 views.role=n=>{
   const x=voiceRoles[n];if(!x)return go("home",null,true);
-  const voice=select([...new Set([x.voice,...VOICES])].map(v=>[v,v]),x.voice),day=input(x.checked||"","date"),link=termsLink("https://voicevox.hiroshiba.jp/","VOICEVOXの公式サイトで条件を見る");voice.onchange=()=>{day.value=voice.value===x.voice?x.checked||"":""};
-  put(topBar(n,"語りの台本で使う声。全部の作品に共通です"),field("声(VOICEVOX)",voice),field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
-  foot(btn("保存","btn",async()=>{const v={voice:voice.value,checked:day.value};say("保存しています…");let all;
+  const voice=select([...new Set([x.voice,...VOICES])].map(v=>[v,v]),x.voice),day=input(x.checked||"","date"),link=termsLink("https://voicevox.hiroshiba.jp/","VOICEVOXの公式サイトで条件を見る");style=el("select"),styleBox=field("話し方",style),styles=now=>{style.replaceChildren(...["",...(VOICE_STYLES[voice.value]||[])].map(v=>{const o=el("option","",v||"標準");o.value=v;return o}));style.value=now;styleBox.hidden=!VOICE_STYLES[voice.value]};styles(x.style||"");
+  voice.onchange=()=>{day.value=voice.value===x.voice?x.checked||"":"";styles(voice.value===x.voice?x.style||"":"")};
+  put(topBar(n,"語りの台本で使う声。全部の作品に共通です"),field("声(VOICEVOX)",voice),styleBox,field("声の利用条件を確認した日",day),link,el("p","s","確認日が空の間は、試作だけに使えます。"));
+  foot(btn("保存","btn",async()=>{const v={voice:voice.value,...(style.value?{style:style.value}:{}),checked:day.value};say("保存しています…");let all;
     await commit(`声「${n}」の登録を変更`,async()=>{all=JSON.parse(await read("library/voices.json")||"{}");all[n]=v;return{"library/voices.json":JSON.stringify(all,null,1)+"\n"}});voiceRoles=all;history.back();say("保存しました。")}));
+};
+// ---- 画面: 声の調子(朗読のジャンルごと) ----
+const toneRow=g=>row("声の調子",toneName(themes[g]),"",()=>go("tone",g),"明るさ、高さ、速さ。このジャンルの朗読に共通です");
+views.tone=g=>{
+  if(!themes[g])return go("home",null,true);
+  const now=toneOf(themes[g]),v={...now},box=el("div"),path=k=>`library/tone/${k}.m4a`,named=()=>toneName({voice_rate:v.rate,voice_pitch:v.pitch,voice_intonation:v.into});let open=false;
+  const draw=()=>{
+    const pick=chips(VOICE_TONES.map(t=>[t.name,t.name]),named(),n=>{const{rate,pitch,into}=VOICE_TONES.find(t=>t.name===n);Object.assign(v,{rate,pitch,into});draw()}),hear=el("div"),
+      listen=()=>{[...pick.children].forEach((b,n)=>b.classList.toggle("on",VOICE_TONES[n].name===named()));const t=VOICE_TONES.find(t=>t.name===named());
+        if(!t||!tree.has(path(t.key)))return hear.replaceChildren(el("p","s","この調子の見本はありません。保存して、プレビューで声を入れると聞けます。"));
+        const a=el("audio");a.controls=true;a.preload="metadata";a.setAttribute("aria-label",`「${t.name}」の見本`);fileUrl(path(t.key),"audio/mp4").then(u=>a.src=u).catch(e=>say(e.message,true));hear.replaceChildren(el("p","s",`「${t.name}」の見本。語りの男性、語りの女性、女性のセリフの順に鳴ります`),a)},
+      bar=(name,k,lo,hi,step,sub)=>{const i=input("","range"),out=el("b","",sub(v[k]));Object.assign(i,{min:lo,max:hi,step});i.value=v[k];i.oninput=()=>{v[k]=Number(i.value);out.textContent=sub(v[k])};i.onchange=listen;i.setAttribute("aria-label",name);return field(el("span","",name+": ",out),i)},
+      more=el("details","card",el("summary","","細かく調整する"),bar("高さ","pitch",-.15,.05,.01,x=>{const n=Math.round(x*100);return n<0?`${-n} 下げる`:n?`${n} 上げる`:"標準"}),bar("抑揚","into",0,1.2,.05,x=>Math.round(x*100)+"%"),bar("速さ","rate",.6,1.2,.01,x=>x.toFixed(2)+"倍"));
+    more.open=open;more.ontoggle=()=>open=more.open;listen();box.replaceChildren(pick,hear,more)};
+  put(topBar("声の調子",genreName(g)),el("p","s","右へ行くほど、低く、ゆっくりした声になります。このジャンルの朗読すべてに効きます。"),box);draw();
+  foot(btn("保存","btn",async()=>{if(["rate","pitch","into"].every(k=>near(v[k],now[k])))return history.back();say("保存しています…");let text;const p=`themes/${g}/theme.json`;
+    await commit("声の調子を変更",async()=>({[p]:text=withTone(await read(p),v)}));themes[g]=JSON.parse(text);history.back();say("保存しました。プレビューで声を入れ直すと、新しい声になります。")}));
 };
 // ---- 画面: NGの言い換え ----
 views.fixes=()=>{
@@ -2938,7 +2968,7 @@ views.flow=async()=>{
   const strip=flowStrip(f);strip.append(seek);
   // 声: まだ無い文があれば、ここで入れる
   const lack=f.clips.filter(c=>!c.live).length,run=loadRun(),busy=run&&!run.done,mine=run?.voice&&run.work===D.id&&(busy||!run.ok),ask=lack&&!mine?btn(speak.has?"変わった文の声を入れる":"VOICEVOXの声を入れる","btn2",makeVoice):null;if(ask&&busy)ask.disabled=true;
-  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.clips.length}文)。`:"VOICEVOXの声はまだ入っていません。今は曲と効果音だけが鳴ります。"),!lack&&el("p","s",`VOICEVOXの声つき(${[...new Set((told?.made?.clips||[]).map(c=>c.voice).filter(Boolean))].join("・")||"全部の文"})`),mine&&!busy&&lack>0?btn("もう一度、VOICEVOXの声を入れる","btn2",makeVoice):ask);
+  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.clips.length}文)。`:"VOICEVOXの声はまだ入っていません。今は曲と効果音だけが鳴ります。"),!lack&&el("p","s",`VOICEVOXの声つき(${[...new Set((told?.made?.clips||[]).map(c=>c.voice).filter(Boolean))].join("・")||"全部の文"})`),mine&&!busy&&lack>0?btn("もう一度、VOICEVOXの声を入れる","btn2",makeVoice):ask,!f.talk&&btn(`声の調子を変える(今: ${toneName(themeOf(D.genre))}) ›`,"link",()=>{pause();go("tone",D.genre)}));
   flowPlaying=()=>playing&&now===screen;
   put(topBar("プレビュー",mask(D.title)),el("div","player",canvas,strip,el("div","ctl",pb,mute,time)),voice,
     chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s",`帯を左右に動かすと、その時間の画面が出ます。${lack?"声がまだの所の秒数は、目安です。":""}`),info);
@@ -3851,7 +3881,7 @@ views.settings=()=>{
   const alone=Object.keys(themes).filter(g=>genreAt(g)===99);
   if(alone.length)put(el("p","s","チャンネルが無いジャンル"),el("div","list",alone.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))));
   put(el("p","s","掛け合いのキャラ"),speakerList());
-  if(Object.keys(voiceRoles).length)put(el("p","s","朗読の声(ホラーなど、語りの台本用)"),el("div","list",Object.keys(voiceRoles).map(roleRow)));
+  if(Object.keys(voiceRoles).length)put(el("p","s","朗読の声(ホラーなど、語りの台本用)"),el("div","list",themes.horror&&toneRow("horror"),Object.keys(voiceRoles).map(roleRow)));
   put(el("p","s","言葉の直し方"),el("div","list",row("","タグの言い換え","",()=>go("alias"),"例: 宿 → 旅館"),row("","声の読み方","",()=>go("readings",{all:true}),"例: 村の社 → むらのやしろ"),row("","NGの言い換え","",()=>go("softs"),"例: ○体 → 亡骸")),
     el("p","s","データ"),el("div","list",row("","データの整理","",()=>go("data"),"動画の置き場の使用量、いらない動画の削除"),hasStock()&&row("","無料画像の自動追加","",()=>go("stock"),stockOk()?"Pixabayの接続、探す言葉の表":"先に、規約の確認が必要です"),row("","今ある画像を台帳に入れる","",importImages,"作品フォルダと共通の画像が対象")));
 };
@@ -4010,7 +4040,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="38b90b623c67",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="f4d4429eece3",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
