@@ -1571,10 +1571,12 @@ function thumbLines(title){
   const at=spots.sort((a,b)=>a.s-b.s)[0]?.i;
   return at?[c.slice(0,at).join(""),c.slice(at).join("")]:[t,""];
 }
+// どの画像もそろえる描き方。背景の指示文では themes の image_prompt に同じ文を置く(直す時は両方)
+const ART_STYLE=["画風: 日本のアニメ・漫画風の2Dイラスト。写真や3DCGの質感にしない。", "線: 濃い紺か黒の細い線で輪郭をはっきり描き、外側の輪郭は少し太くする。", "塗り: 平らな色に、境目のはっきりした影を2段と、淡いぼかしを重ねる。髪、水、金属には細い筋の光を入れる。", "光と色: 主な光は1つ。明暗の差を大きくし、影は青や紫に寄せる。輪郭に光の縁を入れ、差し色は1〜2色に絞る。", "奥行き: 手前は暗い影絵、遠くは淡くかすませる。空、雲、星、もやまで細かく描き込む。"];
 const THUMB_STYLES={
-  horror:[["brush","赤い筆文字",["文字は、筆で荒く書いた赤い文字。かすれとひび割れを入れ、黒く太い縁と、赤いにじんだ光を付ける。","背景は白黒に近い暗い写真風で、ざらついた質感。色は赤、黒、灰色だけ。"]],
+  horror:[["brush","赤い筆文字",["文字は、筆で荒く書いた赤い文字。かすれとひび割れを入れ、黒く太い縁と、赤いにじんだ光を付ける。","背景は白黒に近い暗い色合いで、ざらついた質感。色は赤、黒、灰色だけ。"]],
     ["noise","映像の乱れ",["文字は太い明朝体。黒い文字に赤い縁を付け、少しだけ荒らす。","背景は暗く、古い映像のような横線のノイズと、赤と青緑の色ずれを入れる。"]],
-    ["fill","文字で埋める",["文字は、手書きの乱れた赤い文字に黒い太い縁。同じ言葉を大きさと傾きを変えて何度も重ね、画面からはみ出すほど埋める。","ただし、2行の言葉は1か所だけ特に大きく、はっきり読めるように書く。背景は白黒の粗い写真風。"]]],
+    ["fill","文字で埋める",["文字は、手書きの乱れた赤い文字に黒い太い縁。同じ言葉を大きさと傾きを変えて何度も重ね、画面からはみ出すほど埋める。","ただし、2行の言葉は1か所だけ特に大きく、はっきり読めるように書く。背景は白黒で、ざらつかせる。"]]],
   entertainment:[["pop","明るい太文字",["文字は、丸みのある太いゴシック体。白か黄色の文字に、濃い色の太い縁と影を付ける。","背景は明るいイラスト風。色は3色くらいに絞る。"]],
     ["news","大事件ふう",["文字は、角ばった極太のゴシック体。黄色と白の文字に黒い太い縁を付け、少し傾ける。","背景は、中心から広がる集中線を入れた明るいイラスト風。"]]]
 };
@@ -1594,7 +1596,7 @@ function thumbPrompt({lines,style,subject,time,genre,portrait,talk}){
   const words=lines.map(t=>mask(t.trim())).filter(Boolean),size=portrait?"9:16の縦長":"16:9の横長",look=(THUMB_STYLES[genre]||THUMB_STYLES.horror).find(x=>x[0]===style)||(THUMB_STYLES[genre]||THUMB_STYLES.horror)[0];
   return[`YouTubeのサムネイル画像を、${size}で1枚作ってください。スマートフォンの小さい表示でも、一目で読めるようにします。`,"",
     ...(words.length?["入れる文字(一字も変えない。足さない。省かない):",...words.map((t,i)=>`${i+1}行目: 「${t}」`),words.length>1?"2行目を一番大きく、1行目はその半分くらいの大きさにする。":"画面の幅いっぱいに、大きく書く。",words.some(t=>t.includes("○"))?"「○」は伏せ字なので、元の字に戻さず「○」のまま書く。":false]:["文字は入れない。"]),"",
-    "絵:",`- 主役: ${subject}`,!!time&&`- 時間: ${time}`,`- 文字と主役は重ねず、${portrait?"上下":"左右"}に分ける。`,"","見た目:",...look[2].map(t=>"- "+t),"","守ること:",
+    "絵:",`- 主役: ${subject}`,!!time&&`- 時間: ${time}`,`- 文字と主役は重ねず、${portrait?"上下":"左右"}に分ける。`,"","描き方:",...ART_STYLE.map(t=>"- "+t),"","見た目:",...look[2].map(t=>"- "+t),"","守ること:",
     "- 右下の隅は動画の長さが表示されるので、文字を置かない。",
     genre==="horror"?"- 血、傷、遺体、骸骨は描かない。怖い物の正体は見せない。":false,
     talk?"- 人物とキャラクターは描かない。":false,"- 実在の人物、作品のキャラクター、商品、店、施設に似せない。ロゴと、指定した以外の文字は入れない。"].filter(x=>x!==false).join("\n");
@@ -3597,9 +3599,18 @@ async function scanGaps(){
     const plan=JSON.parse(await read(planOf(id))),text=await read(`projects/${id}/script.txt`),w=works.rows.find(r=>r.id===id)||{};
     if(plan.script_sha!==await sha256(await bytesOf(`projects/${id}/script.txt`)))continue;
     const genre=(await read(`projects/${id}/theme.txt`)||"").trim()||w.genre||"horror";
-    out.push({id,genre,title:w.title||id,...fillPlan({plan,text,rows,genre,veil,hasFile:n=>!!(fileFor(id,n)||rootFile(n))})});
+    const got=fillPlan({plan,text,rows,genre,veil,hasFile:n=>!!(fileFor(id,n)||rootFile(n))});
+    out.push({id,genre,title:w.title||id,...got,prompts:gapPrompts(got.plan,text,genre,got.gaps.images)});
   }
   return out.reverse();
+}
+// 足りない画像の、Gemini用の指示文。作品の画面の指示文と同じ作り方。戻り値は、足りない場面の順
+function gapPrompts(plan,text,genre,images){
+  if(!images.length)return[];
+  const a=analyze(text),flat=Object.fromEntries(Object.entries(plan.roles||{}).map(([n,x])=>[n,x.value])),talk=plan.form==="dialogue";a.lines=a.lines.map(l=>veil(l,genre));
+  const scenes=plan.scenes.map((s,k)=>({...s,body:a.lines.map((l,i)=>i+1).filter(n=>n>=s.line&&n<(plan.scenes[k+1]?.line??Infinity)&&isBody(a.lines,flat,n))}));
+  const o={theme:themeOf(genre),portrait:plan.orientation?.value==="portrait",talk},all=imageScenes(a,scenes,talk).map(x=>({...x,...imagePrompt(x,o)}));
+  return images.map(g=>all.find(p=>p.line===g.line));
 }
 // 空いている所に入る素材があれば、作品に入れて保存する。戻り値は、入れた数
 async function reflect(){
@@ -3619,11 +3630,17 @@ views.gaps=async()=>{
   if(ready)put(el("div","card warnb",el("b","",`登録済みの素材で埋まる所が${ready}か所あります`),btn("作品に入れる","btn",async()=>{say("作品に入れています…");const n=await reflect();show();say(`${n}か所に入れました。`)})));
   const jump=(id,arg)=>async()=>{await openWork(id);gapJump=true;const a=arg();if(a)go("asset",a)};
   const group=(head,items)=>{if(!items.length)return;put(el("h2","",`${head} ${items.length}件`),el("div","list",items.map(([name,sub,fn])=>{const r=row("",name,"",fn,sub);return r})));lines.push(`【${head}】`,...items.map(([name,sub])=>`・${name}(${sub})`),"")};
-  group("画像",list.flatMap(x=>x.gaps.images.map(g=>[mask(g.name),[mask(x.title),g.tags.length&&`タグ: ${g.tags.join("、")}`].filter(Boolean).join("・"),jump(x.id,()=>({type:"image",scene:g.line}))])));
+  const total=list.reduce((n,x)=>n+x.gaps.images.length,0);
+  if(total){put(el("h2","",`画像 ${total}件`),el("p","s","指示文をコピーしてGeminiアプリに貼ると、その場面の画像を作れます。まとめて貼った時は、1枚できるたびに「次」と送ります。"));lines.push("【画像】")}
+  for(const x of list){if(!x.gaps.images.length)continue;put(el("p","s",`${mask(x.title)}(${x.gaps.images.length}件)`));
+    if(x.prompts.length>1){const all=btn(`この${x.prompts.length}枚の指示文をまとめてコピー`,"btn2",()=>copy(promptsTogether(x.prompts),all,"指示文をコピーしました。"));put(el("div","two",all))}
+    x.gaps.images.forEach((g,k)=>{const tags=g.tags.length?`タグ: ${g.tags.join("、")}`:"",one=btn("指示文をコピー","btn2",()=>copy(x.prompts[k].text,one,"指示文をコピーしました。"));
+      put(el("div","card",el("b","",mask(g.name)),el("small","",tags),el("div","two",one,btn("画像を登録","btn2",jump(x.id,()=>({type:"image",scene:g.line}))))));lines.push(`・${mask(g.name)}(${[mask(x.title),tags].filter(Boolean).join("・")})`)})}
+  if(total)lines.push("");
   group("BGM",list.flatMap(x=>x.gaps.music.map(g=>[g.name,`${mask(x.title)}・タグ: ${g.tag}`,jump(x.id,()=>({type:"bgm",want:{kind:"bgm",tag:g.tag,line:g.line}}))])));
   group("効果音",list.flatMap(x=>x.gaps.sounds.map(g=>[g.tag,`${mask(x.title)}「${mask(g.text).slice(0,24)}」`,jump(x.id,()=>({type:"se",want:{line:g.line,...(g.word?{word:g.word}:{}),tag:g.tag}}))])));
   if(!lines.length){if(!ready)put(el("p","s","足りない素材はありません。"));return}
-  put(el("p","s","行を押して登録すると、その場所に入ります。「素材」からまとめて追加した時は、タグが合う所に自動で入ります。出典がそろうまでは、自動では入りません。"));
+  put(el("p","s","ここから登録すると、その場所に入ります。「素材」からまとめて追加した時は、タグが合う所に自動で入ります。出典がそろうまでは、自動では入りません。"));
   const copyBtn=btn("一覧をコピー","btn2",()=>copy(lines.join("\n").trim(),copyBtn,"一覧をコピーしました。"));put(copyBtn);
 };
 // 素材を消す: ファイルを消し、まだ投稿していない作品からも外す。台帳の行は、番号とクレジットのために残す
@@ -3845,7 +3862,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="eefcfbda5676";let checkedAt=0;
+const BUILD="0de7957226f5";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();

@@ -180,6 +180,7 @@ test("サムネイル: 台本に出るものだけを主役にし、伏せ字と
   assert.deepEqual(J(make("廃校舎に入った。\n廃校舎は静かだ。").list.map(x=>x[0])),["place"]);
   const s=make("廃校舎に入った。\n奥に人影が見えた。");assert.equal(s.list[0][0],"figure");assert.match(s.list[0][2],/廃校舎/);
   const p=X.thumbPrompt({lines:["あの学校の","自殺の噂"],style:"brush",subject:s.list[0][2],time:"夜",genre:"horror"});
+  assert.match(p,/画風: 日本のアニメ・漫画風/);assert.ok(!/写真風/.test(p));
   assert.doesNotMatch(p,/自殺/);assert.match(p,/2行目: 「自○の噂」/);assert.match(p,/元の字に戻さず/);assert.match(p,/血、傷、遺体、骸骨は描かない/);assert.match(p,/16:9/);
   assert.doesNotMatch(X.thumbFix(["自殺"]),/自殺/);assert.doesNotMatch(p,/\n\n\n|\n- [^\n]*\n\n- /);
   const q=X.thumbPrompt({lines:["お昼",""],style:"brush",subject:"食堂",genre:"entertainment",talk:true,portrait:true});
