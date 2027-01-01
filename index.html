@@ -10,11 +10,11 @@
 :root{color-scheme:only light;--bg:#fcfcfe;--sky:#f5f4fc;--card:#fff;--fg:#10172f;--sub:#474e6b;--line:#e6e6f0;--act:#34418f;--act2:#6a479f;--night:#101a42;--on:#fff;--soft:#eff0fa;--mint:#0c7a5f;--mints:#e4f5ee;--warn:#8f560c;--warns:#fdf3e3;--ma:#a23a6c;--mas:#fceef4;--ng:#b3372f;--brush:#9a6fdc;--sh:0 1px 2px rgba(20,29,70,.04),0 6px 20px rgba(20,29,70,.06);--lg1:#17245f;--lg2:#8456cc}
 :root.dark{color-scheme:dark;--bg:#0a1024;--sky:#141d42;--card:#131b36;--fg:#eceefa;--sub:#bcc3dd;--line:#28325a;--act:#aab6ff;--act2:#cba9f5;--night:#8f9ff0;--on:#0b1230;--soft:#222c57;--mint:#7bd8b8;--mints:#17372f;--warn:#f2bd74;--warns:#352a18;--ma:#f5a8c8;--mas:#43233a;--ng:#ff9c92;--brush:#9a6fdc;--sh:none;--lg1:#aab6ff;--lg2:#d9b3fb}
 *{box-sizing:border-box}[hidden]{display:none!important}html{background:var(--bg)}
-body{margin:0 auto;min-height:100vh;background:linear-gradient(var(--sky),var(--bg) 240px) no-repeat,var(--bg);color:var(--fg);font:17px/1.65 "Noto Sans JP","Noto Sans CJK JP","Hiragino Sans","BIZ UDPGothic",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%;max-width:560px;padding:20px 16px 160px;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;min-height:100vh;background:linear-gradient(var(--sky),var(--bg) 240px) no-repeat,var(--bg);color:var(--fg);font:17px/1.65 "Noto Sans JP","Noto Sans CJK JP","Hiragino Sans","BIZ UDPGothic",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%;max-width:560px;padding:20px 16px 160px;overflow-wrap:anywhere;word-break:auto-phrase;text-wrap:pretty;-webkit-tap-highlight-color:transparent}
 .sym{position:absolute;width:0;height:0}.logo svg{display:block;height:21px;width:auto;overflow:visible;stroke:none;fill:currentColor}h1.logo{margin:9px 0 2px}h1.logo::after{display:none}
 #open{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:10vh;background:var(--bg);transition:opacity .4s}#open.end{opacity:0;pointer-events:none}#open svg{display:block;width:min(58vw,250px);overflow:visible;stroke:none}#open .mk{display:grid}#open .mk svg{grid-area:1/1}#open .un{fill:var(--line)}#open .up{fill:url(#lg);clip-path:inset(-9% 96% -9% -2%);transition:clip-path .35s ease-out}#open span{margin-top:30px;min-height:26px;font-size:15px;letter-spacing:.06em;color:var(--sub);font-variant-numeric:tabular-nums}@keyframes openw{from{opacity:0;transform:translateY(14px)}}@media(prefers-reduced-motion:no-preference){#open .mk{animation:openw .5s cubic-bezier(.2,.7,.2,1) both}}
 h1{font-size:24px;line-height:1.3;letter-spacing:.02em;margin:4px 0 0}h1::after{content:"";display:block;width:76px;height:5px;margin-top:5px;background:linear-gradient(90deg,var(--brush),transparent);clip-path:polygon(0 60%,30% 15%,100% 0,72% 55%,8% 100%)}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}button:disabled{cursor:default}:focus-visible{outline:2px solid var(--act);outline-offset:2px}
-small{display:block;color:var(--sub);font-size:14px;line-height:1.5}em{font-style:normal;font-size:14px}.s{color:var(--sub);font-size:15px;margin:14px 2px 6px}.warn,.al{color:var(--warn)}.go,a,.link{color:var(--act)}.au{color:var(--sub)}.ma{color:var(--ma)}
+small{display:block;color:var(--sub);font-size:14px;line-height:1.5}em{font-style:normal;font-size:14px}.s{color:var(--sub);font-size:15px;margin:14px 2px 6px}button,a.btn2,h1,h2,b,small,summary,.v,.al{text-wrap:balance}textarea,input,pre,.sen,.ln,.quote{word-break:normal;text-wrap:wrap}.warn,.al{color:var(--warn)}.go,a,.link{color:var(--act)}.au{color:var(--sub)}.ma{color:var(--ma)}
 .al{display:block;font-size:15px;margin:4px 0;padding:4px 0;min-height:32px;width:100%}.link{display:block;padding:11px 2px;font-size:16px;font-weight:500}
 .btn,.btn2{flex:1.6;width:100%;text-align:center;border-radius:14px;padding:12px 8px;min-height:50px;font-weight:600}.btn{background:var(--act);color:var(--on)}.btn2{flex:1;background:var(--soft);color:var(--act)}label+.btn,label+.btn2{margin-top:14px}.btn:disabled,.btn2:disabled{opacity:.4}.btn:active,.btn2:active,.paste:active{opacity:.8}
 .paste{display:flex;align-items:center;gap:14px;width:100%;background:linear-gradient(105deg,var(--night),var(--act) 55%,var(--act2));color:var(--on);border-radius:18px;padding:18px;margin:18px 0 20px;box-shadow:var(--sh)}.paste svg{width:26px;height:26px;flex:none}.paste b{display:block;font-size:18px;line-height:1.35}.paste small{color:inherit;opacity:.92}
@@ -29,7 +29,7 @@ small{display:block;color:var(--sub);font-size:14px;line-height:1.5}em{font-styl
 .card{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;box-shadow:var(--sh)}.card p{margin:4px 0}.warnb{background:var(--warns);border-color:transparent}.w{display:flex;gap:14px;align-items:center;width:100%}.wk{padding-bottom:4px}.tools{display:flex;gap:4px;margin-top:12px;border-top:1px solid var(--line)}.tool{white-space:nowrap;flex:1 1 auto;display:flex;gap:5px;align-items:center;justify-content:center;min-height:46px;font-size:15px;font-weight:500;color:var(--act)}.tool svg{width:19px;height:19px;flex:none}.tool.rm{flex:none;padding:0 6px;color:var(--ng)}.tool:active{opacity:.6}.ren{padding-bottom:10px}.w>div:not(.ic){min-width:0;flex:1}.w>img,.w>.ic{width:104px;height:70px;object-fit:cover;border-radius:12px;flex:none}.w b{line-height:1.4}
 .pill{display:inline-block;margin-top:7px;border-radius:20px;padding:2px 11px;font-size:14px;font-weight:600;background:var(--soft);color:var(--act)}.pill.warn{background:var(--warns);color:var(--warn)}.pill.au{background:var(--mints);color:var(--mint)}
 .ic{display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--act);background:var(--soft)}.ic svg{width:26px;height:26px}.en{color:var(--warn);background:var(--warns)}.ho{color:var(--ma);background:var(--mas)}.no{background:none;border:1px dashed var(--sub);color:var(--sub)}
-.list{border:1px solid var(--line);border-radius:16px;background:var(--card);margin-top:12px;box-shadow:var(--sh);overflow:hidden}.row{display:flex;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);width:100%;min-height:56px}.row:first-child{border:0}.k{width:64px;color:var(--sub);font-size:15px;flex:none}.k:empty{display:none}.v{flex:1;line-height:1.45;font-weight:500}.v small{font-weight:400}.row i{font-style:normal;color:var(--sub);width:8px}.row em{white-space:nowrap;font-size:13px}.row .ma{background:var(--mas);border-radius:20px;padding:1px 9px}
+.list{border:1px solid var(--line);border-radius:16px;background:var(--card);margin-top:12px;box-shadow:var(--sh);overflow:hidden}.row{display:flex;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);width:100%;min-height:56px}.row:first-child{border:0}.k{min-width:64px;white-space:nowrap;color:var(--sub);font-size:15px;flex:none}.k:empty{display:none}.v{flex:1;line-height:1.45;font-weight:500}.v small{font-weight:400}.row i{font-style:normal;color:var(--sub);width:8px}.row em{white-space:nowrap;font-size:13px}.row .ma{background:var(--mas);border-radius:20px;padding:1px 9px}
 label{display:block;font-size:15px;color:var(--sub);margin-top:14px}input,select,textarea{display:block;width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-top:5px;min-height:48px}input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-offset:-1px}.need{color:var(--warn)}.need input,.need select{border-color:var(--warn)}textarea{min-height:52vh}textarea.tall{min-height:300px;font-size:16px}textarea.short{min-height:110px}textarea.mini{min-height:76px;font-size:16px}.part{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}.check{display:flex;gap:9px;align-items:center;color:var(--fg)}.check input{width:22px;min-height:22px;flex:none;accent-color:var(--act)}
 .opt{display:block;width:100%;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:13px 14px;margin-top:9px}.opt.on,.bt.on{border-color:var(--act);background:var(--soft);font-weight:600}.two{display:flex;gap:9px;margin-top:10px}.bt{flex:1;border:1px solid var(--line);border-radius:12px;text-align:center;padding:10px 3px;font-size:15px}
 .ln{display:flex;gap:10px;align-items:flex-start;width:100%;padding:11px 12px;border-left:4px solid var(--line);background:var(--card);margin-top:7px;border-radius:4px 12px 12px 4px}.ln.say{display:block}.ln.say select{margin-top:8px}.ln em{width:62px;flex:none;color:var(--sub)}.ln.no{border:0;border-left:4px solid var(--warn);color:var(--sub);background:var(--card)}.ln.no span{text-decoration:line-through}.ln.he{border-color:var(--act);font-weight:600}.ln.he em{color:var(--act)}
@@ -39,7 +39,7 @@ h2{font-size:18px;margin:26px 2px 0}.short{margin-top:8px}a.btn2{display:flex;al
 .film{margin-top:10px}.film video{display:block;width:100%;max-height:70vh;border-radius:12px;background:#000}.dl{display:block;text-decoration:none;margin-top:10px}.poses{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.pose{display:block;width:100%;text-align:center;font-size:15px}.pose img,.pose .none{width:100%;height:230px;object-fit:contain;border-radius:12px;display:block}.pose .none{display:flex;align-items:center;justify-content:center;border:1px dashed var(--sub);color:var(--act);font-size:30px}.pose span,.pose small{display:block;margin-top:5px}.pose small{font-size:14px}.pose img,.stage.check{background:repeating-conic-gradient(#e3e5ee 0 25%,#fff 0 50%) 0 0/20px 20px}.stage{margin-top:10px;border-radius:14px;text-align:center}.stage canvas{max-width:100%;max-height:66vh;display:block;margin:auto}.stage.white{background:#fff}.stage.dark{background:#222}.look{align-items:center}.bust{object-view-box:inset(2% 22% 63% 22%);width:52px;height:52px;border-radius:12px;object-fit:cover;object-position:50% 0;flex:none;background:var(--soft)}.look span small{margin-bottom:2px}.looks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.lookpick{border:2px solid var(--line);border-radius:14px;padding:5px;text-align:center;font-size:15px}.lookpick.on{border-color:var(--act);background:var(--soft);font-weight:600}.lookpick span{display:block;margin-top:3px}.big2{width:84px;height:84px;display:block;margin:auto}.fig1{object-position:50% 0;object-fit:cover}.face{background:var(--soft);width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.mv{width:48px;height:48px;border-radius:12px;background:var(--soft);color:var(--act);text-align:center;font-size:20px;font-weight:600;flex:none}.hd .link{white-space:nowrap}
 .art{position:relative;margin:10px 0}.art img{display:block;width:100%;object-fit:cover;background:var(--line)}.art.icon img{width:140px;height:140px;border-radius:50%;margin:auto}.art.banner img{aspect-ratio:16/9;border-radius:10px}.safe{position:absolute;left:19.85%;top:35.33%;width:60.3%;height:29.34%;border:2px dashed #fff;outline:1px solid rgba(0,0,0,.45)}
 .pre{white-space:pre-wrap;font-size:16px}.nums{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:15px}.nums b{text-align:center}progress{width:100%;height:10px;accent-color:var(--act);margin:8px 0}.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skel{animation:skin .3s .12s both}.sk{border-radius:10px;background:linear-gradient(100deg,var(--line) 35%,var(--soft) 50%,var(--line) 65%) 0 0/300% 100%}.hero{height:80px;border-radius:18px;margin:18px 0 20px}.skr{display:flex;gap:8px}.sk.chip{width:82px;height:38px;border-radius:22px}.sk.bar1{height:44px;border-radius:14px;margin-top:16px}.skc{display:flex;gap:14px;align-items:center}.skc>div:last-child{flex:1}.sk.pic{width:104px;height:70px;border-radius:12px;flex:none}.sk.ln1{height:13px;margin:9px 0}@keyframes skin{from{opacity:0}}@keyframes skm{from{background-position:100% 0}to{background-position:0 0}}@media(prefers-reduced-motion:no-preference){.sk{animation:skm 1.4s linear infinite}}.flow .strip{margin-top:12px;height:30px}.strip{position:relative;height:36px;border-radius:9px;overflow:hidden;background:var(--line)}.seg{position:absolute;top:0;bottom:0;overflow:hidden;border-right:2px solid var(--card);background:var(--soft)}.seg.s1{background:var(--mas)}.seg img{width:100%;height:100%;object-fit:cover;display:block}.tick{position:absolute;bottom:0;width:3px;height:12px;margin-left:-1px;background:#ffc94d;border-radius:2px 2px 0 0;box-shadow:0 0 0 1px rgba(0,0,0,.45)}.strip input{position:absolute;inset:0;margin:0;padding:0;min-height:0;height:100%;border:0;border-radius:0;background:none;appearance:none}.strip input::-webkit-slider-thumb{appearance:none;width:5px;height:36px;border-radius:3px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.6)}.strip input::-moz-range-thumb{width:5px;height:36px;border:0;border-radius:3px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.6)}
-.player{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 -16px;padding:8px 16px 10px;box-shadow:0 6px 12px -10px rgba(0,0,0,.5)}.stage{display:block;width:100%;border-radius:12px;background:#000;margin-bottom:8px}.still .player,.loose .player{position:static;box-shadow:none}.screen{position:relative}.screen .stage{margin-bottom:0}.screen .ctl{position:absolute;left:8px;right:8px;bottom:8px;margin:0;gap:8px;pointer-events:none}.ctl>*{pointer-events:auto;background:rgba(12,16,34,.72);color:#fff;border-radius:22px;padding:6px 14px;font-size:15px;min-height:40px;line-height:28px}.screen.below .ctl{position:static;margin-top:8px}.player .strip{margin-top:8px}.tabs{display:flex;margin:8px -16px -10px;border-bottom:1px solid var(--line)}.tabs button{flex:1;text-align:center;min-height:46px;color:var(--sub);font-size:16px;border-bottom:3px solid transparent}.tabs .on{color:var(--act);font-weight:700;border-color:var(--act)}.tabs i{display:inline-block;font-style:normal;font-size:13px;font-weight:700;line-height:20px;min-width:20px;padding:0 5px;margin-left:6px;border-radius:10px;background:var(--warns);color:var(--warn)}.tabs i.stop{background:var(--warn);color:var(--on)}.pane{padding-top:6px}.pane[hidden]{display:none}.slim{padding:9px 12px;margin-top:9px}.w.slim>.ic{width:58px;height:46px}.tale{margin-top:12px}.sl{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:9px;line-height:1.6;min-height:44px}.sl.heading{font-weight:700;color:var(--act)}.sl.skip{color:var(--sub);font-size:15px;min-height:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.sl.on{background:var(--soft);font-weight:600;box-shadow:inset 3px 0 var(--act)}.stage.tall{width:auto;height:25vh;min-height:170px;flex:none}.screen:has(.tall){display:flex;gap:16px;align-items:center;justify-content:center}.screen:has(.tall) .ctl{flex-direction:column;align-items:stretch;margin:0;text-align:center}.screen:has(.tall) .time{margin:0}.ctl{display:flex;align-items:center}.time{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:16px;margin-left:auto}
+.player{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 -16px;padding:8px 16px 10px;box-shadow:0 6px 12px -10px rgba(0,0,0,.5)}.stage{display:block;width:100%;border-radius:12px;background:#000;margin-bottom:8px}.still .player,.loose .player{position:static;box-shadow:none}.screen{position:relative}.screen .stage{margin-bottom:0}.screen .ctl{position:absolute;left:8px;right:8px;bottom:8px;margin:0;gap:8px;pointer-events:none}.ctl>*{pointer-events:auto;background:rgba(12,16,34,.72);color:#fff;border-radius:22px;padding:6px 14px;font-size:15px;min-height:40px;line-height:28px}.screen.below .ctl{position:static;margin-top:8px}.player .strip{margin-top:8px}.tabs{display:flex;margin:8px -16px -10px;border-bottom:1px solid var(--line)}.tabs button{flex:1;text-align:center;min-height:46px;color:var(--sub);font-size:16px;border-bottom:3px solid transparent}.tabs .on{color:var(--act);font-weight:700;border-color:var(--act)}.tabs i{display:inline-block;font-style:normal;font-size:13px;font-weight:700;line-height:20px;min-width:20px;padding:0 5px;margin-left:6px;border-radius:10px;background:var(--warns);color:var(--warn)}.tabs i.stop{background:var(--warn);color:var(--on)}.pane{padding-top:6px}.pane[hidden]{display:none}.slim{padding:9px 12px;margin-top:9px}.w.slim>.ic{width:58px;height:46px}.tale{margin-top:12px}.sl{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:9px;line-height:1.6;min-height:44px}.sl.heading{font-weight:700;color:var(--act)}.sl.skip{color:var(--sub);font-size:15px;min-height:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.sl.red{color:var(--ng)}.sl.on{background:var(--soft);font-weight:600;box-shadow:inset 3px 0 var(--act)}.stage.tall{width:auto;height:25vh;min-height:170px;flex:none}.screen:has(.tall){display:flex;gap:16px;align-items:center;justify-content:center}.screen:has(.tall) .ctl{flex-direction:column;align-items:stretch;margin:0;text-align:center}.screen:has(.tall) .time{margin:0}.ctl{display:flex;align-items:center}.time{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:16px;margin-left:auto}
 .board{position:relative;margin:0 -16px;background:var(--card);border-block:1px solid var(--line)}.scroll{overflow-x:auto;padding:0 50%;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}.lanes{position:relative;box-sizing:content-box}.lane{position:relative;height:32px;margin-bottom:4px}.lane.ruler{height:22px;margin:0}.ruler span{position:absolute;top:2px;font-size:12px;color:var(--sub);padding-left:4px;border-left:1px solid var(--line);font-variant-numeric:tabular-nums}.lane.img{height:54px}.lane.sub{height:38px}.clip{position:absolute;top:0;bottom:0;overflow:clip;border-radius:7px;background:var(--soft);color:var(--act);font-size:13px;line-height:1.3;white-space:nowrap}.clip span{display:inline-block;position:sticky;left:50px;padding:0 6px}.img .clip span{text-shadow:0 0 4px #000,0 0 2px #000}.img .clip{background:var(--act) center/auto 100%;color:#fff;font-weight:600}.clip.bad{background:var(--warns);color:var(--warn)}.sub .clip{background:var(--mas);color:var(--ma)}.sub .clip.soft{background:var(--line);color:var(--sub)}.se .clip{background:var(--warns);color:var(--warn);min-width:16px}.bed .clip{background:var(--mints);color:var(--mint)}.names{position:absolute;left:0;top:0;pointer-events:none}.names span{display:flex;align-items:center;height:32px;margin-bottom:4px;padding:0 6px;font-size:12px;color:var(--sub);background:var(--card);border-radius:0 7px 7px 0;opacity:.94;width:48px}.names span:first-child{height:22px;margin:0;opacity:0}.names span:nth-child(2){height:54px}.names span:nth-child(3){height:38px}.needle{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ng);pointer-events:none}.cut{margin-top:12px}summary.thumb{display:flex;gap:12px;align-items:center;list-style:none}summary.thumb img{width:104px;height:66px;object-fit:cover;border-radius:10px;flex:none;background:var(--line)}summary.thumb>span{flex:1;min-width:0}.tool .btn2{background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}textarea.script{min-height:58vh;line-height:1.75}.meter .hd{gap:12px;margin-top:8px}.meter .hd p{margin:0;line-height:1.45}.meter .pct{font-size:30px;line-height:1.1;color:var(--act);font-variant-numeric:tabular-nums;flex:none}.meter progress{display:block;appearance:none;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--line);margin:12px 0 8px}.meter progress::-webkit-progress-bar{background:var(--line)}.meter progress::-webkit-progress-value{background:linear-gradient(90deg,var(--act),var(--act2));border-radius:6px;transition:width .6s}.meter progress::-moz-progress-bar{background:var(--act);border-radius:6px}.card.hd{display:flex}.card.hd .check{margin:0;flex:1}.del{color:var(--ng);margin-top:18px}.hd .cp{display:grid;place-items:center;width:44px;height:44px;min-height:0;flex:none;margin:6px 0 0;padding:0;border:0;background:none;color:var(--act)}.cp svg{width:22px;height:22px}.nb{white-space:nowrap;margin-left:8px}.link:disabled{color:var(--sub);opacity:.5}
 #bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -1px 0 var(--line),0 -6px 20px rgba(20,29,70,.06);padding-bottom:env(safe-area-inset-bottom)}#foot,#nav{display:flex;max-width:560px;margin:auto}#foot{gap:10px;padding:11px 16px}#foot:empty{display:none}#nav button{flex:1;text-align:center;padding:9px 4px 8px;color:var(--sub);font-size:13px;line-height:1.4}#nav svg{display:block;width:24px;height:24px;margin:0 auto 2px}#nav .on{color:var(--act);font-weight:600}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -662,7 +662,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   if(!talk){const v=voicesOf(a,flat),mine=Object.entries(old.voices||{}).filter(([n,x])=>isManual(x)&&isBody(a.lines,flat,Number(n))),all=Object.fromEntries([...Object.entries(v.voices).map(([n,x])=>[n,auto(x)]),...mine]);
     if(Object.keys(all).length)plan.voices=all;const n=isManual(old.narrator)?old.narrator:auto(v.narrator);if(n.value||isManual(n))plan.narrator=n}
   if(old.soften_off?.length)plan.soften_off=old.soften_off;if(talk&&old.opening_off)plan.opening_off=true;
-  if(old.thumb)plan.thumb=old.thumb;if(!talk&&old.avant?.length)plan.avant=old.avant;if(old.map)plan.map=old.map;
+  if(old.thumb)plan.thumb=old.thumb;if(!talk&&old.avant?.length)plan.avant=old.avant;if(old.map)plan.map=old.map;if(calm)plan.reds=isManual(old.reds)?old.reds:auto(redLines(a,flat,old.map));
   const names=Object.entries(old.chapters||{}).filter(([n])=>plan.scenes.some(s=>s.line===Number(n)));if(names.length)plan.chapters=Object.fromEntries(names);
   const written=a.lines.some(l=>/^#\s*BGM:/.test(l)),mood=MOOD[genre];
   const bgm=rows.filter(r=>r.type==="bgm"&&usable(r)&&tagsOf(r).includes(mood)).sort((x,y)=>usedCount(x)-usedCount(y))[0];
@@ -755,7 +755,7 @@ function moveManual(oldText,newText,plan){
   const amb=[];for(const x of plan.ambience||[])if(isManual(x.asset)&&a[x.line-1]&&to(x.line)&&!amb.some(y=>y.line===to(x.line)))amb.push({...x,line:to(x.line)});
   const music=[];for(const x of (plan.music||[]).some(x=>isManual(x.asset))?plan.music:[])if(a[x.line-1]&&to(x.line)&&!music.some(y=>y.line===to(x.line)))music.push({...x,line:to(x.line)});
   const avant=(plan.avant||[]).map(x=>{const {line,...rest}=x,n=line&&a[line-1]?to(line):0;return n?{...rest,line:n}:rest}); // 言葉は人が決めた物なので、そのまま残す
-  return{...plan,...(avant.length?{avant}:{}),...(plan.map?{map:moveMap(plan.map,n=>a[n-1]?to(n):0)}:{}),music:music.sort((x,y)=>x.line-y.line),...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,faces,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
+  return{...plan,...(avant.length?{avant}:{}),...(plan.map?{map:moveMap(plan.map,n=>a[n-1]?to(n):0)}:{}),...(plan.reds?{reds:{...plan.reds,value:[...new Set(plan.reds.value.map(n=>a[n-1]?to(n):0).filter(Boolean))].sort((x,y)=>x-y)}}:{}),music:music.sort((x,y)=>x.line-y.line),...(memo?{sound_memo:memo}:{}),...(plan.scenes?{scenes}:{}),ambience:amb,roles,voices,faces,chapters,sounds:(plan.sounds||[]).filter(s=>isManual(s.asset)&&a[s.line-1]&&to(s.line)&&has(s)).map(s=>({...s,line:to(s.line)}))};
 }
 // ---- 台本を整える: Geminiに貼る指示文 ----
 // メモばかりで、読める文がまだ少ない台本
@@ -878,9 +878,9 @@ function fearOf(a,flat){
   const base=parts.reduce((v,x)=>v+x.got,0),cools=coolOf(a,all,list,told),rate=Math.max(0.3,Math.round(cools.reduce((v,x)=>v*x.rate,1)*100)/100),score=Math.round(base*rate);
   return{score,base,rate,parts,cools,ok:score>=FEAR_OK};
 }
-// ---- 物語のマップ: 人物の関係、流れ、伏線、怖い所を1枚にまとめる ----
+// ---- 台本マップ: 人物の関係、流れ、伏線、怖い所を1枚にまとめる ----
 // 保存する形 {people:[{name,note}], links:[{a,b,text}], beats:[{line,text}], seeds:[{from,to,text}], fears:[{line,level,text}]}。行は台本の行番号
-const MAP_MAX={people:7,links:10,beats:12,seeds:7,fears:8,pics:60},MAP_ME=/^(?:語り手|私|俺|僕|自分|主人公|あたし|わし)/;
+const MAP_MAX={people:7,links:10,beats:12,seeds:7,fears:8,pics:60,hooks:3},MAP_ME=/^(?:語り手|私|俺|僕|自分|主人公|あたし|わし)/;
 const MAP_WHO=/(?<![一-龥])(?:父|母|兄|姉|弟|妹|妻|夫)(?![一-龥])|お?(?:母|父|兄|姉|祖母|祖父)さん|祖[父母]|叔[父母]|伯[父母]|友人|友達|同僚|先輩|後輩|上司|彼女|彼氏|住人|管理人|大家|店主|館長|看護師|医師|先生|女の子|男の子|老人|老婆|隣人|同級生|運転手|警察官?|住職|神主|社長|店長/g;
 function mapAuto(a,flat,scenes){
   const body=a.lines.map((l,i)=>({n:i+1,t:speechText(l).replace(/^!/,"")})).filter(x=>x.t&&isBody(a.lines,flat,x.n)),all=body.map(x=>x.t).join("\n"),short=(t,n)=>t.length>n?t.slice(0,n-1)+"…":t,count=new Map();
@@ -897,14 +897,14 @@ function mapAuto(a,flat,scenes){
 }
 function mapPrompt(a,flat,{scenes=[],images=[]}={}){
   const pics=scenes.length>0;
-  return["次の台本を読み、物語の地図を作るための情報だけを書き出してください。台本の案、感想、書き直しは要りません。","","書き方(1行に1つ。区切りは「｜」。行番号は、台本の左の数字):","【人物】名前｜どんな人か(15字まで)","【関係】名前｜名前｜2人の関係(10字まで)","【流れ】行番号｜その場面で起きる事(20字まで)","【伏線】伏線を置いた行番号｜意味が分かる行番号｜何がどうつながるか(25字まで)","【恐怖】行番号｜強さ1〜5｜なぜ怖いか(25字まで)",...(pics?["【画像】場面の始まりの行番号｜合う画像のID(無ければ なし)｜写真を探す英語の言葉(2〜4語)"]:[]),"",
-    "決まり:","・台本に書いてある事だけを使う。書いていない事を、想像で足さない","・語り手は「語り手」と書く","・人物は7人まで、関係は10個まで、流れは5〜10個、伏線は7個まで、恐怖は4〜8個。数を合わせるために無理に増やさない","・伏線が回収されていない時は、意味が分かる行番号を「なし」と書く","・恐怖の強さ5は、一番怖い1か所だけ",...(pics?["・【画像】は、下の「場面」の全部に1行ずつ書く。言葉が同じかどうかではなく、その場面で目に見えている場所や物で選ぶ","・場所、建物の種類、時間帯、季節が台本と食い違う画像は選ばない。迷う時は「なし」と書く。同じ画像を続けて使ってよい","・英語の言葉は、その場面の場所や物の写真が見つかる、具体的な名詞にする(例: old japanese kitchen night)。人の顔、血、怪物は入れない","","場面:",...scenes.map(x=>`${x.line}: ${x.name}`),"","使える画像(ID: 名前 / 印):",...(images.length?images.map(r=>`${r.id}: ${r.name||""} / ${(r.tags||"").replace(/;/g,"、")}`):["なし"])]:[]),"","台本:",...a.lines.map((l,i)=>l&&(isBody(a.lines,flat,i+1)||flat[i+1]==="heading"||l.startsWith("## "))?`${i+1}: ${l}`:"").filter(Boolean)].join("\n");
+  return["次の台本を読み、物語の地図を作るための情報だけを書き出してください。台本の案、感想、書き直しは要りません。","","書き方(1行に1つ。区切りは「｜」。行番号は、台本の左の数字):","【人物】名前｜どんな人か(15字まで)","【関係】名前｜名前｜2人の関係(10字まで)","【流れ】行番号｜その場面で起きる事(20字まで)","【伏線】伏線を置いた行番号｜意味が分かる行番号｜何がどうつながるか(25字まで)","【恐怖】行番号｜強さ1〜5｜なぜ怖いか(25字まで)",...(a.form==="dialogue"?[]:["【アバン】始まりの行番号｜終わりの行番号｜なぜ続きが気になるか(20字まで)"]),...(pics?["【画像】場面の始まりの行番号｜合う画像のID(無ければ なし)｜写真を探す英語の言葉(2〜4語)"]:[]),"",
+    "決まり:","・台本に書いてある事だけを使う。書いていない事を、想像で足さない","・語り手は「語り手」と書く","・人物は7人まで、関係は10個まで、流れは5〜10個、伏線は7個まで、恐怖は4〜8個。数を合わせるために無理に増やさない","・伏線が回収されていない時は、意味が分かる行番号を「なし」と書く","・恐怖の強さ5は、一番怖い1か所だけ",...(a.form==="dialogue"?[]:["・【アバン】は、題名の前に流す場面の案を3つ。続いた2〜4行、5〜10秒で、そこだけ聞いても「なぜ?」と続きが気になる所。結末が分かる所は選ばない"]),...(pics?["・【画像】は、下の「場面」の全部に1行ずつ書く。言葉が同じかどうかではなく、その場面で目に見えている場所や物で選ぶ","・場所、建物の種類、時間帯、季節が台本と食い違う画像は選ばない。迷う時は「なし」と書く。同じ画像を続けて使ってよい","・英語の言葉は、その場面の場所や物の写真が見つかる、具体的な名詞にする(例: old japanese kitchen night)。人の顔、血、怪物は入れない","","場面:",...scenes.map(x=>`${x.line}: ${x.name}`),"","使える画像(ID: 名前 / 印):",...(images.length?images.map(r=>`${r.id}: ${r.name||""} / ${(r.tags||"").replace(/;/g,"、")}`):["なし"])]:[]),"","台本:",...a.lines.map((l,i)=>l&&(isBody(a.lines,flat,i+1)||flat[i+1]==="heading"||l.startsWith("## "))?`${i+1}: ${l}`:"").filter(Boolean)].join("\n");
 }
 // Geminiの返事を読む。形の合わない行は数えて知らせる
 function readMap(text,lines){
-  const out={people:[],links:[],beats:[],seeds:[],fears:[],pics:[]},KIND={人物:"people",関係:"links",流れ:"beats",伏線:"seeds",恐怖:"fears",画像:"pics"},num=t=>{const m=String(t||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).match(/\d+/),n=m?+m[0]:0;return n>=1&&n<=lines?n:0},cut=(t,n)=>[...(t||"").trim()].slice(0,n).join("");let kind="",bad=0;
+  const out={people:[],links:[],beats:[],seeds:[],fears:[],pics:[],hooks:[]},KIND={アバン:"hooks",人物:"people",関係:"links",流れ:"beats",伏線:"seeds",恐怖:"fears",画像:"pics"},num=t=>{const m=String(t||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).match(/\d+/),n=m?+m[0]:0;return n>=1&&n<=lines?n:0},cut=(t,n)=>[...(t||"").trim()].slice(0,n).join("");let kind="",bad=0;
   for(const raw of splitLines(text||"")){
-    let l=raw.replace(/\*\*|`/g,"").replace(/^[\s・*\-#>]+/,"").trim();const m=l.match(/^[【\[]?(人物|関係|流れ|伏線|恐怖|画像)[】\]]?\s*[:：]?\s*/);if(m){kind=KIND[m[1]];l=l.slice(m[0].length)}
+    let l=raw.replace(/\*\*|`/g,"").replace(/^[\s・*\-#>]+/,"").trim();const m=l.match(/^[【\[]?(人物|関係|流れ|伏線|恐怖|画像|アバン)[】\]]?\s*[:：]?\s*/);if(m){kind=KIND[m[1]];l=l.slice(m[0].length)}
     if(!l||!kind||!/[|｜]/.test(l)){if(l&&kind)bad++;continue}
     const p=l.split(/\s*[|｜]\s*/).map(x=>x.trim()),list=out[kind];if(list.length>=MAP_MAX[kind])continue;
     if(kind==="people"&&p[0])list.push({name:cut(p[0],10),note:cut(p[1],20)});
@@ -912,6 +912,7 @@ function readMap(text,lines){
     else if(kind==="beats"&&num(p[0])&&p[1])list.push({line:num(p[0]),text:cut(p[1],30)});
     else if(kind==="seeds"&&num(p[0])&&p[2])list.push({from:num(p[0]),to:num(p[1]),text:cut(p[2],40)});
     else if(kind==="fears"&&num(p[0])&&p[2])list.push({line:num(p[0]),level:Math.min(5,Math.max(1,num(p[1])||Number(p[1])||3)),text:cut(p[2],40)});
+    else if(kind==="hooks"&&num(p[0])&&num(p[1])>=num(p[0]))list.push({from:num(p[0]),to:Math.min(num(p[1]),num(p[0])+5),text:cut(p[2],24)||"続きが気になる所"});
     else if(kind==="pics"&&num(p[0])&&p[1]){const id=(p[1].match(/IMG\d+/)||[""])[0],words=(p[2]||"").replace(/[^A-Za-z0-9 \-]/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,6).join(" ");if(id||words)list.push({line:num(p[0]),id,words})}
     else bad++;
   }
@@ -930,7 +931,7 @@ function placePics(plan,pics,images){
 function askWords(asks,scenes,pics=[]){
   return asks.map((q,k)=>{const w=pics.findLast(p=>p.line===scenes[k].line)?.words;return w?{...q,words:[...new Set([w,...q.words])].slice(0,2),tags:q.tags?.length?q.tags:[]}:q});
 }
-const moveMap=(m,to)=>({...m,beats:(m.beats||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),fears:(m.fears||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),pics:(m.pics||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),seeds:(m.seeds||[]).map(x=>({...x,from:to(x.from),to:x.to?to(x.to):0})).filter(x=>x.from)});
+const moveMap=(m,to)=>({...m,...(m.hooks?{hooks:m.hooks.map(x=>({...x,from:to(x.from),to:to(x.to)})).filter(x=>x.from&&x.to>=x.from)}:{}),beats:(m.beats||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),fears:(m.fears||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),pics:(m.pics||[]).map(x=>({...x,line:to(x.line)})).filter(x=>x.line),seeds:(m.seeds||[]).map(x=>({...x,from:to(x.from),to:x.to?to(x.to):0})).filter(x=>x.from)});
 // 1枚にまとめる中身。時間の順に並べた行と、怖さの線
 function mapSheet(map,clips,total){
   const at=n=>{const c=clips.find(c=>c.line>=n)||clips.at(-1);return c?c.start:0},rows=[...map.beats.map(x=>({kind:"beat",line:x.line,at:at(x.line),text:x.text})),...map.fears.map((x,i)=>({kind:"fear",line:x.line,at:at(x.line),text:x.text,level:x.level,no:i+1})),
@@ -951,6 +952,33 @@ function mapTips(m,lines=[],clips=[]){
   // 終わりで急に出る人は、読む人が覚えていないので怖くならない
   for(const p of m.people||[]){if(MAP_ME.test(p.name)||p.name.length<2)continue;const c=clips.find(c=>(lines[c.line-1]||"").includes(p.name));if(c&&c.start>m.total*.7)out.push({key:"late",ok:false,text:`「${p.name}」は、${t(c.start)}に初めて出ます。前半に出ていないので、正体が分かっても驚きが弱くなります。`,...mark(c.line,`「${p.name}」がここで初めて出る。前半のどこかで、この人の事を何気なく1か所だけ出しておく`)})}
   return out.sort((a,b)=>a.ok-b.ok);
+}
+// 赤い字幕にする行を、自動で選ぶ。多いと効かなくなるので、1分半に1つ、8つまで。台本マップの怖い所があれば、先に使う
+const RED_MAX=8,RED_SIGN=/血|染みが|人の形|足(?:音|跡)[^。]{0,12}(?:止ま|残|続|近づ)|息を吸|真後ろ|こちらを見|笑っていた|目の前に|手を振って/;
+function redLines(a,flat,map){
+  const body=a.lines.map((l,i)=>({n:i+1,t:speechText(l).replace(/^!/,""),say:VOICE_MARK.test(l)||/^「/.test(l)})).filter(x=>x.t&&isBody(a.lines,flat,x.n)),chars=body.reduce((v,x)=>v+x.t.length,0),most=Math.min(RED_MAX,Math.max(2,Math.round(chars/450))),fears=new Map((map?.fears||[]).map(f=>[f.line,f.level])),out=[];
+  const list=body.map((x,i)=>({...x,i,v:(fears.get(x.n)||0)+(x.say?HOOK_SAY.test(x.t)?3:0:(HOOK_TELL.test(x.t)?2:0)+(HIT.test(x.t.replace(/(?:いた|なかった)。$/,""))?1.5:0)+(SIGN.test(x.t)?1:0)+(RED_SIGN.test(x.t)?2.5:0))+(i/body.length)*.8-(x.t.length>34?1:0)})).filter(x=>x.v>=2.6);
+  for(const x of list.sort((p,q)=>q.v-p.v||p.i-q.i)){if(out.length>=most)break;const w=(x.t.match(HOOK_SAY)||x.t.match(HOOK_TELL)||[""])[0].slice(0,3);if(out.every(y=>Math.abs(y.i-x.i)>=Math.max(3,body.length*.03)&&(!w||y.w!==w)))out.push({...x,w})}
+  return out.map(x=>x.n).sort((p,q)=>p-q);
+}
+// アバンの案を、台本から自動で選ぶ。続いた1〜4文で、食い違い・拒む言葉・いないはずの人が出る所。終わり近くは結末が分かるので使わない
+const HOOK_SAY=/(?:会っ|来|見|呼ん|頼ん|話し|言っ|聞い|住ん|泊まっ|乗っ|開け)て(?:い)?(?:ない|ません)|(?:誰も|そんな[^」]{0,8})(?:[^」]{0,10})(?:ない|いません)|(?:記録|予約|部屋|名前|人)[^」]{0,6}(?:ない|ありません|いない|いません)|閉め(?:てる|ている|ました|た)|(?:上がら|入ら|開け|見|出|行か|触ら|振り返ら|答え|戻ら|言わ)ない(?:で|ほうが|方が)|(?:開ける|見る|出る|行く|来る|触る|振り返る)な|(?:いつ|どこから|何しに)[^」]{0,4}(?:来|入)|まだ(?:いた|いる)|(?:もう|ずっと)[^」]{0,6}(?:いない|空き家|使って)|なんで(?:知|いる)|後ろ|隣の人|どちら様|もう一人/,
+  HOOK_TELL=/はずだ|はずな|はずの|(?:い|ある|た)のに|誰もい|私だけ|俺だけ|僕だけ|一人だけ|名前を呼|見覚え|同じ(?:声|顔|人)|知らない(?:人|男|女|声|顔)|背筋が|息が詰ま|振り返ると|目が合|真後ろ|こちらを|音もなく|いつの間に|消えてい|一つ多/,HOOK_WEAK=/^(?:それ|その|そこ|これ|さっき|だから|そして|次に|すると|だが|しかし|でも|また|今度|代わり)/;
+function avantIdeas(clips,total,{map=null,scenes=[],max=3}={}){
+  const heads=new Set(scenes.map(s=>s.line)),body=clips.filter(c=>c.text),sayOf=c=>c.voice&&c.voice!=="語り"||/^「/.test(c.text),secOf=l=>l.reduce((v,c)=>v+c.text.length*PER_CHAR.tell,0)+AVANT.rest.normal*(l.length-1),fears=map?.fears||[],out=[];
+  const why=l=>{const say=l.filter(sayOf);return say.some(c=>HOOK_SAY.test(c.text))?say.length>1?"食い違うやり取り":"引っかかるセリフ":l.some(c=>/はず|のに/.test(c.text))?"あり得ない状況":"人の気配"};
+  for(let i=0;i<body.length;i++)for(let n=1;n<=4&&i+n<=body.length;n++){
+    const l=body.slice(i,i+n);if(l.at(-1).start>total*.85)break;if(l.slice(1).some(c=>[...heads].some(h=>h>l[0].line&&h<=c.line)))break;
+    const sec=secOf(l);if(sec>AVANT.good[1]+.5)break;if(sec<AVANT.good[0]-.5)continue;
+    let v=0,hooks=0;for(const c of l){const say=sayOf(c);if(say&&HOOK_SAY.test(c.text)){v+=4;hooks++}else if(!say&&HOOK_TELL.test(c.text)){v+=/はず|のに|一つ多|誰もい/.test(c.text)?3:2;hooks++}else if(say)v+=.8;else v-=.7}
+    if(!hooks)continue;
+    for(let k=1;k<l.length;k++)if(sayOf(l[k-1])&&sayOf(l[k])&&l[k-1].voice!==l[k].voice)v+=2;
+    const f=fears.filter(f=>l.some(c=>c.line===f.line)).reduce((m,f)=>Math.max(m,f.level),0);v+=f*.6;
+    if(HOOK_WEAK.test(l[0].text.replace(/^「/,"")))v-=2;if(sayOf(l.at(-1))&&HOOK_SAY.test(l.at(-1).text)||HOOK_TELL.test(l.at(-1).text))v+=1.5;v-=(n-1)*.3;
+    out.push({v,sec,why:why(l),at:i,items:l.map(c=>({text:c.text,line:c.line,...(c.voice&&c.voice!=="語り"?{voice:c.voice}:{})}))})}
+  // Geminiが台本を読んで選んだ所があれば、先に出す
+  const read=(map?.hooks||[]).map(h=>{const l=body.filter(c=>c.line>=h.from&&c.line<=h.to).slice(0,4);return l.length&&l.at(-1).start<=total*.9?{v:99,sec:secOf(l),why:h.text,at:body.indexOf(l[0]),items:l.map(c=>({text:c.text,line:c.line,...(c.voice&&c.voice!=="語り"?{voice:c.voice}:{})}))}:null}).filter(Boolean);
+  const pick=[];for(const x of [...read,...out.sort((a,b)=>b.v-a.v||a.at-b.at)]){if(pick.length>=max)break;if(x.v>=3&&pick.every(y=>Math.abs(y.at-x.at)>6))pick.push(x)}return pick;
 }
 // 語り手 {end:"desu"|"dearu", who:人が自由に書いたペルソナ, sex, me}。空の項目は、ペルソナから読み取る
 const sexIn=t=>{const self=w=>new RegExp(`(?<!彼)(?:${w})(?![とがをに]|の(?:子|上司|同僚|友))`).test(t||""),w=self("女性|女子(?!と)|女(?![一-龥])|主婦|母親"),m=self("男性|男子(?!と)|男(?![一-龥])|主夫|父親");return w===m?"":w?"女":"男"},sexFor=p=>p.sex||sexIn(p.who);
@@ -1157,7 +1185,7 @@ function alike(a,b){
 }
 // 開いた後に、別の所で設計書が変わっていた時に合わせる。片方だけが変えた項目はそれを使い、両方が変えた項目は clash に入れて自分の方を残す
 // moved は、自分が台本を直した時。行番号がずれるので、行番号で決めた項目は合わせない
-const PLAN_ANY=["post_title","channel","orientation","bgm","intro","tags","series","narrator","thumb","soften_off","opening_off","avant","map"];
+const PLAN_ANY=["post_title","channel","orientation","bgm","intro","tags","series","narrator","thumb","soften_off","opening_off","avant","map","reds"];
 function mergePlan(base,mine,theirs,moved){
   const same=(a,b)=>{const f=x=>Array.isArray(x)?x.map(f):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,f(x[k])]):x;return JSON.stringify(f(a))===JSON.stringify(f(b))},plan={...mine},clash=[];
   for(const k of new Set([...Object.keys(base),...Object.keys(theirs)])){
@@ -1465,6 +1493,15 @@ const faceOf=(x,face)=>x?.faces?.[face]?.chara?x.faces[face]:x;
 const facesFor=x=>[PLAIN,...Object.keys(x?.faces||{}).filter(f=>x.faces[f]?.chara)];
 // 掛け合いで、次のセリフまで空ける秒数(studio.py の beat と同じ決まり)
 const PAUSE_SEC=1.2;
+// 朗読で、文の後に空ける秒数。前後の文に合わせる(studio.py の pause_after と同じ決まり)
+const CHILL=/足音|気配|人影|影が|誰か|誰も|濡れ|沈んだ|止まった|消え|覗|震え|立ってい|近づ|暗|闇|匂い|背筋|息が|一つ多|無かった|なかった|いない|いなかった|見えない|冷え|振り返/,REPLY=/^(?:そう|その(?:言葉|声)|と[、言]|短く|低い声で|[^。、]{1,6}(?:が|は)(?:そう)?言)/,AT_ONCE=/^(?:次の瞬間|突然|いきなり|不意に)/;
+function tellGap(c,next,turn,tense=[]){
+  const end=c.text.endsWith("。"),base=end?0.9:0.5,n=c.text.length;if(c.pause)return base+PAUSE_SEC;if(!next)return base;if(turn)return 1.6;
+  const said=c.text.startsWith("「"),says=next.text.startsWith("「");
+  let gap=said&&says?c.voice!==next.voice?0.5:0.35:said?REPLY.test(next.text)?0.4:0.7:says?0.6:(end?0.8:0.45)+(n<=13?0.1:n>=30?0.15:0);
+  if(AT_ONCE.test(next.text))return 0.35;if(tense.includes(c.line))gap+=0.5;else if(!said&&CHILL.test(c.text))gap+=0.15;if(tense.includes(next.line)&&!next.hit)gap+=0.45;
+  return Math.round(gap*100)/100;
+}
 function beat(c,next){
   if(c.pause)return PAUSE_SEC;if(!next)return 0.3;
   const t=next.text,same=next.who===c.who;
@@ -1525,7 +1562,7 @@ const openingSec=(plan,sec)=>plan.form!=="dialogue"||plan.orientation?.value==="
 const AVANT={rest:{short:.35,normal:.8,long:1.8},first:.3,hush:1.3,title:4.4,out:.9,max:8,good:[5,10]};
 function avantSpans(plan,veil,talk,rate,heard){
   const list=talk?[]:(plan.avant||[]).map((x,k)=>({...x,k,text:veil(tidy(x.text)).replace(/^!+/,"").trim(),voice:x.voice||"語り",line:x.line||0})).filter(x=>x.text),real=heard?heard(list):[];let t=AVANT.first;
-  return list.map((x,k)=>{const live=real[k]||null,say=live?live.sec:Math.max(.5,x.text.length*PER_CHAR.tell*.9/rate),rows=wrapRows(x.text,24),at=rowStarts(rows,say),start=k?t:0,scene=Math.max(0,plan.scenes.findLastIndex(s=>s.line<=(x.line||1))),out={...x,live,start,shown:t,talkEnd:t+say,end:t+say+(AVANT.rest[x.rest]||AVANT.rest.normal),scene,rowsAt:rows.map((text,n)=>({text,at:t+at[n],y:n-(rows.length-1)/2}))};t=out.end;return out});
+  return list.map((x,k)=>{const live=real[k]||null,say=live?live.sec:Math.max(.5,x.text.length*PER_CHAR.tell*.9/rate),rows=wrapRows(x.text,24),at=rowStarts(rows,say),start=k?t:0,scene=Math.max(0,plan.scenes.findLastIndex(s=>s.line<=(x.line||1))),out={...x,red:!!plan.reds?.value.includes(x.line),live,start,shown:t,talkEnd:t+say,end:t+say+(AVANT.rest[x.rest]||AVANT.rest.normal),scene,rowsAt:rows.map((text,n)=>({text,at:t+at[n],y:n-(rows.length-1)/2}))};t=out.end;return out});
 }
 // 題名の行と字の大きさ(studio.py の title_rows と同じ)
 const titleRows=t=>{const rows=t.length<=11?[t]:wrapRows(t,Math.max(6,Math.min(14,Math.ceil(t.length/2)+1)));return[rows,Math.min(92,Math.floor(1120/Math.max(...rows.map(r=>r.length))))]};
@@ -1534,12 +1571,13 @@ const titleBoom=rate=>Float32Array.from({length:Math.floor(rate*3.2)},(_,i)=>{co
 function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0,heard}={}){
   rate=rate||(plan.form==="dialogue"?1.15:0.9);const {screens,bgm}=screensOf(lines,plan,{words,veil}),talk=plan.form==="dialogue",avant=avantSpans(plan,veil||(x=>x),talk,rate,heard),titleAt=avant.length?avant.at(-1).end+AVANT.hush:0,lead=avant.length?titleAt+AVANT.title+AVANT.out:0,head=talk?openingSec(plan,opening)||0.3:lead||2,clips=[],scenes=[],all=screens.flatMap(s=>s.clips),real=heard?heard(all):[];let t=head;
   const planned=new Map(plan.scenes.map(s=>[s.name,s])),amb=new Map((plan.ambience||[]).map(x=>[x.line,x]));
+  const turnOf=new Map(screens.flatMap(s=>s.clips.map(c=>[c,s.scene])));
   for(const s of screens){
     if(scenes.at(-1)?.name!==s.scene)scenes.push({start:clips.length?t:lead,name:s.scene,line:planned.get(s.scene)?.line,at:clips.length});
     const from=t,mine=[],count=s.clips.reduce((n,c)=>n+c.rows.length,0);let row=0;
     for(const c of s.clips){
-      const live=real[clips.length],say=live?live.sec:Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?beat(c,next):(c.text.endsWith("。")?0.9:0.5)+(c.pause?PAUSE_SEC:0),wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
-      const x={...c,live:live||null,start:t,shown,end:shown+say+gap,talkEnd:shown+say,scene:scenes.length-1,rowsAt:c.rows.map((text,k)=>({text,at:shown+wait[k],y:row++-(count-1)/2}))};
+      const live=real[clips.length],say=live?live.sec:Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?beat(c,next):tellGap(c,next,next&&turnOf.get(next)!==s.scene,plan.reds?.value||[]),wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
+      const x={...c,red:!talk&&(c.hit||!!plan.reds?.value.includes(c.line)),live:live||null,start:t,shown,end:shown+say+gap,talkEnd:shown+say,scene:scenes.length-1,rowsAt:c.rows.map((text,k)=>({text,at:shown+wait[k],y:row++-(count-1)/2}))};
       clips.push(x);mine.push(x);t=x.end;
     }
     for(const x of mine){x.from=from;x.until=t}
@@ -1592,7 +1630,7 @@ const sameSong=(rows,r)=>r.type==="bgm"&&r.name&&r.author?rows.find(x=>!x.delete
 const planCore=p=>({roles:Object.fromEntries(Object.entries(p.roles||{}).filter(([,v])=>v.value!=="body").map(([k,v])=>[k,v.value])),
   scenes:p.scenes.map(s=>[s.line,s.name,s.image?.value||""]),sounds:(p.sounds||[]).map(s=>[s.line,s.asset.value,...(s.word?[s.word]:[])]),
   ...(p.ambience?.some(x=>x.asset.value)?{ambience:p.ambience.filter(x=>x.asset.value).map(x=>[x.line,x.asset.value,x.level||"normal"])}:{}),
-  ...(Object.keys(p.voices||{}).length?{voices:Object.fromEntries(Object.entries(p.voices).map(([n,v])=>[n,v.value]))}:{}),...(p.narrator?.value?{narrator:p.narrator.value}:{}),...(p.soften_off?.length?{soften_off:p.soften_off}:{}),...(p.opening_off?{opening_off:true}:{}),
+  ...(Object.keys(p.voices||{}).length?{voices:Object.fromEntries(Object.entries(p.voices).map(([n,v])=>[n,v.value]))}:{}),...(p.narrator?.value?{narrator:p.narrator.value}:{}),...(p.soften_off?.length?{soften_off:p.soften_off}:{}),...(p.opening_off?{opening_off:true}:{}),...(p.reds?.value.length?{reds:p.reds.value}:{}),
   ...(l=>l.length?{faces:Object.fromEntries(l)}:{})(Object.entries(p.faces||{}).filter(([,v])=>v.value!==PLAIN).map(([n,v])=>[n,v.value])),
   ...(p.avant?.length?{avant:p.avant}:{}),...(p.music?.length?{music:p.music.map(x=>[x.line,x.asset.value])}:{}),bgm:p.bgm?.value||"",speech:p.speech||{},orientation:p.orientation?.value||"landscape"});
 const sameCore=(a,b)=>{const flat=x=>Array.isArray(x)?x.map(flat):x&&typeof x==="object"?Object.keys(x).sort().map(k=>[k,flat(x[k])]):x;return JSON.stringify(flat(a))===JSON.stringify(flat(b))};
@@ -2250,7 +2288,7 @@ async function startFrom(text,whole=false,source=""){
   if(list.length){const a=analyze(text),r=decide({text});S={text,list,title:r.titles[0].replace(/^【[^】]*】/,"").slice(0,50)||"無題",seconds:r.seconds};if(!a.title)S.title="シリーズ";go("split",null,true);say(`${list.length}話の台本です。話ごとに分けました。`);return}
   D=draft(text,source?{memo:source}:{});
   if(best&&best.score>=0.5&&!(whole&&S&&works.rows.find(r=>r.id===best.id)?.series===S.title))D.similar={id:best.id,score:best.score,old:best.old,title:works.rows.find(r=>r.id===best.id)?.title||best.id};
-  redo();if(source){T=null;keepT()}go("work",null,!whole);if(mapOn()&&!D.similar)go("map");say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
+  redo();autoAvant();if(source){T=null;keepT()}go("work",null,!whole);if(mapOn()&&!D.similar)go("map");say(D.similar?"似た台本があります。新しい作品として用意しました。":"新規の台本です。自動で決めました。");
 }
 const episodeDraft=e=>{D=draft(e.text,{plan:{series:S.title},known:`${e.no} ${e.name}`,title:`${e.no} ${e.name}`.slice(0,40),titleBy:"manual"});redo();return D};
 // 台本を差し替える。手で直した所は、同じ文の行へ移す。場所が無くなって外れた音の数を返す
@@ -2831,7 +2869,7 @@ views.batch=()=>{
     if(j.state==="weak")d.append(btn("1本だけ、自分で磨く ›","link",()=>startPolish(x.text)));if(w)d.append(btn("作品を開く ›","link",async()=>{await openWork(x.id);go("work")}));return d}));
   if(good.length)foot(btn(one?"この原稿で作品にする":`合格した${good.length}本を作品にする`,"btn",async()=>{
     await refresh();await loadTables();const old=await oldWorks(),l=[];
-    for(const {x} of (await pastTales(),good.filter(y=>one||judge(y.x).state==="ok"))){const same=old.find(o=>o.s.join("")===spoken(x.text).join(""));if(same){x.id=same.id;continue}D=draft(x.text,{genre:"horror",genreBy:"manual",memo:batchMemo(x)});redo();l.push([x,D])}
+    for(const {x} of (await pastTales(),good.filter(y=>one||judge(y.x).state==="ok"))){const same=old.find(o=>o.s.join("")===spoken(x.text).join(""));if(same){x.id=same.id;continue}D=draft(x.text,{genre:"horror",genreBy:"manual",memo:batchMemo(x)});redo();autoAvant();l.push([x,D])}
     if(l.length)await saveAll(l.map(y=>y[1]));for(const [x,d] of l)x.id=d.id;D=null;keepB();if(one&&good[0].x.id){await openWork(good[0].x.id);go("work");return say("作品にしました。次は、声と画像を確かめます。")}show();say(`${good.filter(y=>y.x.id).length}本を作品にしました。開いて、1回は通して読んでください。`)}));
   put(btn(`覚えた指摘(${taste.length}件) ›`,"link",()=>go("taste")));
   put(btn(seen.every(y=>y.x.id)?"次の話を作る":"やめて、引き直す","link"+(seen.every(y=>y.x.id)?"":" del"),()=>{if(B.items.some(x=>x.text&&!x.id)&&!confirm("作品にしていない台本は消えます。引き直しますか？"))return;B={...B,items:[],reply:""};keepB();show()}));
@@ -3104,8 +3142,8 @@ function flowPainter(f,canvas,redraw){
   const shade=el("canvas");
   if(!f.talk){shade.width=w;shade.height=h;const s=shade.getContext("2d"),d=s.createImageData(w,h),vs=v.vignette_strength??.5,bs=v.subtitle_band_strength??.45,bw=v.subtitle_band_width||40;
     for(let y=0,i=3;y<h;y++){const Y=y*H/h,band=1-clip01((150-Math.abs(Y-360))/bw)*bs;for(let x=0;x<w;x++,i+=4){const X=x*W/w,e=((X-W/2)/(W*.62))**2+((Y-H/2)/(H*.7))**2;d.data[i]=255*(1-Math.min(1,Math.max(.15,1.15-vs*e))*band)}}s.putImageData(d,0,0)}
-  const text=(t,x,y,size,color,{serif,line,shadow}={})=>{g.font=`700 ${size}px ${serif?'"Noto Serif CJK JP","Noto Serif JP",serif':'"Noto Sans JP",sans-serif'}`;g.textAlign="center";g.textBaseline="middle";g.fillStyle=color;
-    if(shadow){g.shadowColor="#000";g.shadowBlur=6}if(line){g.lineWidth=line;g.lineJoin="round";g.strokeStyle="#333";g.strokeText(t,x,y)}g.fillText(t,x,y);g.shadowBlur=0};
+  const text=(t,x,y,size,color,{serif,line,shadow,red}={})=>{g.font=`700 ${size}px ${serif?'"Noto Serif CJK JP","Noto Serif JP",serif':'"Noto Sans JP",sans-serif'}`;g.textAlign="center";g.textBaseline="middle";g.fillStyle=color;
+    if(shadow){g.shadowColor="#000";g.shadowBlur=6}if(line){g.lineWidth=line;g.lineJoin="round";g.strokeStyle="#333";g.strokeText(t,x,y)}if(red){g.shadowColor="#000";g.shadowBlur=8;g.lineWidth=5;g.lineJoin="round";g.strokeStyle="#240000";g.strokeText(t,x,y);g.shadowColor="#7a0000";g.shadowBlur=12}g.fillText(t,x,y);g.shadowBlur=0};
   const title=mask(D.title),backdrop=(st,z=1,x=.5,y=.5)=>{const b=st?.path&&bgs.get(st.path);
     if(b)g.drawImage(b,(W-W*z)*x,(H-H*z)*y,W*z,H*z);
     else if(st?.plain){const [a,b2]=themeOf(D.genre).talk?.background||["#fff6d8","#ffd59a"],l=g.createLinearGradient(0,0,0,H);l.addColorStop(0,a);l.addColorStop(1,b2);g.fillStyle=l;g.fillRect(0,0,W,H)}
@@ -3123,13 +3161,13 @@ function flowPainter(f,canvas,redraw){
       if(!p.black){const same=y=>y&&!y.black&&!!p.path&&y.path===p.path,lit=x=>x.look==="dark"?.45:1,from=same(hooks[k-1]),end=f.avant.at(-1).end;
         backdrop(p,(v.zoom_base||1)+(v.zoom_amount||0)*t/Math.max(1,end)/2);g.drawImage(shade,0,0,W,H);
         const light=(from?lit(x)+(lit(f.avant[k-1])-lit(x))*(1-clip01((t-x.start)/.5)):lit(x)*clip01((t-x.start)/.5))*(same(hooks[k+1])?1:clip01((x.end-t)/.35));g.globalAlpha=1-light;g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=1}
-      const all=mask(x.text);let pos=0;for(const r of x.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((x.end-t)/.3);if(g.globalAlpha>0)text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(v.subtitle_color),{serif:true,shadow:true});pos+=r.text.length}g.globalAlpha=1;return}
+      const all=mask(x.text);let pos=0;for(const r of x.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((x.end-t)/.3);if(g.globalAlpha>0)text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(x.red?v.emphasis_color:v.subtitle_color),{serif:true,shadow:true,red:x.red});pos+=r.text.length}g.globalAlpha=1;return}
     const s=sceneAt(f,t),st=states[f.scenes.indexOf(s)];
     if(!f.talk){
       let i=f.scenes.indexOf(s);while(i&&states[i-1].path===st.path)i--; // 同じ画像が続く間は、動きを切らない
       backdrop(st,(v.zoom_base||1)+(v.zoom_amount||0)*(1-Math.cos(Math.PI*(t-f.scenes[i].start)/(v.zoom_period||22)))/2);g.drawImage(shade,0,0,W,H);
       if(t<f.head){g.globalAlpha=clip01(t/.35)*clip01((f.head-t)/.25);text(title,W/2,360,64,rgb(v.subtitle_color),{serif:true,shadow:true})}
-      else for(const c of f.clips)if(c.from<=t&&t<c.until)for(const r of c.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((c.until-t)/.25);if(g.globalAlpha>0){const all=mask(c.text),k=c.rowsAt.indexOf(r),pos=c.rows.slice(0,k).join("").length;text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(c.hit?v.emphasis_color:v.subtitle_color),{serif:true,shadow:true})}}
+      else for(const c of f.clips)if(c.from<=t&&t<c.until)for(const r of c.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((c.until-t)/.25);if(g.globalAlpha>0){const all=mask(c.text),k=c.rowsAt.indexOf(r),pos=c.rows.slice(0,k).join("").length;text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(c.red?v.emphasis_color:v.subtitle_color),{serif:true,shadow:true,red:c.red})}}
       g.globalAlpha=1-clip01((t-s.start)/.6)*clip01((s.end-t)/.4);g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=1;return;
     }
     const k0=Math.max(0,f.looks.findLastIndex(l=>l.start<=t)),view=k=>{const l=f.looks[k];l?backdrop(states[f.scenes.findIndex(s=>s.name===l.name)],...SHOTS[l.shot]):backdrop(st)},turn=k0&&f.looks[k0]?clip01((t-f.looks[k0].start)/FADE):1;
@@ -3175,18 +3213,20 @@ function flowSound(f){
 }
 // 声を鳴らす。文ごとに、声のファイルの決まった所を鳴らす。声が鳴っている間は、画面を声に合わせる
 function flowVoice(f){
-  const a=new Audio();a.preload="auto";let ready=null,bad=false,since=0;const has=[...f.avant,...f.clips].some(c=>c.live),fail=why=>{bad=true;say(`声を鳴らせませんでした(${why})。もう一度「再生」を押してください。直らない時は、この表示をClaudeに送ってください。`,true)};
+  const a=new Audio(),after=new Map(),lines=[...f.clips];lines.forEach((c,i)=>after.set(c,lines[i+1]));f.avant.forEach((c,i)=>after.set(c,f.avant[i+1]));a.preload="auto";let ready=null,bad=false,since=0;const has=[...f.avant,...f.clips].some(c=>c.live),fail=why=>{bad=true;say(`声を鳴らせませんでした(${why})。もう一度「再生」を押してください。直らない時は、この表示をClaudeに送ってください。`,true)};
   const load=()=>ready||=voiceUrl(told).then(u=>new Promise((ok,ng)=>{a.onloadedmetadata=()=>ok();a.onerror=()=>ng(new Error("声を読み込めませんでした。"));a.src=u;a.load();setTimeout(ok,4000)})).catch(e=>{ready=null;throw e});
   return{has,load,start(){bad=false;since=0},stop(){a.pause()},
     // 次に出す時刻を返す。声の頭出しが終わるまでは、前の時刻(was)で待つ
     step(t,was){
-      const c=t>=f.head&&t<f.end?clipAt(f,t):f.avant.find(x=>x.shown<=t&&t<x.end)||null,want=c?.live?c.live.a+t-c.shown:-1;
+      const c=t>=f.head&&t<f.end?clipAt(f,t):f.avant.find(x=>x.shown<=t&&t<x.end)||null;let want=c?.live?c.live.a+t-c.shown:-1;
+      // 文の後の間は、録音した時と長さが違ってもよい。黙っている間に次の文の頭へ合わせ、前の文の終わりが漏れないよう音を消す
+      const next=c&&t>c.talkEnd+.1?after.get(c):null,rest=next?next.shown-t:0;a.muted=!!c&&t>c.talkEnd+.1&&(!next?.live||rest>.35);if(next?.live)want=Math.max(0,next.live.a-rest);
       if(bad||want<0||want>=a.duration){if(!a.paused)a.pause();return t}
       const off=a.currentTime-want;
       // スマホは、再生を始めるまで中身を読み込まない。読み込みを待つ前に、まず再生を始める
       if(a.paused){if(Math.abs(off)>.05)a.currentTime=want;a.play().catch(e=>{if(e.name!=="AbortError")fail(e.name)});return was}
       if(a.seeking||a.readyState<3){if(!since)since=performance.now();else if(performance.now()-since>8000)fail("読み込みが終わらない");return was}since=0;
-      if(Math.abs(off)>.3){a.currentTime=want;return was}return Math.max(was,t+off)}};
+      if(Math.abs(off)>(next?.live?.06:.3)){a.currentTime=want;return was}return Math.max(was,t+off)}};
 }
 let flowZoom=16,flowMute=false,flowPlaying=()=>false;
 let workTab=localStorage.worktab||"text";const TABS=[["text","台本"],["avant","アバン"],["sound","画像と音"],["set","設定"]];
@@ -3194,7 +3234,7 @@ views.flow=()=>{workTab="sound";views.work()}; // 前からある呼び名
 // edit に台本を書く欄を渡すと、見出しの代わりにそれを出す
 function studio({edit,more=[],count=0,stop}={}){
   const now=screen,again=()=>{const y=scrollY;show();scrollTo(0,y)},f=D.r.scenes.length?flowOf():null;
-  const tools=!edit&&el("div","two tool3",btn(D.typing===undefined?D.posted?"台本を見る":"台本を直す":"台本を直す(直しかけ)","btn2",()=>go("script")),btn("物語のマップ","btn2",()=>go("map")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait")));
+  const tools=!edit&&el("div","two tool3",btn(D.typing===undefined?D.posted?"台本を見る":"台本を直す":"続きを直す","btn2",()=>go("script")),btn("台本マップ","btn2",()=>go("map")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait")));
   if(!f?.clips.length)return put(edit||[el("p","s","読む文がありません。"),tools,more]);
   if(!edit&&D.id&&told?.id!==D.id)loadVoice(D.id).then(()=>{if(now===screen&&D&&!flowPlaying())again()}).catch(e=>{if(now===screen)say("声を確かめられませんでした。"+e.message,true)});
   const canvas=el("canvas","stage");
@@ -3214,7 +3254,15 @@ function studio({edit,more=[],count=0,stop}={}){
   lane("bed",f.beds.map(b=>({...b,text:flowName(b)})));
   lane("bgm",f.music?.length?f.music.filter(m=>m.id).map(m=>({...m,text:flowName({id:m.id})})):f.bgm?[{start:0,end:f.total,text:flowName({id:f.bgm,name:f.bgm})}]:[]);
   const names=el("div","names",["","画像","字幕","効果音","環境音","BGM"].map(x=>el("span","",x))),board=el("div","board",scroll,names,el("div","needle"));names.setAttribute("aria-hidden","true");
-  const info=el("div","");
+  const info=el("div","");let editing=0;
+  // 1文を、この画面のまま直す。声の印と「!」は残す。画像や音など、手で決めた物は引き継ぐ
+  const swapText=(v,msg)=>{const old=D.text,lost=changeText(v);D.before=[...(D.before||[]).slice(-19),old];D.at=t;again();say(msg+(lost?`文が無くなった所の音を${lost}つ外しました。`:"")+(speak.has?"声は「変わった文の声を入れる」で作り直せます。":""))};
+  const lineBox=(n,done)=>{const all=splitLines(D.text),raw=all[n-1]||"",mark=(raw.match(VOICE_MARK)||[""])[0]+(raw.replace(VOICE_MARK,"").match(/^!+/)||[""])[0],was=raw.slice(mark.length),i=el("textarea","mini");i.value=was;i.rows=2;i.setAttribute("aria-label","この文を直す");
+    const put1=v=>{if(splitLines(D.text)[n-1]!==raw)return done();const l=[...all];if(v)l[n-1]=mark+v;else l.splice(n-1,1);if(!analyze(l.join("\n")).lines.some(x=>x))throw new Error("台本が空になります。");swapText(l.join("\n")+"\n",v?"文を直しました。":"文を消しました。")};
+    setTimeout(()=>i.isConnected&&i.focus({preventScroll:true}));
+    return el("div","edit",i,el("div","chips",btn("決定","on",()=>{const v=plainNames(i.value).trim();if(!v)throw new Error("空にはできません。いらない文は「消す」を押してください。");v===was?done():put1(v)}),btn("やめる","",done),btn("消す","",()=>put1(""))))};
+  const fixable=()=>{if(D.typing!==undefined)throw new Error("直しかけの台本があります。先に「続きを直す」で反映してください。")};
+  const undo=()=>D.before?.length>0&&!D.posted&&btn("1つ前の文に戻す","link",()=>{const v=D.before.pop();changeText(v);D.at=t;again();say("1つ前に戻しました。")});
   const detail=()=>{
     const h=f.avant.find(x=>t<x.end);if(h){const key="アバン/"+h.k;if(key===shownClip)return;shownClip=key;follow(null);info.replaceChildren(el("h2","","アバン(題名の前)"),el("div","list",row("字幕",mask(h.text),"",()=>{D.at=h.shown+.4;workTab=localStorage.worktab="avant";again()},"押すと、アバンを直せます"),row("画像",h.look==="black"?"黒い画面":avantPic(h).name||"画像なし","",null),row("効果音",h.se?flowName({id:h.se}):"なし","",null)));return}
     const c=t>=f.head&&t<f.end?clipAt(f,t):null,s=sceneAt(f,t),st=sceneState(s),key=(c?c.start:t<f.head?"題名":f.credits.length&&t>=f.roll?"クレジット":"終わり")+"/"+s.start;if(key===shownClip)return;shownClip=key;follow(c);
@@ -3225,15 +3273,18 @@ function studio({edit,more=[],count=0,stop}={}){
     const cut=c&&c.line!==s.line&&D.r.scenes.some(q=>q.body.includes(c.line)&&q.body[0]!==c.line);
     info.replaceChildren(el("h2","",`${clock(Math.floor(c?c.start:t<f.head?0:f.end))} に出る物`),el("div","list",
       row("画像",mask(s.name),"",keep(()=>{openScene=s.line;go("images");setTimeout(()=>document.querySelector(".card.open")?.scrollIntoView({block:"center"}),60)}),`${st.r?st.r.name||st.r.id:st.path?st.name:st.plain?"無地の背景":"画像がまだありません"}・${span(s)}`),
-      row("字幕",c?mask(c.text):t<f.head?`題名「${mask(D.title)}」`:"題名を薄く出して終わります","",c?keep(()=>go("script")):null,c?`${c.who?mask(c.who)+"・":""}${span(c)}・押すと台本を直せます`:""),
+      row("字幕",c?mask(c.text):t<f.head?`題名「${mask(D.title)}」`:"題名を薄く出して終わります","",c&&!D.posted?()=>{pause();fixable();editing=editing===c.line?0:c.line;shownClip=null;detail()}:null,c?`${c.who?mask(c.who)+"・":""}${span(c)}${D.posted?"":"・押すと、ここで直せます"}`:""),
+      c&&editing===c.line?lineBox(c.line,()=>{editing=0;shownClip=null;detail()}):"",
       row("環境音",bed?flowName(bed):"なし","",keep(()=>go("sound")),bed?span(bed):""),
       f.music?.length?(m=>row("BGM",m?.id?flowName({id:m.id}):"無音","",keep(()=>go("sound")),m?`${moodName(m.mood)||"場面ごとの曲"}・${span(m)}`:""))(f.music.find(m=>m.start<=t&&t<m.end)):row("BGM",f.bgm?flowName({id:f.bgm,name:f.bgm}):"なし","",keep(()=>go("sound")),f.bgm?"初めから終わりまで":"")),
       pick?field("ここで鳴らす効果音",pick):x?el("p","s",`効果音「${flowName(x)}」は、台本の指定です。`):"",
       cut?btn("ここから画像を変える","btn2 cut",keep(()=>{D.extra.push(c.line);openScene=c.line;redo();touch();go("images");setTimeout(()=>document.querySelector(".card.open")?.scrollIntoView({block:"center"}),60)})):"");
   };
   // 台本: 押した文へ飛ぶ。今読んでいる文が光る
-  const tale=el("div","tale"),lineOf=new Map();let moved=0;
-  if(!edit)D.r.a.lines.forEach((l,k)=>{if(!l||isCommand(l)||l==="---")return;const n=k+1,role=D.r.flat[n]||"body",at=f.clips.find(c=>c.line>=n),b=btn(mask(l.replace(VOICE_MARK,"")),"sl "+role,()=>{pause();moved=performance.now();if(at)to(at.line===n?at.shown:at.start)});lineOf.set(n,b);tale.append(b)});
+  const tale=el("div","tale"),lineOf=new Map(),spot=el("div","");let moved=0;
+  // 押した文のすぐ下に、直す欄を出す
+  const offer=(n,b)=>{if(D.posted)return;const shut=()=>spot.replaceChildren();spot.replaceChildren(btn("この文を直す","link",()=>{pause();fixable();spot.replaceChildren(lineBox(n,shut))}));b.after(spot)};
+  if(!edit)D.r.a.lines.forEach((l,k)=>{if(!l||isCommand(l)||l==="---")return;const n=k+1,role=D.r.flat[n]||"body",at=f.clips.find(c=>c.line>=n),b=btn(mask(l.replace(VOICE_MARK,"")),"sl "+role+(D.plan.reds?.value.includes(n)&&role==="body"?" red":""),()=>{pause();moved=performance.now();if(at)to(at.line===n?at.shown:at.start);if(role==="body")offer(n,b)});lineOf.set(n,b);tale.append(b)});
   const touch1=()=>{moved=performance.now()};tale.addEventListener("touchmove",touch1,{passive:true});tale.addEventListener("wheel",touch1,{passive:true});
   // 今の文が隠れていれば、見える所まで送る。自分で動かしている間は送らない
   const follow=c=>{tale.querySelector(".on")?.classList.remove("on");const b=c&&lineOf.get(c.line);if(!b)return;b.classList.add("on");if(workTab!=="text"||!settled||performance.now()-moved<4000)return;
@@ -3256,15 +3307,15 @@ function studio({edit,more=[],count=0,stop}={}){
   flowPlaying=()=>playing&&now===screen;
   const screenBox=el("div","screen"+(f.talk?" below":""),canvas,el("div","ctl",pb,mute,time)),player=el("div","player",screenBox,strip);canvas.onclick=()=>pb.click();
   if(edit){put(el("div","studio still",player,edit));to(t);return}
-  const panes={text:el("div","pane",tools,polishable()&&polishCard(),tale),...(f.talk?{}:{avant:avantPane(f,{again,jump:v=>{pause();to(v)}})}),
+  const panes={text:el("div","pane",tools,polishable()&&polishCard(),D.plan.reds&&btn(`赤い字幕 ${D.plan.reds.value.length}文 ›`,"link",()=>{pause();go("reds")}),undo(),tale),...(f.talk?{}:{avant:avantPane(f,{again,jump:v=>{pause();to(v)}})}),
     set:el("div","pane",more),
-    sound:el("div","pane",chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s",`帯を左右に動かすと、その時間の画面が出ます。${lack?"声がまだの所の秒数は、目安です。":""}`),info,lack||mine?null:voice,toneLink)};
+    sound:el("div","pane",chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s",`帯を左右に動かすと、その時間の画面が出ます。文は、下の「字幕」を押すと直せます。${lack?"声がまだの所の秒数は、目安です。":""}`),info,undo(),lack||mine?null:voice,toneLink)};
   const tabs=el("div","tabs",TABS.filter(([k])=>k!=="avant"||!f.talk).map(([k,name])=>{const b=btn(name,"",()=>{if(workTab===k)return;open(k);const y=box.offsetTop;if(scrollY>y)scrollTo(0,y);to(t)});b.dataset.k=k;b.setAttribute("role","tab");if(k==="set"&&count){const n=el("i",stop?"stop":"",String(count));n.setAttribute("aria-label",stop?`作る前に必要なことがあります`:`確認 ${count}件`);b.append(n)}return b}));tabs.setAttribute("role","tablist");player.append(tabs);
   const open=k=>{workTab=localStorage.worktab=k;for(const x in panes)panes[x].hidden=x!==k;box.classList.toggle("loose",k==="set");for(const b of tabs.children){const on=b.dataset.k===k;b.className=on?"on":"";b.setAttribute("aria-selected",on)}};
   const box=el("div","studio",player,(lack>0||mine)&&voice,...Object.values(panes));put(box);open(panes[workTab]?workTab:"text");
   to(t);settled=true;
 }
-// ---- 物語のマップ: 人物の関係、流れ、伏線、怖い所を、1枚の絵にする ----
+// ---- 台本マップ: 人物の関係、流れ、伏線、怖い所を、1枚の絵にする ----
 const mapKey="studio-map",mapOn=()=>{try{return localStorage.getItem(mapKey)!=="off"}catch(e){return true}};
 const INK={fg:"#1b1f33",sub:"#5c6178",line:"#dfe1ea",back:"#fbfaf7",card:"#ffffff",fear:"#b3261e",soft:"#f6dedb",seed:"#3b4fa8",seedSoft:"#e3e7f7"};
 // 幅1080の縦長の1枚。高さは、中身の量で決まる
@@ -3313,7 +3364,7 @@ function drawMap(m,{title,sub,auto}){
 }
 views.map=()=>{
   if(!D)return go("home",null,true);
-  const f=flowOf(),made=D.plan.map,map=made||mapAuto(D.r.a,D.r.flat,D.r.scenes);put(topBar("物語のマップ",mask(D.title)));
+  const f=flowOf(),made=D.plan.map,map=made||mapAuto(D.r.a,D.r.flat,D.r.scenes);put(topBar("台本マップ",mask(D.title)));
   if(!f.clips.length){put(el("p","s","読む文がありません。"));return}
   const sum=mapSheet(map,f.clips,f.end),tips=made?mapTips(sum,D.r.a.lines,f.clips):[],weak=tips.map(x=>x.note).filter(Boolean),sheet=drawMap(sum,{title:mask(D.title),sub:`約${Math.round(f.total/60)}分・${f.clips.length}文`,auto:!made}),pic=el("img","mapimg"),now=screen;pic.alt="人物の関係、話の流れ、伏線、怖い所をまとめた図";put(pic);
   if(tips.length)put(el("div","card",el("b","","このマップから分かる事"),...tips.map(x=>el("p",x.ok?"s":"",`${x.ok?"○":"△"} ${mask(x.text)}`)),el("p","s","Geminiの読み取りから出した目安です。見落としもあるので、台本と見比べてください。"),weak.length>0&&polishable()&&btn(`この${weak.length}つを「台本を磨く」で直す`,"btn2",()=>openPolish(weak))));
@@ -3331,7 +3382,10 @@ function avantPane(f,{again,jump}){
   const list=D.plan.avant||[],box=el("div","pane avant"),sec=f.avant.length?f.avant.at(-1).talkEnd:0,[low,high]=AVANT.good,still=!!D.posted,
     change=(k,o)=>{const x={...list[k],...o};for(const n in x)if(x[n]===""||x[n]===undefined)delete x[n];setAvant(list.map((y,i)=>i===k?x:y),again)},voices=["語り",...VOICE_LINES.filter(x=>voiceRoles[x+"のセリフ"])];
   box.append(el("div","card slim",el("b","",list.length?`アバン 約${sec.toFixed(1)}秒`:"アバンはまだありません"),
-    el("p","s",!list.length?"題名の前に流す、短い場面です。台本の文を選ぶか、自分で書いて作ります。作ると、題名は黒い画面に赤い筆文字で出ます。":sec<low?`短めです。${low}〜${high}秒が目安です。`:sec>high+2?`長めです。${low}〜${high}秒が目安です。`:"ちょうどよい長さです。流れは、アバン → 無音 → 赤い題名 → 本編です。")));
+    el("p","s",!list.length?"題名の前に流す、短い場面です。案を選ぶか、自分で作ります。作ると、題名は黒い画面に赤い筆文字で出ます。":sec<low?`短めです。${low}〜${high}秒が目安です。`:sec>high+2?`長めです。${low}〜${high}秒が目安です。`:"ちょうどよい長さです。流れは、アバン → 無音 → 赤い題名 → 本編です。")));
+  const ideas=still?[]:avantPlans(f).filter(x=>x.items.map(y=>y.text).join()!==list.map(y=>y.text).join()),cards=ideas.map(x=>el("div","card",el("div","hd",el("b","",mask(x.why)),el("span","s",`約${Math.round(x.sec)}秒`)),x.items.map(y=>el("p","",mask(y.text))),btn("この案を使う","btn2",()=>{if(list.length&&!confirm("今のアバンと入れ替えますか？"))return;setAvant(x.items.map(y=>({...y})),again);jump(0)})));
+  if(!cards.length&&!list.length&&!still)box.append(el("p","s","この台本からは、自動の案を選べませんでした。「台本マップ」でGeminiに読んでもらうと、案が出ます。"));
+  if(cards.length)box.append(...(list.length?[el("details","card",el("summary","",`ほかの案 ${cards.length}つ`),...cards)]:[el("h2","","自動で作った案"),...cards]));
   list.forEach((x,k)=>{
     const at=f.avant.find(y=>y.k===k),p=avantPic(x),text=el("textarea","short"),move=d=>{const l=[...list];[l[k],l[k+d]]=[l[k+d],l[k]];setAvant(l,again)};text.value=x.text;text.rows=2;text.maxLength=72;text.disabled=still;text.setAttribute("aria-label",`アバンの${k+1}文目`);
     text.onchange=()=>{const v=text.value.replace(/\s*\n\s*/g,"").trim();if(!v){text.value=x.text;say("空にはできません。いらない時は「消す」を押してください。",true);return}change(k,{text:v})};
@@ -3345,6 +3399,16 @@ function avantPane(f,{again,jump}){
   return box;
 }
 // 台本の文を選んで、アバンに足す。押した順に並ぶ
+// 赤い字幕にする文を選ぶ。初めは自動で、押すと人が決めた事になる
+views.reds=()=>{
+  if(!D||isTalk())return go("home",null,true);
+  const f=flowOf(),n=el("p","s"),box=el("div","tale"),still=!!D.posted,now=()=>D.plan.reds?.value||[],lines=[...new Map(f.clips.map(c=>[c.line,c])).values()],rows=lines.map(c=>{const b=btn("","sl",()=>{const l=now();D.plan.reds=manual(l.includes(c.line)?l.filter(x=>x!==c.line):[...l,c.line].sort((a,b)=>a-b));touch();paint()});b.disabled=still;b.textContent=mask(speechText(D.r.a.lines[c.line-1]||c.text).replace(/^!+/,""));return[c,b]}),
+    paint=()=>{n.textContent=`${now().length}文。文を押すと、赤と白が替わります。少ない方が、怖い所が目立ちます。`;for(const [c,b] of rows){const on=now().includes(c.line);b.className="sl"+(on?" red":"");b.setAttribute("aria-pressed",on)}};
+  box.append(...rows.map(x=>x[1]));paint();put(topBar("赤い字幕",mask(D.title)),n,!still&&isManual(D.plan.reds)&&btn("自動で選び直す","link",()=>{delete D.plan.reds;redo();touch();show()}),box);foot(btn("決定","btn",()=>history.back()));
+};
+// アバンの案。新しい台本には1つ目を入れておき、気に入らなければ、ほかの案や手作りに替えられる
+const avantPlans=f=>isTalk()||D.genre!=="horror"?[]:avantIdeas(f.clips,f.end,{map:D.plan.map,scenes:D.r.scenes});
+const autoAvant=()=>{if(D.plan.avant?.length)return false;const x=avantPlans(flowOf())[0];if(!x)return false;D.plan.avant=x.items;return true};
 views.avantpick=()=>{
   if(!D||isTalk())return go("home",null,true);
   put(topBar("アバンに使う文を選ぶ",mask(D.title)));const f=flowOf(),n=el("p","s"),find=input("","search"),box=el("div","tale"),same=c=>(D.plan.avant||[]).findIndex(x=>x.text===c.text&&(x.voice||"語り")===c.voice);find.placeholder="言葉で探す";
@@ -3667,7 +3731,7 @@ views.prompts=({scene}={})=>{
     const s=D.r.scenes[k],t=state.get(p.line),area=el("textarea","tall"),open=scene?scene===p.line:p===(lack[0]||list[0]);area.value=p.text;
     const box=el("details","card",el("summary","",`${k+1}. ${mask(s.name)}`,el("small",!t.path||t.generic?"warn":"",[!t.path?"画像なし":t.generic?"汎用の背景":"画像あり",[p.time,p.place].filter(Boolean).join("の")].filter(Boolean).join("・"))),
       (p.kept||p.keptTime)&&el("p","s",`${[p.kept&&"場所",p.keptTime&&"時間"].filter(Boolean).join("と")}は、前の場面から引き継ぎました。`),area,
-      el("div","two",btn("コピー","btn2",()=>copy(area.value,area)),btn("できた画像を貼る","btn2",()=>go("asset",{type:"image",scene:p.line}))));
+      el("div","two",btn("コピー","btn2",()=>copy(area.value,area)),btn("画像を貼る","btn2",()=>go("asset",{type:"image",scene:p.line}))));
     box.open=open;put(box);if(scene&&open)setTimeout(()=>box.scrollIntoView(),0);
   });
 };
@@ -3804,7 +3868,7 @@ const searchUrl=(kind,text)=>`https://opentracks.com/bgm/ai-search?target=${kind
 // 効果音だけのサイト。音の種類ごとに、合う音が並ぶ所を開く(合う物が無い種類は出さない)
 const KOBO="効果音工房",KOBO_AT={ノック:"human#生活",扉:"human#生活",電話:"human#生活",足音:"human#足音",心音:"human#人間",物音:"mono#日常系の物音",軋み:"mono#日常系の物音",ベル:"mono#日常系の物音",衝撃:"mono#非日常の物音",水音:"kankyo#環境音",鳥や虫:"voice#動物の鳴き声",車:"norimono#乗り物の音"};
 const koboUrl=at=>"https://umipla.com/"+at.replace(/#(.*)/,(_,x)=>"#"+encodeURIComponent(x));
-const siteLink=(url,text)=>{const a=termsLink(url,text);a.className="btn2";return a};
+const siteLink=(url,text)=>{const a=termsLink(url,text);a.className="btn2";a.style.whiteSpace="nowrap";return a};
 // Pixabayの効果音。公式のAPIは画像と動画だけで、自動の取得は規約で禁止なので、人が開いて1つずつ保存する
 const PX_SE={ノック:"knock",扉:"door",物音:"thud",ベル:"bell",軋み:"creak",水音:"water drop",衝撃:"impact",足音:"footsteps",ささやき:"whisper",悲鳴:"scream",笑い声:"laugh",風:"wind",電話:"phone ring",心音:"heartbeat",車:"car",鳥や虫:"birds"};
 const pxSound=tag=>PX_SE[tag]&&siteLink(`https://pixabay.com/sound-effects/search/${encodeURIComponent(PX_SE[tag])}/`,"Pixabay ›");
@@ -4207,7 +4271,7 @@ views.gaps=async()=>{
   group("BGM",list.flatMap(x=>x.gaps.music.map(g=>[g.name,`${mask(x.title)}・タグ: ${g.tag}`,jump(x.id,()=>({type:"bgm",want:{kind:"bgm",tag:g.tag,line:g.line}}))])));
   group("効果音",list.flatMap(x=>x.gaps.sounds.map(g=>[g.tag,`${mask(x.title)}「${mask(g.text).slice(0,24)}」`,jump(x.id,()=>({type:"se",want:{line:g.line,...(g.word?{word:g.word}:{}),tag:g.tag}}))])));
   if(!lines.length){if(!ready)put(el("p","s","足りない素材はありません。"));return}
-  put(el("p","s","ここから登録すると、その場所に入ります。「素材」からまとめて追加した時は、タグが合う所に自動で入ります。出典がそろうまでは、自動では入りません。"));
+  put(el("p","s","ここから登録すると、その場所に入ります。「素材」からまとめて追加した時は、タグの合う所へ自動で入ります。出典が無い物は、自動では入りません。"));
   const copyBtn=btn("一覧をコピー","btn2",()=>copy(lines.join("\n").trim(),copyBtn,"一覧をコピーしました。"));put(copyBtn);
 };
 // 素材を消す: ファイルを消し、まだ投稿していない作品からも外す。台帳の行は、番号とクレジットのために残す
@@ -4258,7 +4322,7 @@ views.settings=()=>{
     btn("この端末から鍵を消す","link",()=>{try{localStorage.removeItem("studio")}catch(e){}cfg={repo:cfg.repo,token:""};tree=new Map();forget();D=null;show();say("鍵を消しました。")}));
   box.open=!tree.size;put(box);if(!tree.size)return;
   put(el("p","s","画面の明るさ"),chips([["light","明るい"],["dark","暗い"]],isDark()?"dark":"light",v=>{try{localStorage.setItem("look",v)}catch(e){}paint();show()}));
-  put(el("p","s","台本を読み込んだ時に、物語のマップを出す"),chips([["on","出す"],["off","出さない"]],mapOn()?"on":"off",v=>{try{localStorage.setItem(mapKey,v)}catch(e){}show()}));
+  put(el("p","s","台本を読み込んだ時に、台本マップを出す"),chips([["on","出す"],["off","出さない"]],mapOn()?"on":"off",v=>{try{localStorage.setItem(mapKey,v)}catch(e){}show()}));
   const box2=el("div");put(box2);let sorting=null; // 並べ替えの途中の順
   const list=()=>{
     const all=Object.keys(chans),head=el("div","hd",el("p","s","チャンネル"),!sorting&&all.length>1&&btn("並べ替え","link",()=>{sorting=[...all];list()}));
@@ -4431,7 +4495,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="cd8f31a5836f",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="66d170614118",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
