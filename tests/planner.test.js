@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({checkPrompt,oddTalk,SENSE,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -535,7 +535,7 @@ test("ありきたりを防ぐ: よくある型、同じ見出しの流れ、過
 });
 test("ありきたりを防ぐ: 指示文に、種・型・実体験・使わない型を入れる。お題にある型は禁止しない",()=>{
   const p={who:"",end:"dearu",sex:"",me:""},a=X.talePrompt({theme:"鏡に知らない人が映る",p,kind:"残っていた物で思い出す",seed:"鏡の中だけ時計が進む",real:"祖父の時計"});
-  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 写真、もらい物","自然に入れる: 祖父の時計","最後に置く事実も、その種に関わる物にする","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
+  for(const w of ["この話だけの種: 鏡の中だけ時計が進む","話の型: 手紙、もらい物","自然に入れる: 祖父の時計","最後に置く事実も、その種に関わる物にする","種明かしの場面、教訓"])assert.ok(a.includes(w),w);
   const ban=a.match(/よくある型は使わない: (.*)/)[1];assert.ok(!ban.includes("鏡に映る"));assert.ok(ban.includes("非通知の電話"));
   assert.match(X.talePrompt({theme:"夜",p}),/「おかしな事実」を1つ決め/);
   const b=X.polishPrompt({source:"夜。",p,stock:["鏡に映る"],seed:"時計"});assert.match(b,/よくある型になっている。.*: 鏡に映る/);assert.match(b,/この話だけの種: 時計/);assert.ok(!X.polishPrompt({source:"夜。",p,scare:false,stock:["鏡に映る"]}).includes("鏡に映る"));
@@ -666,4 +666,16 @@ test("物の異変ばかりの話: 点が下がり、人の気配が中心なら
   const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(15)+"今も、よく分からない。",genre:"horror"});return X.fearOf(r.a,r.flat).cools.find(x=>x.key==="thing")};
   const bad=f("箱が元の所に戻っていた。\n床が少し濡れていた。\n");assert.ok(bad.rate<0.8&&bad.weak,String(bad.rate));assert.equal(f("箱が元の所に戻っていた。\n廊下で足音がした。\n知らない女がこちらを見ていた。\n").rate,1);
   assert.ok(!/貸し倉庫|釣り堀|コインランドリー|元の場所に戻/.test(JSON.stringify(X.DRAW)));assert.match(X.batchPrompt(X.drawBatch({seed:5}),10),/怖さの中心は、人にする/);
+});
+test("1本だけ作る: 1本分の指示文と、同じチャットに貼る見直しの文を作る",()=>{
+  const [x]=X.drawBatch({seed:5,count:1}),q=X.batchPrompt([x],10),c=X.checkPrompt(x,10);
+  assert.match(q,/台本を、1本だけ作ってください/);assert.match(q,/■ 今回の話/);assert.ok(!/◯|2本目|台本どうし|どの台本も/.test(q));assert.ok(q.includes(X.SENSE[0]));
+  for(const w of [...X.SENSE,x.lot.前提,x.lot.業,"【1本目ここまで】"])assert.ok(c.includes(w),w);assert.ok(!/undefined/.test(X.checkPrompt({...x,lot:{kind:"先回り"}})));assert.deepEqual(J(X.splitBatch(c)),[]);
+});
+test("不自然な会話と、考えすぎ: 食い違うセリフと夫婦の呼び方を見つけ、いちいち打ち消す話は下がる",()=>{
+  assert.equal(X.oddTalk("叔父が、横から口を出した。\n男：「叔母さんは何も知らない」\n女：「昨日も会ったのに、久しぶりねえ」").length,2);
+  assert.deepEqual(J(X.oddTalk("叔父が、横から口を出した。\n男：「お前は黙ってろ」\n私は叔母に聞いた。\n女：「叔父さんに聞いてごらん」\n女：「あら、久しぶりねえ」")),[]);
+  const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(12)+"今も、よく分からない。",genre:"horror"});return X.fearOf(r.a,r.flat).cools};
+  const bad=f("私は、廊下で足音を聞いた。\n私は、誰かが来たのだと思った。\n"),good=f("廊下で足音を聞いた。\n戸の前で、それは止まった。\n");
+  for(const k of ["deny","subj"]){assert.ok(bad.find(x=>x.key===k).weak,k);assert.equal(good.find(x=>x.key===k).rate,1)}
 });
