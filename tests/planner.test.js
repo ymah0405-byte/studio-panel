@@ -193,6 +193,10 @@ test("サムネイル: 台本に出るものだけを主役にし、伏せ字と
   const q=X.thumbPrompt({lines:["お昼",""],style:"brush",subject:"食堂",genre:"entertainment",talk:true,portrait:true});
   assert.match(q,/9:16/);assert.match(q,/ゴシック体/);assert.match(q,/人物とキャラクターは描かない/);assert.doesNotMatch(q,/2行目/);
 });
+test("サムネイル: 題名に場所があれば、台本に多い場所より先に使う",()=>{
+  const r=X.decide({text:"【夜の踏み切り】\n駐車場に車を停めた。\n駐車場は暗い。\n駐車場に誰かがいた。"}),at=t=>X.thumbSubjects(r.a,r.scenes,false,t).list[0][2];
+  assert.match(at("夜の踏み切り"),/^踏み切りに立つ/);assert.match(at(""),/^駐車場に立つ/);
+});
 test("サムネイル: 変えた所だけを設計書に残し、決め直しや台本の差し替えでも消さない",()=>{
   const auto={lines:["a","b"],style:"brush",subject:"place"};
   assert.equal(X.thumbSaved({lines:["a","b"],style:"brush",text:""},auto),null);
