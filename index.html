@@ -2839,7 +2839,7 @@ views.flow=()=>{
   const tall=f.talk&&D.plan.orientation?.value==="portrait";if(tall)canvas.classList.add("tall");canvas.setAttribute("role","img");canvas.setAttribute("aria-label","仮の動画");
   const paint=flowPainter(f,canvas,()=>{if(!playing)paint(t,false)}),sound=flowSound(f);
   // 上: 仮の動画
-  const time=el("b","time"),pb=btn("▶ 再生","btn",()=>playing?pause():play()),mute=btn("","btn2",()=>{flowMute=!flowMute;label();if(playing)flowMute?sound.stop():sound.start(t)}),label=()=>{mute.textContent=flowMute?"音なし":"音あり"};label();
+  const time=el("b","time"),pb=btn("▶ 再生","btn",()=>playing?pause():play()),mute=btn("","btn2",()=>{flowMute=!flowMute;label();if(playing)flowMute?sound.stop():sound.start(t)}),label=()=>{mute.textContent=flowMute?"曲 なし":"曲 あり"};label();
   const seek=input(String(t),"range");seek.min=0;seek.max=f.total;seek.step=.1;seek.value=t;seek.setAttribute("aria-label","見る時間");seek.oninput=()=>{pause();to(Number(seek.value))};
   // 下: 種類ごとの帯。真ん中の線が、今の時間
   const lanes=el("div","lanes"),scroll=el("div","scroll",lanes),px=flowZoom,lane=(cls,items)=>{const l=el("div","lane "+cls);for(const x of items){const b=btn("","clip "+(x.cls||""),()=>{pause();to(x.start+.4<x.end?x.start+.4:x.start,true)});b.style.left=x.start*px+"px";b.style.width=Math.max((x.end-x.start)*px-2,3)+"px";b.append(el("span","",x.text));if(x.path)picture(x.path,i=>{b.style.backgroundImage=`linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.12)),url("${i.src}")`});b.setAttribute("aria-label",`${clock(Math.floor(x.start))} ${x.text}`);l.append(b)}lanes.append(l)};
@@ -2878,8 +2878,12 @@ views.flow=()=>{
   scroll.addEventListener("pointerdown",pause);scroll.addEventListener("wheel",pause,{passive:true});
   scroll.onscroll=()=>{if(playing||now!==screen||Math.abs(scroll.scrollLeft-t*px)<2)return;t=Math.min(f.total-.01,scroll.scrollLeft/px);D.at=t;draw();detail()};
   const strip=flowStrip(f);strip.append(seek);
-  put(topBar("時間の流れ",mask(D.title)),el("div","player",canvas,strip,el("div","ctl",pb,mute,time)),
-    chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s","帯を左右に動かすと、その時間の画面が出ます。声はまだ入っていないので、秒数は目安です。"),info);
+  // ここで鳴るのは曲と効果音だけ。声は、作った動画で聞ける
+  const voice=el("div","voiced",el("p","s","鳴るのは曲と効果音だけで、声は入りません。")),toWork=btn("声つきの試し動画を作る画面へ ›","link",()=>go("work"));
+  (async()=>{let x=null;if(D.id)try{x=await watchOf(D.id)}catch(e){}if(now!==screen)return;
+    const see=btn("声つきの動画を見る","btn2",()=>{pause();see.replaceWith(watchCard(D.id,D.title),toWork)});voice.append(x?see:toWork)})();
+  put(topBar("時間の流れ",mask(D.title)),el("div","player",canvas,strip,el("div","ctl",pb,mute,time)),voice,
+    chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s","帯を左右に動かすと、その時間の画面が出ます。秒数は目安です。"),info);
   done();to(t);
 };
 views.shape=()=>{
@@ -3947,7 +3951,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="fb10270cbc74";let checkedAt=0;
+const BUILD="975042192100";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
