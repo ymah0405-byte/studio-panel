@@ -4490,6 +4490,16 @@ function artBox(k,kind){
 }
 const voiceName=t=>t?.voice==="aquestalk"?"AquesTalk(鍵を登録するまでVOICEVOX)":"VOICEVOX";
 const speakerList=()=>el("div","",el("div","list",Object.entries(speakers).map(([n,x])=>{const r=row("",n,"",()=>{spDraft=null;go("speaker",{name:n,x})},`声: ${x.voice}${x.checked?"":"・条件が未確認"}${figOf(x,"chara")?"":"・立ち絵なし"}${x.persona?"":"・性格なし"}`),f=figOf(x,"chara");if(f){const i=picture("library/"+f.file);i.className="face fig1";r.prepend(i)}return r})),btn("＋ キャラを追加","link",()=>go("figadd",{name:"+"})));
+// 前に接続を確かめた結果。鍵は画面から読めないので、GitHubに残る確認の記録を見る
+function ytState(k){
+  const box=el("p","s");box.id="ytstate";
+  api("actions/workflows/youtube.yml/runs?event=workflow_dispatch&per_page=100").then(x=>{
+    const r=x.workflow_runs.find(r=>r.display_title===`${k} YouTube`&&(r.conclusion==="success"||r.conclusion==="failure"));if(!r)return;
+    const day=new Date(r.created_at).toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"});
+    if(r.conclusion==="success")box.append(el("span","pill au","接続済み"),` ${day}に確認`);
+    else{box.className="al";box.textContent=`! ${day}の確認では、つながりませんでした`}}).catch(()=>{}); // 読めない時は、何も出さない
+  return box;
+}
 let chDraft=null; // 書きかけ。話者の画面などから戻った時に消えないようにする
 views.channel=k=>{
   const c=chans[k];if(!c)return go("settings",null,true);
@@ -4498,7 +4508,7 @@ views.channel=k=>{
   put(topBar(c.name,"チャンネルの設定"),field("名前",n),field("URL",u),field("説明文に毎回入れる文",d),field("共通のタグ",t),el("p","s","ここまでは、下の「保存」で残ります。画像と話者は、変えるとすぐに残ります。"),
     el("h2","","画像"),Object.keys(CHANNEL_ART).map(kind=>artBox(k,kind)),el("p","s","YouTubeへの設定は、YouTubeのアプリかYouTube Studioの「カスタマイズ」で行います。ここで変えても、YouTubeの表示は変わりません。"),
     el("h2","","声"),el("div","list",c.genres.map(g=>row("",genreName(g),"",null,voiceName(themes[g])))),c.genres.includes("entertainment")&&[el("p","s","掛け合いのキャラ"),speakerList()],
-    hasYt()&&[el("h2","","YouTubeの接続"),el("p","s","鍵は、GitHubのSecretsに登録します。登録したら、下のボタンで確かめられます。"),btn("YouTubeの接続を確かめる","btn2",async()=>{await startYt({id:k,run:""},{work:"",title:c.name});go("home");say("確かめています。結果はホームに出ます。")})]);
+    hasYt()&&[el("h2","","YouTubeの接続"),ytState(k),el("p","s","鍵は、GitHubのSecretsに登録します。登録したら、下のボタンで確かめられます。"),btn("YouTubeの接続を確かめる","btn2",async()=>{await startYt({id:k,run:""},{work:"",title:c.name});go("home");say("確かめています。結果はホームに出ます。")})]);
   foot(btn("保存","btn",async()=>{if(!noHidden(n.value).trim())throw new Error("名前を入力してください。");const v={...c,name:noHidden(n.value).trim(),url:noHidden(u.value).trim(),description:noHidden(d.value).trim(),tags:noHidden(t.value).split(/[、,;]/).map(x=>x.trim()).filter(Boolean)};
     await commit(`チャンネル ${k} を変更`,async()=>({[`channels/${k}/channel.json`]:JSON.stringify(v,null,2)+"\n"}));chans[k]=v;chDraft=null;history.back();say("保存しました。")}));
 };
@@ -4544,7 +4554,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="1cd57b1efc53",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="2421c63222d1",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
