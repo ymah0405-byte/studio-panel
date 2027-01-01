@@ -353,7 +353,9 @@ function misfit(r,story){
 }
 function pickImage(rows,counts,genre,busy,story=counts){
   const ranked=rankImages(rows.filter(r=>usable(r)&&!(genre==="horror"&&misfit(r,story))),counts,genre).map(x=>({...x,s:x.s-(busy.get(x.r.id)||0)*1.5-usedCount(x.r)*0.1})).sort((a,b)=>b.s-a.s);
-  if(ranked[0]&&ranked[0].s>=2)return{id:ranked[0].r.id,generic:false};
+  // 怪談では、時間だけが合う画像(夕方の場面に、夕方の路地など)は入れない
+  const best=ranked.find(x=>x.s>=2&&(genre!=="horror"||tagsOf(x.r).some(t=>counts.has(t)&&KIND_OF.get(t)!=="時間")));
+  if(best)return{id:best.r.id,generic:false};
   const all=ranked.filter(x=>tagsOf(x.r).some(t=>GENERAL.test(t))),talk=all.find(x=>forTalk(x.r)),general=talk||all[0];
   return general?{id:general.r.id,generic:!talk}:null;
 }
@@ -575,6 +577,28 @@ function similarity(a,b){
   const long=x=>new Set(x.filter(l=>l.length>=10)),s=long(a),u=long(b),same=[...s].filter(l=>u.has(l)).length;
   return Math.max(total?2*hit/total:0,same>=3?same/Math.min(s.size,u.size):0);
 }
+// ---- 怪談の朗読の画像: 1枚を続け、BGMが「恐怖」になる所だけ替える。恐怖が終わったら元の画像に戻す ----
+// 恐怖の区間 [始まりの行, 次の雰囲気の行]。人がBGMを決めた時は、その区切りに合わせる
+function fearSpans(a,flat,music=[]){
+  const list=music.some(x=>isManual(x.asset)&&x.mood)?music:moodsOf(a,flat);
+  return list.flatMap((x,i)=>x.mood==="fear"?[[x.line,list[i+1]?.line??Infinity]]:[]);
+}
+const inFear=(spans,s)=>spans.some(([from,to])=>s.body[0]>=from&&s.body[0]<to);
+// 空いている場面に入れる。own(s) は変えない場面。恐怖の場面に合う画像が無ければ元の画像を続け、short に入れて探す候補にする
+function keepImages(scenes,{spans,images,genre,words,story,own}){
+  const fixed=scenes.filter(s=>own(s)&&s.image?.value),busy=new Map(),short=[];
+  let base=(fixed.find(s=>!inFear(spans,s))||{}).image?.value,generic=false,n=0;
+  if(!base){const got=pickImage(images,story,genre,busy,story);if(got){base=got.id;generic=got.generic}}
+  for(const s of scenes){
+    if(own(s))continue;
+    let id=base;
+    if(inFear(spans,s)){const got=pickImage(images.filter(r=>r.id!==base),new Map([...words(s),["怖い",1]]),genre,busy,story);if(got&&!got.generic)id=got.id;else short.push(s)}
+    else if(!base){if(s===scenes[0])short.push(s)}
+    else if(generic)short.push(s);
+    if(id&&id!==s.image?.value){s.image=auto(id);n++}
+  }
+  return{n,short,generic};
+}
 // ---- 全部を決める。by が manual の項目は変えない ----
 const auto=value=>({value,by:"auto"}),manual=value=>({value,by:"manual"}),isManual=x=>x?.by==="manual";
 function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known="",hasFile=()=>false,veil=t=>t,faces={},byLine=false,ends={}}){
@@ -585,11 +609,13 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   const all=a.lines.filter((_,i)=>isBody(a.lines,flat,i+1)).map(speechText).join("\n"),scary=(all.match(/怪|霊|呪|気味|血|死|闇|影|恐|怖|悪寒|異様|幽|不気味/g)||[]).length;
   genre=genre||(a.form==="dialogue"?"entertainment":"horror");
   a.lines=a.lines.map(l=>veil(l,genre));a.title=veil(a.title,genre);
-  const talk=a.form==="dialogue",scenes=buildScenes(a.lines,flat,extra,talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),story=tagCounts(all),generic=[];
+  const talk=a.form==="dialogue",calm=genre==="horror"&&!talk,spans=calm?fearSpans(a,flat,old.music):[],scenes=buildScenes(a.lines,flat,[...extra,...spans.flat().filter(Number.isFinite)],talk),busy=new Map(),images=rows.filter(r=>r.type==="image"),story=tagCounts(all),generic=[];
   // 台本が同じなら行で、台本が変わった時は場面の名前で、人が選んだ画像を引き継ぐ(途中に切れ目を足しても、画像がずれない)
   const own=(old.scenes||[]).filter(s=>isManual(s.image)),before=new Map(scenes.map(s=>[s.name,own.find(o=>byLine?o.line===s.line:o.name===s.name)?.image]).filter(x=>x[1]));
   for(const image of before.values())busy.set(image.value,1);
-  for(const s of scenes){
+  if(calm){for(const s of scenes)if(before.has(s.name))s.image=before.get(s.name);
+    generic.push(...keepImages(scenes,{spans,images,genre,story,words:s=>tagCounts(s.name+s.body.map(n=>a.lines[n-1]).join("\n")),own:s=>before.has(s.name)||hasFile(s.name)}).short.filter(s=>s.image).map(s=>s.name))}
+  else for(const s of scenes){
     if(before.has(s.name)){s.image=before.get(s.name);continue}
     if(hasFile(s.name))continue; // 作品フォルダなどに同じ名前の画像がある
     const got=pickImage(images,tagCounts(s.name+s.body.map(n=>a.lines[n-1]).join("\n")),genre,busy,story);
@@ -639,7 +665,7 @@ function decide({text,old={},genre,rows=[],channel="",rules={},extra=[],known=""
   if(!plan.ambience.length)delete plan.ambience;
   for(const s of fixed.values())if(!plan.sounds.includes(s))plan.sounds.push(s);
   plan.sounds.sort((x,y)=>x.line-y.line);
-  return{plan,a,flat,scenes,titles:t.list,genre,cues,generic,seconds,weak:genre==="horror"&&scary<3,
+  return{plan,a,flat,scenes,titles:t.list,genre,cues,generic,asks:calm?scenes.filter((s,i)=>!i||inFear(spans,s)).map(s=>s.line):null,seconds,weak:genre==="horror"&&scary<3,
     mixed:/[0-9]{2,}/.test(all)&&/[一二三四五六七八九〇]{3,}/.test(all)};
 }
 const suggestTags=(text,mood)=>[...new Set([...tagCounts(text).keys(),...(mood?[mood]:[])])];
@@ -651,7 +677,15 @@ function fillPlan({plan:was,text,rows,genre,hasFile=()=>false,veil=t=>t}){
   const scenes=plan.scenes||[],body=scenes.map((s,k)=>a.lines.map((l,i)=>i+1).filter(n=>n>=s.line&&n<(scenes[k+1]?.line??Infinity)&&isBody(a.lines,flat,n)).map(n=>speechText(a.lines[n-1])).join("\n"));
   const images=rows.filter(r=>r.type==="image"),story=tagCounts(body.join("\n")),busy=new Map();
   for(const s of scenes)if(s.image?.value)busy.set(s.image.value,(busy.get(s.image.value)||0)+1);
-  scenes.forEach((s,k)=>{
+  if(genre==="horror"&&!talk){
+    const spans=fearSpans(a,flat,plan.music),at=new Map(scenes.map((s,k)=>[s,{...s,k,body:a.lines.map((l,i)=>i+1).filter(n=>n>=s.line&&n<(scenes[k+1]?.line??Infinity)&&isBody(a.lines,flat,n))}])),list=[...at.values()],
+      vague=s=>s.image?.by==="auto"&&tagsOf(rows.find(r=>r.id===s.image.value)||{}).some(t=>GENERAL.test(t)),first=list.find(s=>s.image?.value&&!inFear(spans,s)&&!vague(s))?.image.value;
+    // 恐怖の場面で、元の画像を続けているだけの所は、合う画像が入ったら替える
+    const own=s=>s.image?.value?isManual(s.image)||!vague(s)&&!(inFear(spans,s)&&s.image.value===first):hasFile(s.name)||images.some(r=>r.commercial!=="no"&&(r.tags||"").split(";").includes(s.name));
+    const {n,short}=keepImages(list,{spans,images,genre,story,words:s=>tagCounts(s.name+body[s.k]),own});filled+=n;
+    for(const s of list)if(s.image)scenes[s.k].image=s.image;
+    for(const s of short)if(!vague(s)||inFear(spans,s))gaps.images.push({line:s.line,name:s.name,tags:suggestTags(s.name+"\n"+body[s.k],MOOD[genre]).slice(0,4)});
+  }else scenes.forEach((s,k)=>{
     const now=rows.find(r=>r.id===s.image?.value),general=!!now&&s.image.by==="auto"&&tagsOf(now).some(t=>GENERAL.test(t));
     if(now&&!general||!now&&(hasFile(s.name)||images.some(r=>r.commercial!=="no"&&(r.tags||"").split(";").includes(s.name))))return;
     const got=pickImage(images,tagCounts(s.name+body[k]),genre,busy,story);
@@ -1476,7 +1510,7 @@ const stockWords=rows=>({...STOCK,...Object.fromEntries((rows||[]).filter(r=>r.j
 const STOCK_TALK={...STOCK_FOOD,サーモン:"salmon sushi|salmon",マグロ:"tuna sashimi|sashimi",刺身:"sashimi",ガリ:"pickled ginger|ginger",生姜:"ginger",わさび:"wasabi",醤油:"soy sauce",枝豆:"edamame",味噌汁:"miso soup",ご飯:"rice bowl",紅茶:"black tea",緑茶:"green tea",お茶:"green tea",日本酒:"sake",ビール:"beer",パン:"bread",チョコ:"chocolate",アイス:"ice cream",果物:"fruits",野菜:"vegetables",
   スーパー:"supermarket",冷蔵庫:"refrigerator",港:"harbor",会社:"office",公園:"park",空港:"airport",飛行機:"airplane",新幹線:"bullet train japan|train",自転車:"bicycle",温泉:"hot spring",城:"japanese castle|castle",橋:"bridge",祭り:"japanese lantern|lantern",桜:"cherry blossom",紅葉:"autumn leaves",花火:"fireworks",宇宙:"space galaxy|space",星空:"starry sky",地図:"map",時計:"clock",手紙:"letter",図書館:"library",パソコン:"computer desk|computer",ゲーム:"game controller",音楽:"music instrument",カメラ:"camera",猫:"cat",犬:"dog"};
 // 朗読で、場面ごとに違う物を見せるための言葉。場所の言葉だけだと、同じ画像が続く
-const STOCK_TALE={地下室:"basement|cellar",地下道:"underground passage|tunnel",ステンドグラス:"stained glass",祭壇:"altar",手記:"old book",日記:"old diary|old book",古文書:"old book",羊皮紙:"parchment|old paper",図書館:"library books|library",資料館:"museum",博物館:"museum",階段:"old stairs|stairs",ろうそく:"candle",ロウソク:"candle",蝋燭:"candle",懐中電灯:"flashlight",窓:"old window|window",洞窟:"cave",踏切:"railroad crossing",電車:"train interior|train",線路:"railway track",公園:"park",アパート:"apartment building",マンション:"apartment building",団地:"apartment building",鳥居:"torii",祠:"stone shrine|japanese shrine",地蔵:"jizo",墓地:"cemetery",お墓:"cemetery",橋:"old bridge|bridge",湖:"lake",竹林:"bamboo forest",田んぼ:"rice field",写真:"old photo",時計:"old clock|clock",テレビ:"old television",手紙:"old letter|letter",コンビニ:"convenience store",交差点:"crossroads",病室:"hospital room|hospital",教室:"classroom",ピアノ:"old piano|piano",井戸:"old well"};
+const STOCK_TALE={外階段:"outdoor staircase|stairs",郵便受け:"mailbox",湯飲み:"tea cup|tea",味噌汁:"miso soup",冷蔵庫:"refrigerator",踏み切り:"railroad crossing",地下室:"basement|cellar",地下道:"underground passage|tunnel",ステンドグラス:"stained glass",祭壇:"altar",手記:"old book",日記:"old diary|old book",古文書:"old book",羊皮紙:"parchment|old paper",図書館:"library books|library",資料館:"museum",博物館:"museum",階段:"old stairs|stairs",ろうそく:"candle",ロウソク:"candle",蝋燭:"candle",懐中電灯:"flashlight",窓:"old window|window",洞窟:"cave",踏切:"railroad crossing",電車:"train interior|train",線路:"railway track",公園:"park",アパート:"apartment building",マンション:"apartment building",団地:"apartment building",鳥居:"torii",祠:"stone shrine|japanese shrine",地蔵:"jizo",墓地:"cemetery",お墓:"cemetery",橋:"old bridge|bridge",湖:"lake",竹林:"bamboo forest",田んぼ:"rice field",写真:"old photo",時計:"old clock|clock",テレビ:"old television",手紙:"old letter|letter",コンビニ:"convenience store",交差点:"crossroads",病室:"hospital room|hospital",教室:"classroom",ピアノ:"old piano|piano",井戸:"old well"};
 const topicEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALK[k]||dict[k];
 // 文に出る話題: Map(言葉 → 重み×回数)。同じ文字を2回数えず、食べ物や物は場所より重くみる
 function topicsIn(text,dict){
@@ -1517,7 +1551,7 @@ function taleTopics(body,dict){
   return[...out].sort((x,y)=>y[1]-x[1]);
 }
 // 1語だけだと、別の物の写真が出る言葉(key はパソコンのキーボード、corridor は地下鉄の通路)。怪談では、古い宿や家の物に寄せる
-const TALE_WORD={鍵:"old key|padlock",廊下:"old hallway|hallway",旅館:"ryokan|japanese room",扉:"old wooden door|wooden door"};
+const TALE_WORD={鍵:"old key|padlock",廊下:"old hallway|hallway",旅館:"ryokan|japanese room",扉:"old wooden door|wooden door",自宅:"japanese house"};
 const taleEn=(k,dict)=>dict[k]&&dict[k]!==STOCK[k]?dict[k]:STOCK_TALE[k]||TALE_WORD[k]||dict[k];
 // 場面ごとの探す言葉。前の場面と違う話題を選ぶ
 function stockQueries(a,scenes,dict,talk,dark){
@@ -1529,7 +1563,8 @@ function stockQueries(a,scenes,dict,talk,dark){
       if(best){used.add(best);return{words:topicEn(best,dict).split("|"),tags:[best]}}
     }
     if(!talk&&scenes.length>1){
-      const x=kinds[k],best=(taleTopics([s.name,...body],dict).find(t=>!used.has(t[0]))||[])[0];
+      // 前の場面と違う物を選ぶ。ただし、少し出るだけの物(階段の場面に1回出る時計など)は選ばず、同じ物の別の写真にする
+      const x=kinds[k],list=taleTopics([s.name,...body],dict),best=(list.find(t=>!used.has(t[0])&&t[1]>=list[0][1]*.4)||list[0]||[])[0];
       if(best){
         // 怪談は暗めの写真を先に探す。明るい書き出しの場面(夜と書かれていない初めの場面)は、そのまま
         const time=STOCK[best]&&[x.time&&!x.keptTime?x.time:"",x.sky].find(t=>t&&dict[t])||"",[main,wide]=taleEn(best,dict).split("|"),mood=time?dict[time]:dark&&k?"dark":"";used.add(best);
@@ -1548,7 +1583,7 @@ function stockQuery(x,text,dict,talk){
   const count=k=>text.split(k).length-1,food=Object.keys(STOCK_FOOD).filter(count).sort((a,b)=>count(b)-count(a))[0];
   if(talk&&food&&count(food)>2)return{words:[STOCK_FOOD[food]],tags:[food]};
   const own=Object.keys(dict).filter(k=>!KIND_OF.has(k)&&text.includes(k)).sort((a,b)=>b.length-a.length)[0];
-  const parts=(x.place||"").split("の").filter(k=>dict[k]),main=own||parts.at(-1)||x.things.find(k=>dict[k])||"",head=!own&&parts.length>1?parts[0]:"",when=[x.time,x.sky].find(k=>k&&dict[k])||"";
+  const parts=(x.place||"").split("の").filter(k=>dict[k]),main=own||parts.at(-1)||x.things.find(k=>dict[k])||"",head=!own&&parts.length>1&&(!text||tagCounts(text).has(parts[0]))?parts[0]:"",when=[x.time,x.sky].find(k=>k&&dict[k])||"";
   if(!main)return food?{words:[STOCK_FOOD[food]],tags:[food]}:{words:[],tags:[]};
   const words=[[head,main,when].filter(Boolean).map(k=>dict[k]).join(" "),dict[main]];
   return{words:[...new Set(words)],tags:[main,head,when].filter(Boolean)};
@@ -1938,7 +1973,7 @@ function notices(){
   if(songsOn()){const m=[...new Set(D.plan.music.filter(x=>!x.asset.value&&x.mood&&x.mood!=="hush"&&!isManual(x.asset)).map(x=>moodName(x.mood)))];if(m.length)out.push([`「${m.join("」「")}」に合うBGMがありません(今は無音)`,"sound"])}
   if(D.genre==="horror"){const m=cuesNow().filter(c=>c.strong&&!c.off&&!soundAt(c)).length;if(m)out.push([`音が書かれた${m}か所に、合う効果音がありません`,"sound"])}
   if(goneSound())out.push(["選んだ音の素材が見つかりません","sound",true]);
-  const g=st.filter(x=>x[1].generic&&x[1].by==="auto");if(g.length)out.push([`${g.length}場面は合う画像がなく、汎用背景を使います`,"images"]);
+  const g=st.filter(x=>x[1].generic&&x[1].by==="auto");if(g.length)out.push([`${g.length}場面は合う画像がなく、代わりの画像を使います`,"images"]);
   if(st.some(x=>x[1].trial))out.push(["出典が未記入の画像があります(試作のみ)","images"]);
   if(soundIds().some(id=>{const r=lib.rows.find(r=>r.id===id);return r&&missing(r).length}))out.push(["出典が未記入の音があります(試作のみ)","sound"]);
   if(isTalk()&&D.genre!=="horror"&&(D.text.match(/怪異|霊|呪|怨|恐怖|不気味|背筋/g)||[]).length>=8)out.push(["中身は怪談のようです。一人称の語りに直すか、ジャンルをホラーに変えられます","place"]);
@@ -2151,6 +2186,8 @@ async function takeStock(run){
   if(D?.id!==run.work)return;
   const now=JSON.parse(await read(planOf(run.work))||"null");
   for(const i of list){if(i.note||!i.id)continue;const s=D.r.scenes.find(s=>s.line===i.line),was=D.dirty;if(!s)continue;setImage(s,manual(i.id));D.dirty=was||now?.scenes.find(s=>s.line===i.line)?.image?.value!==i.id}
+  // 怪談の朗読で、入れた画像を続ける場面
+  for(const x of now?.scenes||[]){const s=D.r.scenes.find(s=>s.line===x.line),was=D.dirty;if(s&&x.image?.by==="auto"&&!D.plan.scenes.find(y=>y.line===x.line)?.image?.value){setImage(s,x.image);D.dirty=was}}
 }
 // できた動画を、この画面で見る。置き場は watch/作品ID のブランチ(作品ごとに最新の1本)
 const hasWatch=()=>tree.has("watch.py"),WATCH_AUTO=3; // これより小さい動画(MB)は、押さなくても読み込む
@@ -2762,7 +2799,8 @@ function flowPainter(f,canvas,redraw){
     if(!f.talk&&t>=f.end){const u=t-f.end;g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=clip01((u-(v.ending_hold||0))/(v.ending_fade||1))*clip01(f.total-t)*(v.ending_alpha??1);text(title,W/2,(v.ending_y||280)+80,46,rgb(v.ending_color),{serif:true});g.globalAlpha=1;return}
     const s=sceneAt(f,t),st=states[f.scenes.indexOf(s)];
     if(!f.talk){
-      backdrop(st,(v.zoom_base||1)+(v.zoom_amount||0)*(1-Math.cos(Math.PI*(t-s.start)/(v.zoom_period||22)))/2);g.drawImage(shade,0,0,W,H);
+      let i=f.scenes.indexOf(s);while(i&&states[i-1].path===st.path)i--; // 同じ画像が続く間は、動きを切らない
+      backdrop(st,(v.zoom_base||1)+(v.zoom_amount||0)*(1-Math.cos(Math.PI*(t-(i?f.scenes[i].start:0))/(v.zoom_period||22)))/2);g.drawImage(shade,0,0,W,H);
       if(t<f.head){g.globalAlpha=clip01(t/.35)*clip01((f.head-t)/.25);text(title,W/2,360,64,rgb(v.subtitle_color),{serif:true,shadow:true})}
       else for(const c of f.clips)if(c.from<=t&&t<c.until)for(const r of c.rowsAt){g.globalAlpha=clip01((t-r.at)/.35)*clip01((c.until-t)/.25);if(g.globalAlpha>0){const all=mask(c.text),k=c.rowsAt.indexOf(r),pos=c.rows.slice(0,k).join("").length;text(all.slice(pos,pos+r.text.length),W/2,360+r.y*75,46,rgb(c.hit?v.emphasis_color:v.subtitle_color),{serif:true,shadow:true})}}
       g.globalAlpha=1-clip01((t-s.start)/.6)*clip01((s.end-t)/.4);g.fillStyle="#000";g.fillRect(0,0,W,H);g.globalAlpha=1;return;
@@ -3209,7 +3247,7 @@ views.images=()=>{
   put(btn("Gemini用の指示文をまとめて見る ›","link",()=>go("prompts")));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
-    const st=sceneState(s),tag=st.plain?["au","無地の背景"]:st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","汎用背景"]:st.by==="manual"?["ma","変更済み"]:st.name?["au",st.name]:["au","自動"];
+    const st=sceneState(s),tag=st.plain?["au","無地の背景"]:st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","代わりの画像"]:st.by==="manual"?["ma","変更済み"]:st.name?["au",st.name]:["au","自動"];
     const headBtn=btn("","chp",()=>{openScene=openScene===s.line?0:s.line;showAll=false;const y=scrollY;show();scrollTo(0,y)});
     headBtn.append(el("b","",String(k+1)),st.path?picture(st.path):el("div","ic no","なし"),el("span","",mask(s.name),el("small","",mask(s.body.map(n=>isTalk()?speechText(D.r.a.lines[n-1]):D.r.a.lines[n-1]).find(Boolean)||"").slice(0,30))),el("em",tag[0],tag[1]));
     if(openScene!==s.line){put(headBtn);return}
@@ -3233,10 +3271,11 @@ views.images=()=>{
   done();
 };
 // ---- 画面: 足りない場面の画像を、Pixabayから追加 ----
-const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);return t.ng||t.plain||t.generic&&t.by==="auto"});
+// 怪談の朗読は、初めの場面と恐怖の場面だけを探す(ほかは、初めの画像を続ける)
+const stockLack=()=>D.r.scenes.filter(s=>{const t=sceneState(s);if(D.r.asks&&!D.r.asks.includes(s.line))return false;return t.ng||t.plain||t.generic&&t.by==="auto"});
 // 画像が要る場面。長い場面は、話題が変わる所で区切った形で出す(追加を押すまで、作品には入れない)
 function stockWants(){
-  const cuts=splitTopics(D.r.a,D.r.scenes,dict,isTalk()),all=cuts.length?buildScenes(D.r.a.lines,D.r.flat,[...D.extra,...cuts],isTalk()):D.r.scenes,lack=new Set(stockLack().map(s=>s.line)),had=new Set(D.r.scenes.map(s=>s.line));
+  const cuts=isTalk()?splitTopics(D.r.a,D.r.scenes,dict,true):[],all=cuts.length?buildScenes(D.r.a.lines,D.r.flat,[...D.extra,...cuts],isTalk()):D.r.scenes,lack=new Set(stockLack().map(s=>s.line)),had=new Set(D.r.scenes.map(s=>s.line));
   return{cuts,all,list:all.filter(s=>cuts.includes(s.line)||lack.has(s.line)||!had.has(s.line))}; // 区切り直すと、長さで決めた切れ目もずれる
 }
 const toStock=async to=>{if(D.isNew)await save();go("stockpick",to)};
@@ -3908,7 +3947,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="5b1ff195284b";let checkedAt=0;
+const BUILD="fb10270cbc74";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();

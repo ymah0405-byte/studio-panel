@@ -702,9 +702,9 @@ test("直した後に残った指摘: 写した文がそのままなら残し、
 test("空いている所にだけ素材を入れ、足りない物を挙げる",()=>{
   const img={...ok,type:"image",id:"IMG001",tags:"旅館;怖い",name:"旅館の部屋"},text="## 冒頭\n旅館に着いた。\nコンコンと、戸を叩く音が聞こえた。\n## 学校\n学校の廊下を歩いた。\n",base=X.decide({text,genre:"horror",rows:[]}).plan;
   const none=X.fillPlan({plan:base,text,rows:[],genre:"horror"});
-  assert.equal(none.filled,0);assert.equal(none.gaps.images.length,2);assert.equal(none.gaps.sounds.length,1);assert.ok(none.gaps.music.length>=1);
+  assert.equal(none.filled,0);assert.equal(none.gaps.images.length,1);assert.equal(none.gaps.sounds.length,1);assert.ok(none.gaps.music.length>=1);
   const got=X.fillPlan({plan:base,text,rows:[img],genre:"horror"});
-  assert.equal(got.plan.scenes[0].image.value,"IMG001");assert.equal(got.filled,1);assert.equal(got.gaps.images.length,1);assert.equal(base.scenes[0].image,undefined,"元の設計書は変えない");
+  assert.equal(got.plan.scenes[0].image.value,"IMG001");assert.equal(got.plan.scenes[1].image.value,"IMG001");assert.equal(got.filled,2);assert.equal(got.gaps.images.length,0);assert.equal(base.scenes[0].image,undefined,"元の設計書は変えない");
   const mine={...base,scenes:[{...base.scenes[0],image:{value:"IMG009",by:"manual"}},base.scenes[1]]};
   assert.equal(X.fillPlan({plan:mine,text,rows:[img,{...img,id:"IMG009",name:"別",tags:"海"}],genre:"horror"}).plan.scenes[0].image.value,"IMG009");
 });
@@ -728,4 +728,26 @@ test("昔の事情の説明を見つけ、人の指摘は理由と組にする",
 test("予備のAIにも、守ることが出る。確認日は自動で入れない",()=>{
   assert.match(X.siteRules("Microsoft Image Creator",[]),/透かしを、消したり隠したりしない/);
   assert.equal(X.siteRules("Gemini",[]),X.GEMINI.rules);assert.equal(X.siteRules("ほかのサイト",[]),"");
+});
+test("無料画像: 場面に少し出るだけの物では探さず、中心の物の別の写真を探す",()=>{
+  const t="## 一\n階段を上がる。階段は長い。\n## 二\n階段を下りる。階段で止まる。階段が鳴る。階段の下で時計を見た。\n",r=X.decide({text:t,genre:"horror"}),q=X.stockQueries(r.a,r.scenes,X.stockWords([]),false,true);
+  assert.deepEqual(J(q.map(x=>x.tags[0])),["階段","階段"]);
+});
+test("怪談では、時間だけが合う画像を自動で入れない",()=>{
+  const row={id:"IMG001",type:"image",file:"image/IMG001.jpg",name:"路地",tags:"路地;夕方",origin:"own",commercial:"yes",used_in:""},t="## 一\n夕方に写真を見た。夕方は静かだった。\n## 二\n夕方の廊下を歩いた。\n",img=r=>X.decide({text:t,rows:[r],genre:"horror"}).plan.scenes.map(s=>s.image?.value||"");
+  assert.deepEqual(J(img(row)),["",""]);assert.equal(img({...row,tags:"廊下;夕方"})[1],"IMG001");
+});
+test("怪談の朗読: 合う画像の無い場面は、前の場面の画像を続ける",()=>{
+  const row={id:"IMG001",type:"image",file:"image/IMG001.jpg",name:"廊下",tags:"廊下",origin:"own",commercial:"yes",used_in:""},t="## 一\n静かだった。\n## 二\n廊下を歩いた。廊下は長い。\n## 三\n誰もいなかった。\n",r=X.decide({text:t,rows:[row],genre:"horror"}).plan;
+  assert.deepEqual(J(r.scenes.map(s=>s.image?.value)),["IMG001","IMG001","IMG001"]);
+  const bare={...r,scenes:r.scenes.map(({line,name})=>({line,name}))},got=X.fillPlan({plan:bare,text:t,rows:[row],genre:"horror"});
+  assert.deepEqual(J(got.plan.scenes.map(s=>s.image?.value)),["IMG001","IMG001","IMG001"]);assert.equal(got.gaps.images.length,0);assert.equal(X.fillPlan({plan:bare,text:t,rows:[],genre:"horror"}).gaps.images.length,1);
+});
+test("怪談の朗読: BGMが恐怖になる所だけ画像を替え、終わったら戻す",()=>{
+  const img=(id,tags)=>({id,type:"image",file:`image/${id}.jpg`,name:tags,tags,origin:"own",commercial:"yes",used_in:""}),calm="友人と廊下を歩いた。晴れて穏やかで、楽しい休日だった。",fear="悲鳴が聞こえた。震えて動けない。恐怖で逃げた。追って来た影に襲われた。",after="後日、静寂が戻った。それ以来、廊下には行かない。供養も終わった。",text=["## 一",calm,calm,calm,calm,"## 二",calm,calm,fear,fear,fear,fear,"## 三",after,after,after].join("\n");
+  const of=rows=>X.decide({text,rows,genre:"horror"}),r=of([img("IMG001","廊下"),img("IMG002","廊下;怖い")]),got=r.plan.scenes.map(s=>s.image?.value),at=r.plan.scenes.findIndex(s=>s.image.value!==got[0]);
+  assert.equal(r.plan.scenes[at].line,9);assert.equal(got.filter(x=>x!==got[0]).length,1);assert.equal(got.at(-1),got[0]);assert.deepEqual(J(r.asks),[1,9]);
+  const one=of([img("IMG001","廊下")]);assert.ok(one.plan.scenes.every(s=>s.image.value==="IMG001"));assert.deepEqual(J(one.generic),[one.scenes.find(s=>s.line===9).name]);
+  const gap=X.fillPlan({plan:one.plan,text,rows:[img("IMG001","廊下")],genre:"horror"});assert.deepEqual(J(gap.gaps.images.map(x=>x.line)),[9]);
+  const later=X.fillPlan({plan:one.plan,text,rows:[img("IMG001","廊下"),img("IMG002","廊下;怖い")],genre:"horror"});assert.equal(later.gaps.images.length,0);assert.equal(later.plan.scenes.find(s=>s.line===9).image.value,"IMG002");assert.equal(later.filled,1);
 });
