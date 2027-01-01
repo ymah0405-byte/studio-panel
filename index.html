@@ -1257,10 +1257,11 @@ const RUN_SEND=[["準備をしています",/Set up job|checkout|apt-get|ルー�
 const RUN_TEST=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["YouTubeにつないでいます",/接続を確認/,6]];
 const RUN_DRIVE=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,45],["Googleドライブにつないでいます",/ドライブの接続/,6]];
 const RUN_STOCK=[["準備をしています",/Set up job|checkout|apt-get|ルール検査/,22],["Pixabayで画像を探しています",/画像を探す|Pixabayの接続/,8],["台帳に入れています",/台帳に入れる|Complete job/,8]];
-const runParts=run=>run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
-// 画面で見る動画の名前(watch.py の name と同じ形): 種類-作成の番号-時刻.mp4
-const watchInfo=files=>{for(const f of Array.isArray(files)?files:[]){const m=/^(trial|full)-(\d+)-(\d+)\.mp4$/.exec(f.name||"");if(m)return{trial:m[1]==="trial",run:m[2],at:m[3]*1000,sha:f.sha,size:f.size}}return null};
-const makeSeconds=run=>Math.max(20,(run.seconds||480)*(run.rate||(run.trial?0.7:2.5)));
+const RUN_VOICE=RUN_VIDEO.map((x,i)=>i===2?["声を作っています",...x.slice(1)]:i===3?["できた声を保存しています",...x.slice(1)]:x);
+const runParts=run=>run.voice?RUN_VOICE:run.wf==="stock"?run.work?RUN_STOCK:RUN_STOCK.slice(0,2):run.wf==="drive"?RUN_DRIVE:run.wf==="youtube"?run.work?RUN_SEND:RUN_TEST:RUN_VIDEO;
+// 画面で見る動画とプレビューの声の名前(watch.py の name と同じ形): 種類-作成の番号-時刻.mp4
+const watchInfo=(files,kind="full")=>{for(const f of Array.isArray(files)?files:[]){const m=/^(voice|full)-(\d+)-(\d+)\.mp4$/.exec(f.name||"");if(m&&m[1]===kind)return{run:m[2],at:m[3]*1000,sha:f.sha,size:f.size}}return null};
+const makeSeconds=run=>Math.max(20,(run.seconds||480)*(run.rate||(run.voice?0.35:2.5)));
 const partOf=(run,name)=>runParts(run).findIndex(x=>x[1].test(name||""));
 // 止まった所。人には分かる言葉で、調べる時のために元の工程名も短く添える
 const stepName=(run,name)=>{const p=runParts(run)[partOf(run,name)];return p?`「${p[0]}」の途中(${name.replace(/^Run /,"").slice(0,30)})`:name||"不明"};
@@ -1380,15 +1381,15 @@ function looksOf(spans,key,end){
 }
 // 掛け合いの初めに、題名を大きく出す秒数。ショートは、すぐ話し始める
 const openingSec=(plan,sec)=>plan.form!=="dialogue"||plan.orientation?.value==="portrait"||plan.opening_off?0:Math.min(8,Math.max(0,sec||0));
-function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0}={}){
-  rate=rate||(plan.form==="dialogue"?1.15:0.9);const {screens,bgm}=screensOf(lines,plan,{words,veil}),talk=plan.form==="dialogue",head=talk?openingSec(plan,opening)||0.3:2,clips=[],scenes=[],all=screens.flatMap(s=>s.clips);let t=head;
+function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0,heard}={}){
+  rate=rate||(plan.form==="dialogue"?1.15:0.9);const {screens,bgm}=screensOf(lines,plan,{words,veil}),talk=plan.form==="dialogue",head=talk?openingSec(plan,opening)||0.3:2,clips=[],scenes=[],all=screens.flatMap(s=>s.clips),real=heard?heard(all):[];let t=head;
   const planned=new Map(plan.scenes.map(s=>[s.name,s])),amb=new Map((plan.ambience||[]).map(x=>[x.line,x]));
   for(const s of screens){
     if(scenes.at(-1)?.name!==s.scene)scenes.push({start:clips.length?t:0,name:s.scene,line:planned.get(s.scene)?.line,at:clips.length});
     const from=t,mine=[],count=s.clips.reduce((n,c)=>n+c.rows.length,0);let row=0;
     for(const c of s.clips){
-      const say=Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?beat(c,next):(c.text.endsWith("。")?0.9:0.5)+(c.pause?PAUSE_SEC:0),wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
-      const x={...c,start:t,shown,end:shown+say+gap,talkEnd:shown+say,scene:scenes.length-1,rowsAt:c.rows.map((text,k)=>({text,at:shown+wait[k],y:row++-(count-1)/2}))};
+      const live=real[clips.length],say=live?live.sec:Math.max(0.5,c.text.length*(talk?PER_CHAR.talk*1.15/rate:PER_CHAR.tell*0.9/rate)),shown=t+(c.hit&&!talk?0.7:0),next=all[clips.length+1],gap=talk?beat(c,next):(c.text.endsWith("。")?0.9:0.5)+(c.pause?PAUSE_SEC:0),wait=talk?c.rows.map(()=>0):rowStarts(c.rows,say);
+      const x={...c,live:live||null,start:t,shown,end:shown+say+gap,talkEnd:shown+say,scene:scenes.length-1,rowsAt:c.rows.map((text,k)=>({text,at:shown+wait[k],y:row++-(count-1)/2}))};
       clips.push(x);mine.push(x);t=x.end;
     }
     for(const x of mine){x.from=from;x.until=t}
@@ -1397,6 +1398,25 @@ function timelineOf(lines,plan,{words,veil,rate,tail=5,opening=0}={}){
   const beds=[];for(const s of scenes){const last=beds.at(-1);if(!s.amb)continue;if(last&&last.end===s.start&&last.id===s.amb.id&&last.level===s.amb.level)last.end=s.end;else beds.push({...s.amb,start:s.start,end:s.end,line:s.line})}
   const looks=talk&&clips.length?looksOf(clips.map(c=>({start:c.start,name:scenes[c.scene].name})),n=>planned.get(n)?.image?.value||n,t):[];
   return{talk,head,opening:talk&&head>0.3,looks,clips,scenes,beds,sounds:clips.filter(c=>c.se&&(c.se.id||c.se.name)).map(c=>({...c.se,start:c.shown,end:c.end})),music:musicSpans(plan.music,clips,t+(talk?0.8:tail)),bgm:plan.music?.length?"":plan.bgm?.value||bgm,end:t,total:t+(talk?0.8:tail)};
+}
+// 作ってある声(voice.json)を、今の台本の文に当てる。文、声、速さ、読み方のどれかが変わった文は null(声を入れ直す所)
+const kata=t=>String(t||"").replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
+function heardOf(made,clips,plan,{voiceOf=()=>"",rate,readings=[]}={}){
+  const all=new Map(),now=new Map(readings.map(r=>[r.word,kata(r.reading)])),was=new Map(Object.entries(made?.readings||{})),moved=[...new Set([...now.keys(),...was.keys()])].filter(w=>now.get(w)!==kata(was.get(w)));
+  for(const x of made?.clips||[]){const k=x.text+"\n"+x.role;if(!all.has(k))all.set(k,[]);all.get(k).push(x)}
+  return clips.map(c=>{const role=roleOfClip(c,plan),list=all.get(c.text+"\n"+role);if(!list||moved.some(w=>c.text.includes(w)))return null;
+    const x=list.length>1?list.shift():list[0],v=voiceOf(role)||{};return(v.voice||"")===x.voice&&Math.abs(Number(v.rate||rate)-x.rate)<.001?{a:x.at,sec:x.sec}:null});
+}
+// その文を読む役(studio.py の voice_role と同じ)。空なら、ジャンルの声
+const roleOfClip=(c,plan)=>plan.form==="dialogue"?c.who:c.voice==="男"||c.voice==="女"?c.voice+"のセリフ":plan.narrator?.value?`語り(${plan.narrator.value})`:"";
+// 曲の大きさの動き(studio.py の music_track、music_swell と同じ)。0〜1.1
+const CROSS=2.5;
+function songLevel(music,k,t,total){
+  const m=music[k],prev=music[k-1],next=music[k+1];if(!m?.id)return 0;
+  const hush=music.filter(x=>x.mood==="hush").length>1,rise=!k?1.2:prev.id||hush?CROSS:.6,fall=!next?3:next.id?CROSS:.7,end=next?m.end+(next.id?CROSS:0):total;if(t<m.start||t>=end)return 0;
+  const part=(x,n)=>Math.sin(Math.min(1,Math.max(0,x/Math.min(n,(end-m.start)/2)))*Math.PI/2);let db=0;
+  if(hush){const fear=music.find(x=>x.mood==="fear")?.start;if(fear===undefined)db=-3+3*t/total;else{const calm=Math.max(fear+1,music.find(x=>x.start>fear&&x.mood!=="fear"&&x.mood!=="hush")?.start??total);db=t<fear?-3+4*t/Math.max(1,fear):t<calm?1:Math.max(-3,1-4*(t-calm)/CROSS)}}
+  return part(t-m.start,rise)*part(end-t,fall)*10**(db/20);
 }
 const clipAt=(tl,t)=>tl.clips.find(c=>t<c.end)||tl.clips.at(-1),sceneAt=(tl,t)=>tl.scenes.findLast(s=>s.start<=t)||tl.scenes[0];
 // ---- 音を軽くする: 圧縮した音(Opus)を、1つのファイル(Ogg)にまとめる ----
@@ -1947,7 +1967,7 @@ function useSaved(){ // 保存済みの設計書はそのまま使い、表示�
   D.r.scenes=buildScenes(D.r.a.lines,D.r.flat,D.extra,plan.form==="dialogue");D.r.seconds=Math.round(flowOf().total);
 }
 // 何秒に何が出るか(今の決定から、その場で計算する)
-const flowWith=(g,lines,plan)=>timelineOf(lines,plan,{words:readings.rows.map(r=>r.word),veil:t=>veil(t,g),rate:themeOf(g).voice_rate,tail:themeOf(g).visual?.ending_duration,opening:themeOf(g).talk?.opening}),flowOf=()=>flowWith(D.genre,D.r.a.lines,D.plan);
+const flowWith=(g,lines,plan,heard)=>timelineOf(lines,plan,{heard,words:readings.rows.map(r=>r.word),veil:t=>veil(t,g),rate:themeOf(g).voice_rate,tail:themeOf(g).visual?.ending_duration,opening:themeOf(g).talk?.opening}),flowOf=()=>flowWith(D.genre,D.r.a.lines,D.plan,heardNow());
 function sceneState(s){
   const p=D.plan.scenes.find(x=>x.line===s.line),id=p?.image?.value;
   if(id){const r=lib.rows.find(r=>r.id===id);
@@ -2129,21 +2149,28 @@ async function checkRoom(){
   if(v.used+need<=ROOM||Date.now()-roomAsked<60000)return;
   roomAsked=Date.now();throw new Error(`動画の置き場が足りなくなりそうです(今${Math.round(v.used)}MB+約${need}MB、目安${ROOM}MB)。設定の「データの整理」で減らしてください。このまま作る時は、もう一度押してください。`);
 }
-async function make(trial){
+// プレビューで聞く声を作る。画像や音がまだ足りなくても作れる
+async function makeVoice(){
+  const run=loadRun();if(run&&!run.done)throw new Error("ほかの作業中です。終わってから押してください。");
+  if(D.dirty||D.isNew)await save();
+  await makeJob({work:D.id,title:D.title,voice:true,talk:isTalk(),seconds:D.r.seconds});show();
+}
+async function make(){
   const run=loadRun();if(run&&!run.done)throw new Error("ほかの動画を作成中です。終わってから押してください。");
-  if(!trial)await checkRoom();
+  await checkRoom();
   const {need}=picsPlan(),pics=autoPics();
   if(D.dirty||D.isNew)await save();
-  const job={need,work:D.id,title:D.title,trial:!!trial,talk:isTalk(),seconds:D.r.seconds};
+  const job={need,work:D.id,title:D.title,talk:isTalk(),seconds:D.r.seconds};
   if(pics.length&&await tryStock(D.id,D.title,pics,job)){show();return}
   if(pics.length&&need.length)return; // 画像が無いままでは作れない
   await makeJob(job);show();
 }
-async function makeJob({work,title,trial,talk,seconds,pics}){
-  const list=await modes(),mode=trial?list.find(m=>m.includes("冒頭")):list.find(m=>m==="make"||m==="動画を作る");
+async function makeJob({work,title,voice,talk,seconds,pics}){
+  const list=await modes(),mode=voice?list.find(m=>m.includes("冒頭")):list.find(m=>m==="make"||m==="動画を作る");
+  if(voice&&!mode)throw new Error("声を作る仕組みが、本体に入っていません。");
   const last=(await api("actions/workflows/video.yml/runs?event=workflow_dispatch&per_page=1")).workflow_runs[0]?.id||0;
   await api("actions/workflows/video.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{id:work,...(mode?{mode}:{})}})});
-  const kind=(trial?"whole":"make")+(talk?"-talk":"");saveRun({work,title,after:last,at:Date.now(),trial,seconds,...(pics?{pics}:{}),kind,rate:rates()[kind]||0});say("作成を始めました。画面を閉じても続きます。");
+  const kind=(voice?"voice":"make")+(talk?"-talk":"");saveRun({work,title,after:last,at:Date.now(),...(voice?{voice}:{}),seconds,...(pics?{pics}:{}),kind,rate:rates()[kind]||0});say(voice?"声を作り始めました。画面を閉じても続きます。":"作成を始めました。画面を閉じても続きます。");
 }
 // YouTubeに入れる仕組みは、本体に入っている時だけ出す
 const YT=".github/workflows/youtube.yml",hasYt=()=>tree.has(YT),ytOf=async id=>JSON.parse(await read(`projects/${id}/youtube.json`)||"null");
@@ -2191,7 +2218,18 @@ async function takeStock(run){
 }
 // できた動画を、この画面で見る。置き場は watch/作品ID のブランチ(作品ごとに最新の1本)
 const hasWatch=()=>tree.has("watch.py"),WATCH_AUTO=3; // これより小さい動画(MB)は、押さなくても読み込む
-const watchOf=async id=>{try{return watchInfo(await api(`contents?ref=${encodeURIComponent("watch/"+id)}`))}catch(e){if(e.status===404)return null;throw e}};
+const watchFiles=async id=>{try{return await api(`contents?ref=${encodeURIComponent("watch/"+id)}`)}catch(e){if(e.status===404)return[];throw e}},watchOf=async id=>watchInfo(await watchFiles(id));
+// プレビューの声。1作品ぶんだけ覚える。made=どの文がどこにあるか(voice.json)、url=音
+let told=null;
+async function loadVoice(id){
+  if(told?.id===id)return told;
+  const files=hasWatch()?await watchFiles(id):[],x=watchInfo(files,"voice"),list=x&&files.find(f=>f.name==="voice.json");
+  const made=list?JSON.parse(new TextDecoder().decode(await api("git/blobs/"+list.sha,{raw:true}))):null;dropVoice();
+  return told={id,sha:x?.sha||"",made,url:""};
+}
+const dropVoice=()=>{if(told?.url)URL.revokeObjectURL(told.url);told=null};
+const voiceUrl=async v=>v.url||=URL.createObjectURL(new Blob([await api("git/blobs/"+v.sha,{raw:true})],{type:"audio/mp4"}));
+const heardNow=()=>{const made=D?.id&&told?.id===D.id&&told.made;if(!made)return;const cast=isTalk()?castOf(D.plan):voiceRoles;return clips=>heardOf(made,clips,D.plan,{voiceOf:n=>cast[n],rate:themeOf(D.genre).voice_rate,readings:readings.rows})};
 const dropWatch=async id=>{if(!hasWatch())return;try{await api("git/refs/heads/watch/"+id,{method:"DELETE"})}catch(e){if(e.status!==404&&e.status!==422)throw e}};
 let film={}; // 読み込んだ動画は1本だけ覚える
 async function filmUrl(x){
@@ -2205,19 +2243,19 @@ function watchCard(id,title){
   (async()=>{
     let x;try{x=await watchOf(id)}catch(e){return}
     if(!box.isConnected)return;
-    const run=loadRun(),late=run?.done&&run.ok&&!run.wf&&run.work===id&&String(run.id)!==x?.run; // 今回の動画を置けなかった
+    const run=loadRun(),late=run?.done&&run.ok&&!run.wf&&!run.voice&&run.work===id&&String(run.id)!==x?.run; // 今回の動画を置けなかった
     if(late)box.append(el("div","card warnb",el("b","","今回の動画は、この画面に出せませんでした"),el("p","s",`動画はできています。上の「くわしい画面を開く」から保存できます。${x?"下は、前に作った動画です。":""}`)));
     if(!x)return;
-    const d=new Date(x.at),size=mb(x.size),frame=el("div","film"),more=el("div"),card=el("div","card",el("b","",x.trial?"試し動画":"できた動画"),el("p","s",`${d.getMonth()+1}月${d.getDate()}日 ${clock(d.getHours()*60+d.getMinutes())} 作成${x.trial?"・超低画質":"・確認用に軽くした物"}`),frame,more);box.append(card);
+    const d=new Date(x.at),size=mb(x.size),frame=el("div","film"),more=el("div"),card=el("div","card",el("b","","できた動画"),el("p","s",`${d.getMonth()+1}月${d.getDate()}日 ${clock(d.getHours()*60+d.getMinutes())} 作成・確認用に軽くした物`),frame,more);box.append(card);
     const open=async play=>{
       frame.replaceChildren(el("p","s","動画を読み込んでいます…"));let url;
       try{url=await filmUrl(x)}catch(e){if(box.isConnected)ask();throw e}
       if(!box.isConnected)return;
-      const v=el("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=url;v.setAttribute("aria-label",x.trial?"試し動画":"できた動画");frame.replaceChildren(v);if(play)v.play().catch(()=>0);
-      const save=el("a","btn2 dl",x.trial?"スマホに保存":"軽い動画をスマホに保存");save.href=url;save.download=`${(title||id).replace(/[\\/:*?"<>|\s]+/g,"_").slice(0,40)}${x.trial?"_試し":""}.mp4`;more.prepend(save)};
+      const v=el("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=url;v.setAttribute("aria-label","できた動画");frame.replaceChildren(v);if(play)v.play().catch(()=>0);
+      const save=el("a","btn2 dl","軽い動画をスマホに保存");save.href=url;save.download=`${(title||id).replace(/[\\/:*?"<>|\s]+/g,"_").slice(0,40)}.mp4`;more.prepend(save)};
     const ask=()=>frame.replaceChildren(btn(`▶ 動画を見る(${size<1?"1MB未満":Math.round(size)+"MB"})`,"btn",()=>open(true)));
     if(size<=WATCH_AUTO)open(false).catch(e=>say(e.message,true));else ask();
-    if(!x.trial)try{const a=((await api(`actions/runs/${x.run}/artifacts`)).artifacts||[]).find(a=>a.name==="video"&&!a.expired);
+    try{const a=((await api(`actions/runs/${x.run}/artifacts`)).artifacts||[]).find(a=>a.name==="video"&&!a.expired);
       if(a&&box.isConnected)more.append(linkOut(`https://github.com/${cfg.repo}/actions/runs/${x.run}/artifacts/${a.id}`,`投稿用の高画質を保存(zip・${Math.round(mb(a.size_in_bytes))}MB)`),el("p","s",`${a.expires_at.slice(5,10).replace("-","/")}まで保存できます。GitHubへのログインが必要です。`))}catch(e){}
   })();
   return box;
@@ -2249,7 +2287,7 @@ async function checkRun(){
   {const now=loadRun();if(now?.stop&&now.after===run.after&&now.wf===run.wf){run.stop=true;delete run.next;delete run.queue}} // 確かめている間に、中断が押されていた時
   if(r.status==="completed"){run.done=true;run.cut=r.conclusion==="cancelled";if(run.cut){delete run.next;delete run.queue}run.ok=r.conclusion==="success";run.step=steps.find(s=>s.conclusion==="failure")?.name||"";
     const rate=run.ok&&run.kind?rateOf(run):0;if(rate)try{localStorage.setItem(rateKey,JSON.stringify({...rates(),[run.kind]:rate}))}catch(e){}}
-  if(run.done){await refresh();await loadTables();if(run.ok&&run.wf==="stock"&&run.work)await takeStock(run);if(run.ok&&!run.wf&&!run.trial&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}
+  if(run.done){if(run.voice)dropVoice();await refresh();await loadTables();if(run.ok&&run.wf==="stock"&&run.work)await takeStock(run);if(run.ok&&!run.wf&&!run.voice&&hasDrive()){const x=await driveOf(run.work);run.drive=x&&x.run===String(run.id)?x:null}}
   // 画像が終わったら、続けて動画を作る。ほかの画面が先に始めていたら、二重には作らない
   if(run.done&&run.next){const now=loadRun(),next=run.next;if(!now||now.wf!=="stock"||!now.next||now.after!==run.after)return now;delete run.next;saveRun(run);
     const got=run.stock?.lines||[],lack=(next.need||[]).filter(n=>!got.includes(n));
@@ -2265,7 +2303,7 @@ async function checkRun(){
 // 途中で止める。YouTubeへ入れている間は出さない(入った記録が残らず、二重に入れる元になる)
 const canStop=run=>run.wf!=="youtube"&&!run.stop;
 async function stopRun(run){
-  if(!confirm(run.wf==="stock"?"画像を探すのを中断しますか？":run.wf==="drive"?"接続の確認を中断しますか？":"動画の作成を中断しますか？\n途中まで作った分は残りません。台本や画像は消えません。"))return;
+  if(!confirm(run.wf==="stock"?"画像を探すのを中断しますか？":run.wf==="drive"?"接続の確認を中断しますか？":run.voice?"声を作るのを中断しますか？\n途中まで作った分は残りません。台本や画像は消えません。":"動画の作成を中断しますか？\n途中まで作った分は残りません。台本や画像は消えません。"))return;
   const same=x=>x&&x.after===run.after&&x.wf===run.wf;let now=loadRun();if(!same(now))return show();
   if(!now.done&&!now.id)now=await checkRun();
   if(!same(now)||now.done){show();return say("もう終わっていました。")}
@@ -2288,11 +2326,11 @@ function runCard(only){
     paint=()=>0;box.replaceChildren();if(!run||only&&run.work!==only)return;
     const yt=run.wf==="youtube",gd=run.wf==="drive",px=run.wf==="stock",link=run.url&&/^https:\/\/github\.com\//.test(run.url)&&el("a","",yt||gd||px?"結果の画面を開く":run.done&&run.ok&&!hasWatch()?"結果の画面を開く(動画はここから保存)":run.done&&!run.ok?"結果の画面を開く":"くわしい画面を開く(GitHub)");if(link){link.href=run.url;link.target="_blank";link.rel="noopener"}
     const head=run.cut?run.wf==="drive"?"Googleドライブの確認を中断しました":`「${run.title}」を中断しました`:px?run.work?run.done?run.ok?run.stock?.ok?`「${run.title}」に画像を${run.stock.ok}枚追加しました`:`「${run.title}」に合う画像は見つかりませんでした`:`「${run.title}」の画像を追加できませんでした`:`「${run.title}」の画像を探しています`:run.done?run.ok?"Pixabayにつながりました":"Pixabayにつながりません":"Pixabayの接続を確かめています":gd?run.done?run.ok?"Googleドライブにつながりました":"Googleドライブにつながりません":"Googleドライブの接続を確かめています":yt?run.work?run.done?run.ok?`「${run.title}」をYouTubeに入れました(非公開)`:`「${run.title}」は、YouTubeに入れる途中で止まりました`:`「${run.title}」をYouTubeに入れています`:run.done?run.ok?`YouTubeにつながりました(${run.title})`:`YouTubeにつながりません(${run.title})`:`YouTubeの接続を確かめています(${run.title})`:
-      run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
-    const next=px?run.work?[run.stock?.ok?"人の顔やロゴが写っていないか、場面に合うかを、必ず目で確かめてください。":"Gemini用の指示文で作るか、探す言葉を変えてください。",run.stock&&run.stock.ok<run.stock.all&&run.stock.ok?`${run.stock.all-run.stock.ok}場面は入りませんでした(${run.stock.notes.join("、")})。`:""].join(""):"鍵は使えます。":gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":"動画を見て確認してください。"+(run.pics?`画像${run.pics}枚は自動で選びました。人の顔やロゴが写っていないか、場面に合うかも確かめてください。`:""),
+      run.voice?run.done?run.ok?`「${run.title}」のプレビューに声が入りました`:`「${run.title}」の声を作れませんでした`:`「${run.title}」の声を作っています`:run.done?run.ok?`「${run.title}」ができました`:`「${run.title}」は失敗しました`:`「${run.title}」を作成中`;
+    const next=px?run.work?[run.stock?.ok?"人の顔やロゴが写っていないか、場面に合うかを、必ず目で確かめてください。":"Gemini用の指示文で作るか、探す言葉を変えてください。",run.stock&&run.stock.ok<run.stock.all&&run.stock.ok?`${run.stock.all-run.stock.ok}場面は入りませんでした(${run.stock.notes.join("、")})。`:""].join(""):"鍵は使えます。":gd?"鍵は使えます。ドライブに「Movie Studio」フォルダがあります。次に作る動画から、自動で入ります。":yt?run.work?"YouTubeで通して見てから、公開してください。":"鍵は使えます。":run.voice?"プレビューで、声・曲・効果音・画像を通して確かめてください。":"動画を見て確認してください。"+(run.pics?`画像${run.pics}枚は自動で選びました。人の顔やロゴが写っていないか、場面に合うかも確かめてください。`:""),
       why=run.cut?run.wf==="youtube"?"YouTubeに入ったかどうかを、YouTube Studioで確かめてから、もう一度押してください。":"台本や画像は残っています。いつでも、もう一度始められます。":px||gd?"理由は、結果の画面の上の方に出ています。":yt?run.step==="入れた記録を保存"?"動画はYouTubeに入っています。もう一度押さず、この表示をClaudeに送ってください。":`止まった所: ${stepName(run,run.step)}。理由は、結果の画面の上の方に出ています。`:`止まった所: ${stepName(run,run.step)}。この表示をClaudeに送ってください。`;
     box.append(el("div","card "+(run.done?run.ok?"":"warnb":""),el("b","",head),
-      run.done?el("p","s",run.ok?next:why):meter(run),run.queue?.length&&!run.done&&el("p","s",`このあと、あと${run.queue.length}回に分けて探します。この画面かホームを開いている間に、次へ進みます。`),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.wf==="stock"&&run.work&&screenName()!=="images"&&btn("画像を確かめる ›","btn2",async()=>{if(D?.id!==run.work)await openWork(run.work);go("images")}),run.done&&run.ok&&run.work&&!run.wf&&hasWatch()&&screenName()!=="work"&&btn("▶ 動画を見る","btn",async()=>{if(D?.id!==run.work)await openWork(run.work);go("work")}),run.done&&run.ok&&run.work&&run.wf!=="stock"&&!run.trial&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
+      run.done?el("p","s",run.ok?next:why):meter(run),run.queue?.length&&!run.done&&el("p","s",`このあと、あと${run.queue.length}回に分けて探します。この画面かホームを開いている間に、次へ進みます。`),run.done&&run.drive&&el("p",run.drive.ok?"s":"al",`${run.drive.ok?"":"! "}${run.drive.head}。${run.drive.note}`),run.done&&run.drive?.url&&/^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(run.drive.url)&&driveLink(run.drive.url),run.done&&run.ok&&run.wf==="stock"&&run.work&&screenName()!=="images"&&btn("画像を確かめる ›","btn2",async()=>{if(D?.id!==run.work)await openWork(run.work);go("images")}),run.done&&run.ok&&run.work&&run.voice&&screenName()!=="flow"&&btn("▶ プレビューを見る","btn",async()=>{if(D?.id!==run.work)await openWork(run.work);go("flow")}),run.done&&run.ok&&run.work&&!run.wf&&!run.voice&&hasWatch()&&screenName()!=="work"&&btn("▶ 動画を見る","btn",async()=>{if(D?.id!==run.work)await openWork(run.work);go("work")}),run.done&&run.ok&&run.work&&run.wf!=="stock"&&!run.voice&&screenName()!=="post"&&btn("投稿の準備へ進む","btn2",async()=>{await openWork(run.work);go("post")}),link,run.done&&btn("表示を消す","link",()=>{saveRun(null);box.replaceChildren()})));
   };
   draw(loadRun());
   let miss=0; // 一瞬の通信切れでは知らせない。続いた時だけ知らせ、戻ったら消す
@@ -2717,13 +2755,12 @@ views.split=async()=>{
 // ---- 画面: 作品 ----
 views.work=async()=>{
   if(!D)return go("home",null,true);
-  const now=screen,list0=await modes();if(now!==screen||!D)return;
-  const talk=D.plan.form==="dialogue",trial=list0.some(m=>m.includes("冒頭"));
+  const talk=D.plan.form==="dialogue";
   put(topBar(mask(D.title),[D.isNew?"新規":D.status,genreName(D.genre),talk?"掛け合い":"",D.plan.orientation?.value==="portrait"?"縦長":"横長",minutes(D.r.seconds)].filter(Boolean).join("・")),runCard(D.id||"-"),!D.isNew&&hasWatch()&&watchCard(D.id,mask(D.title)));
   if(!D.isNew){D.status=works.rows.find(r=>r.id===D.id)?.status||D.status;
     if(tree.has(`projects/${D.id}/post.json`)||D.posted){const b=btn("","card w",()=>go("post"));b.append(el("div","",el("b","",D.posted?"投稿の記録と数字 ›":"投稿の準備 ›"),el("small","",D.posted?`${D.posted} に投稿`:hasYt()?"YouTubeに非公開で入れます":"題名・説明文・タグをコピーできます")));put(b)}}
   put(el("div","two tool",btn(D.typing===undefined?"台本を直す":"台本を直す(直しかけ)","btn2",()=>go("script")),!D.isNew&&btn("台本の特徴","btn2",()=>go("trait"))),polishable()&&polishCard());
-  if(D.plan.scenes.length&&D.r.scenes.length){const f=flowOf(),b=btn("","card flow",()=>go("flow")),first=sceneState(f.scenes[0]);b.append(el("div","w",first.path?picture(first.path):el("div","ic","▶"),el("div","",el("b","","仮の動画と、時間の流れ ›"),el("small","","何秒に、どの画像と音が出るかを見られます"))),flowStrip(f));put(b)}
+  if(D.plan.scenes.length&&D.r.scenes.length){const f=flowOf(),b=btn("","card flow",()=>go("flow")),first=sceneState(f.scenes[0]);b.append(el("div","w",first.path?picture(first.path):el("div","ic","▶"),el("div","",el("b","","プレビュー ›"),el("small","","声・曲・効果音・画像を、通して確かめられます"))),flowStrip(f));put(b)}
   if(D.similar)put(el("div","card",el("b","",`「${mask(D.similar.title)}」と似ています(${Math.min(99,Math.floor(D.similar.score*100))}%)`),el("p","s","新しい作品として用意しました。過去の作品は変わりません。"),btn("この作品の更新に変える","link",becomeUpdate)));
   const list=notices(),stop=list.some(x=>x[2]);
   if(list.length)put(el("div","card "+(stop?"warnb":""),el("b","",stop?"作る前に必要なこと":`確認 ${list.length}件`),!stop&&el("p","s","作成はできます。気になる時だけ直してください"),list.sort((a,b)=>!!b[2]-!!a[2]).map(([t,v])=>v?btn("! "+t+" ›","al",()=>go(v)):el("p","al","! "+t))));
@@ -2746,12 +2783,10 @@ views.work=async()=>{
     row("出し先",chans[D.plan.channel?.value]?.name||"未設定",D.plan.channel?.by||"auto",()=>go("place"))));
   if(!D.isNew)put(btn("自動で決め直す(変更済みは残します)","link",()=>{redo();touch();show();say("自動の項目を決め直しました。")}));
   const run=loadRun(),busy=run&&!run.done;
-  const mk=btn(busy?"作業中です":list.some(x=>/試作のみ/.test(x[0]))?"試作の動画を作る":"投稿直前まで進める","btn",()=>make(false));mk.disabled=stop||busy;
-  const second=trial?btn("試し動画","btn2",()=>make(true)):D.dirty||D.isNew?btn("保存だけ","btn2",async()=>{await saveWithPics();show()}):null;if(second&&trial)second.disabled=stop||busy;
-  if(second&&trial)put(el("p","s","「試し動画」は、画質をぐっと落とした、最後まで見られる動画です。声・曲・効果音は本番と同じです。2回目からは、前に作った声を使うので速くなります。"));
-  foot(second,mk);if(trial&&(D.dirty||D.isNew))put(btn("保存だけする","link",async()=>{await saveWithPics();show()}));
+  const mk=btn(busy?"作業中です":list.some(x=>/試作のみ/.test(x[0]))?"試作の動画を作る":"投稿直前まで進める","btn",()=>make());mk.disabled=stop||busy;
+  foot(D.r.scenes.length?btn("プレビュー","btn2",()=>go("flow")):null,mk);if(D.dirty||D.isNew)put(btn("保存だけする","link",async()=>{await saveWithPics();show()}));
 };
-// ---- 画面: 時間の流れ ----
+// ---- 画面: プレビュー ----
 const rowOf=x=>lib.rows.find(r=>r.id===x.id)||x.name&&lib.rows.find(r=>r.commercial!=="no"&&onDisk(r)&&(r.tags||"").split(";").includes(x.name)&&(!x.type||r.type===x.type));
 const flowName=x=>{const r=rowOf(x);return r?.name||r?.tags||x.name||x.id||""};
 // 全体を1本の帯にした物。場面ごとの画像と、効果音の位置
@@ -2819,25 +2854,46 @@ function flowPainter(f,canvas,redraw){
     const all=mask(c.text);let pos=0;c.rows.forEach((r,n)=>{text(all.slice(pos,pos+r.length),(L+R)/2,T+44+step*(n+.5),fs,c.hit?"#c02020":"#222");pos+=r.length});
   };
 }
-// 声のほかの音を鳴らす。大きさは目安
+// 声・曲・効果音を鳴らす。声に対する大きさは、本番(studio.py の BGM_LEVEL、SE_LEVEL、AMBIENCE)と同じ。声がまだ無い作品では目安
 function flowSound(f){
-  const all=new Map(),get=(x,type)=>{const r=rowOf({...x,type});if(!r||!onDisk(r))return null;if(!all.has(r.id)){const a=new Audio();a.preload="auto";all.set(r.id,{a,url:fileUrl("library/"+r.file,soundType(r.file)).then(u=>{a.src=u},()=>0)})}return all.get(r.id)};
-  let on=false,bed=null,se=null,song=null;const play=(x,vol,loop,at)=>{if(!x)return;const {a,url}=x;a.volume=vol;a.loop=loop;url.then(()=>{if(!on||!a.src||(!loop&&se!==x)||x.off)return;const go=()=>{a.currentTime=loop&&a.duration?at()%a.duration:at();a.play().catch(()=>0)};a.readyState?go():a.addEventListener("loadedmetadata",()=>on&&(loop||se===x)&&go(),{once:true})})};
-  const LEVEL={soft:.06,normal:.12,loud:.24};let time=0,last=null;
+  const all=new Map(),made=told?.id===D.id?told.made:null,mix=(id,db,rough)=>made?.loud?.[id]?Math.min(1,made.level*10**(db/20)/made.loud[id]):rough;
+  const get=(x,type)=>{const r=rowOf({...x,type});if(!r||!onDisk(r))return null;if(!all.has(r.id)){const a=new Audio();a.preload="auto";all.set(r.id,{id:r.id,a,url:fileUrl("library/"+r.file,soundType(r.file)).then(u=>{a.src=u},()=>0)})}return all.get(r.id)};
+  const AMB={soft:[-26,.06],normal:[-20,.12],loud:[-14,.24]},songs=f.music?.length?f.music:f.bgm?[{id:f.bgm,name:f.bgm,start:0,end:f.total}]:[];
+  let on=false,bed=null,se=null,last=null;const live=new Set();
+  const play=(x,at,loop)=>{x.a.loop=loop;x.url.then(()=>{if(!on||!x.a.src||!live.has(x))return;const go=()=>{if(!on||!live.has(x))return;const t=Math.max(0,at());x.a.currentTime=loop&&x.a.duration?t%x.a.duration:t;x.a.play().catch(()=>0)};x.a.readyState?go():x.a.addEventListener("loadedmetadata",go,{once:true})})};
+  const halt=x=>{if(x){live.delete(x);x.a.pause()}};let time=0;
   return{
-    start(t){on=true;time=t;last=null;bed=null;se=null;song=null;if(f.bgm)play(get({id:f.bgm,name:f.bgm},"bgm"),.12,true,()=>time);for(const s of f.sounds)get(s,"se")},
-    step(t){time=t;const m=(f.music||[]).find(m=>m.start<=t&&t<m.end)||null;if(m!==song){const old=song&&get({id:song.id},"bgm");if(old){old.off=true;old.a.pause()}song=m;const x=m&&m.id&&get({id:m.id},"bgm");if(x){x.off=false;play(x,.12,true,()=>Math.max(0,time-m.start))}}
-      const b=f.beds.find(b=>b.start<=t&&t<b.end)||null;if(b!==bed){if(bed)get(bed,"se")?.a.pause();bed=b;if(b)play(get(b,"se"),LEVEL[b.level]||.12,true,()=>Math.max(0,time-b.start))}
-      const s=f.sounds.find(s=>s.start<=t&&t<s.end)||null;if(s!==last){last=s;if(se){se.a.pause();se=null}if(s&&t-s.start<.6){se=get(s,"se");play(se,.5,false,()=>0)}}},
-    stop(){on=false;for(const {a} of all.values())a.pause();se=bed=last=null}};
+    start(t){on=true;time=t;last=null;bed=null;se=null;live.clear();for(const s of f.sounds)get(s,"se")},
+    step(t){time=t;
+      const want=new Map();songs.forEach((m,k)=>{const v=m.id?songLevel(songs,k,t,f.total):0,x=v>0&&get(m,"bgm");if(x)want.set(x,[v*mix(x.id,-20,.12),m.start])});
+      for(const s of songs){const x=s.id&&get(s,"bgm");if(x&&!want.has(x)&&live.has(x))halt(x)}
+      for(const [x,[v,start]] of want){x.a.volume=Math.min(1,v);if(!live.has(x)){live.add(x);play(x,()=>time-start,true)}}
+      const b=f.beds.find(b=>b.start<=t&&t<b.end)||null;if(b!==bed){if(bed)halt(get(bed,"se"));bed=b;const x=b&&get(b,"se");if(x){const [db,rough]=AMB[b.level]||AMB.normal;x.a.volume=mix(x.id,db,rough);live.add(x);play(x,()=>time-b.start,true)}}
+      const s=f.sounds.find(s=>s.start<=t&&t<s.end)||null;if(s!==last){last=s;if(se){halt(se);se=null}if(s&&t-s.start<.6){se=get(s,"se");if(se){se.a.volume=mix(se.id,-3,.5);live.add(se);play(se,()=>0,false)}}}},
+    stop(){on=false;live.clear();for(const {a} of all.values())a.pause();se=bed=last=null}};
+}
+// 声を鳴らす。文ごとに、声のファイルの決まった所を鳴らす。声が鳴っている間は、画面を声に合わせる
+function flowVoice(f){
+  const a=new Audio();a.preload="auto";let ready=null,bad=false,wait=0;const has=f.clips.some(c=>c.live);
+  const load=()=>ready||=voiceUrl(told).then(u=>new Promise((ok,ng)=>{a.onloadedmetadata=()=>ok();a.onerror=()=>ng(new Error("声を読み込めませんでした。"));a.src=u})).catch(e=>{ready=null;throw e});
+  return{has,load,stop(){a.pause()},
+    // 次に出す時刻を返す。声の頭出しが終わるまでは、前の時刻(was)で待つ
+    step(t,was){
+      const c=t>=f.head&&t<f.end?clipAt(f,t):null,want=c?.live?c.live.a+t-c.shown:-1;
+      if(bad||want<0||want>=a.duration){if(!a.paused)a.pause();return t}
+      if(a.seeking||a.readyState<3){if(++wait>600)bad=true;return was}wait=0;
+      const off=a.currentTime-want,go=()=>a.play().catch(e=>{if(e.name!=="AbortError")bad=true});
+      if(Math.abs(off)>.3){a.currentTime=want;if(a.paused)go();return was}
+      if(a.paused){go();return t}return Math.max(was,t+off)}};
 }
 let flowZoom=16,flowMute=false;
-views.flow=()=>{
+views.flow=async()=>{
   if(!D)return go("home",null,true);
-  const f=flowOf(),now=screen,canvas=el("canvas","stage"),again=()=>{const y=scrollY;show();scrollTo(0,y)};if(!f.clips.length)throw new Error("読む文がありません。");
+  const now=screen;if(D.id&&told?.id!==D.id)try{await loadVoice(D.id)}catch(e){if(now===screen)say("声を確かめられませんでした。"+e.message,true)}if(now!==screen||!D)return;
+  const f=flowOf(),canvas=el("canvas","stage"),again=()=>{const y=scrollY;show();scrollTo(0,y)};if(!f.clips.length)throw new Error("読む文がありません。");
   let t=Math.min(D.at||0,f.total-.05),playing=false,before=0,shownClip=null,painted=false;
   const tall=f.talk&&D.plan.orientation?.value==="portrait";if(tall)canvas.classList.add("tall");canvas.setAttribute("role","img");canvas.setAttribute("aria-label","仮の動画");
-  const paint=flowPainter(f,canvas,()=>{if(!playing)paint(t,false)}),sound=flowSound(f);
+  const paint=flowPainter(f,canvas,()=>{if(!playing)paint(t,false)}),sound=flowSound(f),speak=flowVoice(f);if(speak.has)speak.load().catch(()=>0);
   // 上: 仮の動画
   const time=el("b","time"),pb=btn("▶ 再生","btn",()=>playing?pause():play()),mute=btn("","btn2",()=>{flowMute=!flowMute;label();if(playing)flowMute?sound.stop():sound.start(t)}),label=()=>{mute.textContent=flowMute?"曲 なし":"曲 あり"};label();
   const seek=input(String(t),"range");seek.min=0;seek.max=f.total;seek.step=.1;seek.value=t;seek.setAttribute("aria-label","見る時間");seek.oninput=()=>{pause();to(Number(seek.value))};
@@ -2869,21 +2925,20 @@ views.flow=()=>{
   };
   const draw=()=>{paint(t,playing);time.textContent=`${clock(Math.floor(t))} / ${clock(Math.floor(f.total))}`;seek.value=t;seek.setAttribute("aria-valuetext",clock(Math.floor(t)))};
   const to=(v,smooth)=>{t=Math.max(0,Math.min(f.total-.01,v));D.at=t;scroll.scrollLeft=t*px;draw();detail()};
-  const pause=()=>{if(!playing)return;playing=false;sound.stop();pb.textContent="▶ 再生";draw();detail()};
-  const tick=at=>{if(!playing)return;if(now!==screen||document.hidden){playing=false;sound.stop();if(now===screen)pb.textContent="▶ 再生";return}
-    t+=Math.min(.3,(at-before)/1000);before=at;if(t>=f.total-.05){pause();to(0);return}
+  const pause=()=>{if(!playing)return;playing=false;sound.stop();speak.stop();pb.textContent="▶ 再生";draw();detail()};
+  const tick=at=>{if(!playing)return;if(now!==screen||document.hidden){playing=false;sound.stop();speak.stop();if(now===screen)pb.textContent="▶ 再生";return}
+    t=speak.step(t+Math.min(.3,(at-before)/1000),t);before=at;if(t>=f.total-.05){pause();to(0);return}
     D.at=t;if(!flowMute)sound.step(t);scroll.scrollLeft=t*px;draw();detail();requestAnimationFrame(tick)};
-  const play=()=>{playing=true;pb.textContent="❚❚ 止める";before=performance.now();if(!flowMute)sound.start(t);requestAnimationFrame(tick)};
+  const play=async()=>{if(speak.has){pb.textContent="声を準備中…";try{await speak.load()}catch(e){say(e.message,true)}if(now!==screen||playing)return}playing=true;pb.textContent="❚❚ 止める";before=performance.now();if(!flowMute)sound.start(t);requestAnimationFrame(tick)};
   document.addEventListener("visibilitychange",function gone(){if(now!==screen)return document.removeEventListener("visibilitychange",gone);if(document.hidden)pause()});
   scroll.addEventListener("pointerdown",pause);scroll.addEventListener("wheel",pause,{passive:true});
   scroll.onscroll=()=>{if(playing||now!==screen||Math.abs(scroll.scrollLeft-t*px)<2)return;t=Math.min(f.total-.01,scroll.scrollLeft/px);D.at=t;draw();detail()};
   const strip=flowStrip(f);strip.append(seek);
-  // ここで鳴るのは曲と効果音だけ。声は、作った動画で聞ける
-  const voice=el("div","voiced",el("p","s","鳴るのは曲と効果音だけで、声は入りません。")),toWork=btn("声つきの試し動画を作る画面へ ›","link",()=>go("work"));
-  (async()=>{let x=null;if(D.id)try{x=await watchOf(D.id)}catch(e){}if(now!==screen)return;
-    const see=btn("声つきの動画を見る","btn2",()=>{pause();see.replaceWith(watchCard(D.id,D.title),toWork)});voice.append(x?see:toWork)})();
-  put(topBar("時間の流れ",mask(D.title)),el("div","player",canvas,strip,el("div","ctl",pb,mute,time)),voice,
-    chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s","帯を左右に動かすと、その時間の画面が出ます。秒数は目安です。"),info);
+  // 声: まだ無い文があれば、ここで入れる
+  const lack=f.clips.filter(c=>!c.live).length,run=loadRun(),busy=run&&!run.done,mine=run?.voice&&run.work===D.id&&(busy||!run.ok),ask=lack&&!mine?btn(speak.has?"変わった文の声を入れる":"声を入れる","btn2",makeVoice):null;if(ask&&busy)ask.disabled=true;
+  const voice=el("div","voiced",mine&&runCard(D.id),lack>0&&!(mine&&busy)&&el("p","s",speak.has?`声がまだの文が${lack}個あります(全部で${f.clips.length}文)。`:"声はまだ入っていません。今は曲と効果音だけが鳴ります。"),mine&&!busy&&lack>0?btn("もう一度、声を入れる","btn2",makeVoice):ask);
+  put(topBar("プレビュー",mask(D.title)),el("div","player",canvas,strip,el("div","ctl",pb,mute,time)),voice,
+    chips([[6,"広く"],[16,"ふつう"],[40,"細かく"]],px,v=>{pause();flowZoom=v;again()}),board,el("p","s",`帯を左右に動かすと、その時間の画面が出ます。${lack?"声がまだの所の秒数は、目安です。":""}`),info);
   done();to(t);
 };
 views.shape=()=>{
@@ -3802,7 +3857,7 @@ views.data=async()=>{
   const v=await videos();if(now!==screen)return;wait.remove();
   const bar=el("progress");bar.max=ROOM;bar.value=v.used;
   put(el("div","card",el("div","hd",el("b","","動画の一時置き場"),el("b",v.used>ROOM*0.7?"warn":"",`${Math.round(v.used)} / ${ROOM}MB`)),bar,el("p","s","上限は無料プランの目安です。動画は受け渡し用なので、期限が来ると自動で消えます。"+(hasDrive()?"":"残したい動画は、スマホやGoogleドライブに保存してください。"))));
-  if(hasDrive())put(loadRun()?.wf==="drive"&&runCard(""),el("div","card",el("b","","Googleドライブ"),el("p","s","鍵を登録すると、動画ができるたびに、ドライブの「Movie Studio」に自動で入ります。試し動画は入りません。ドライブの動画は、自動では消えません。"),btn("ドライブの接続を確かめる","btn2",async()=>{await checkDrive();show();say("確かめています。1分ほどで結果が出ます。")})));
+  if(hasDrive())put(loadRun()?.wf==="drive"&&runCard(""),el("div","card",el("b","","Googleドライブ"),el("p","s","鍵を登録すると、動画ができるたびに、ドライブの「Movie Studio」に自動で入ります。ドライブの動画は、自動では消えません。"),btn("ドライブの接続を確かめる","btn2",async()=>{await checkDrive();show();say("確かめています。1分ほどで結果が出ます。")})));
   const sum=p=>mb([...sizes].filter(([k])=>k.startsWith(p)).reduce((n,x)=>n+x[1],0)),free=lib.rows.filter(r=>onDisk(r)&&!usedCount(r)).length;
   put(el("div","card",el("div","hd",el("b","","台本と素材"),el("b","",`${Math.round(sum("")*10)/10}MB`)),el("p","s",`1GBまでが目安です。素材${Math.round(sum("library/")*10)/10}MB・作品${Math.round(sum("projects/")*10)/10}MB。まだ使っていない素材は${free}件です。`)));
   if(!v.list.length){put(el("p","s","置いてある動画はありません。"));return}
@@ -3815,7 +3870,7 @@ views.data=async()=>{
   for(const x of v.list){
     const w=works.rows.find(r=>r.id===x.work),c=input("","checkbox");c.checked=picked.has(x.id);c.onchange=()=>{c.checked?picked.add(x.id):picked.delete(x.id);sure=false;draw()};
     const link=el("a","","開く");link.href=`https://github.com/${cfg.repo}/actions/runs/${x.run}`;link.target="_blank";link.rel="noopener";
-    put(el("div","card hd",el("label","check",c,el("span","",`${w?mask(w.title):x.work||"作品名は不明"}${x.name==="preview"?"(試し動画)":""}`,el("small","",`${x.size<1048576?"1MB未満":Math.round(mb(x.size))+"MB"}・作成 ${x.at.slice(5,10)}・期限 ${x.until.slice(5,10)}${inDrive.has(String(x.run))?"・ドライブに保存済み":""}`),x.why&&el("small","go",x.why))),link))}
+    put(el("div","card hd",el("label","check",c,el("span","",`${w?mask(w.title):x.work||"作品名は不明"}${x.name==="preview"?"(プレビューの声)":""}`,el("small","",`${x.size<1048576?"1MB未満":Math.round(mb(x.size))+"MB"}・作成 ${x.at.slice(5,10)}・期限 ${x.until.slice(5,10)}${inDrive.has(String(x.run))?"・ドライブに保存済み":""}`),x.why&&el("small","go",x.why))),link))}
   foot(kill);draw();
 };
 // ---- 画面: 音の素材をまとめて追加 ----
@@ -3951,7 +4006,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="975042192100";let checkedAt=0;
+const BUILD="128ba2f420c5";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();

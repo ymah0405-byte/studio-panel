@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({heardOf,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -267,13 +267,13 @@ test("進み具合: 分かる言葉と割合で出し、終わるまで100%に�
   assert.equal(f(mid,140+600).pct,52);assert.equal(Math.round(f(mid,140+600).left),610);assert.equal(f(mid,140+600).late,false);
   let last=0;for(let s=140;s<9000;s+=50){const p=f(mid,s).pct;assert.ok(p>=last&&p<=99);last=p}assert.equal(f(mid,9000).late,true);assert.ok(last<96);
   assert.ok(f([...voice,st("動画を作成",140,1300),st("台帳を保存",1300)],1303).pct>=99);
-  assert.ok(f(mid,140+40,{...run,trial:true}).pct>f(mid,140+40).pct);assert.equal(f([st("Set up job",0,5)],-30).pct,0); // 端末の時計が遅れていても負にしない
+  assert.ok(f(mid,140+40,{...run,voice:true}).pct>f(mid,140+40).pct);assert.equal(f([st("Set up job",0,5)],-30).pct,0); // 端末の時計が遅れていても負にしない
   const yt=f([st("Set up job",0,3),st("YouTubeへ非公開で入れる",60)],70,{...run,wf:"youtube"});assert.deepEqual(J([yt.part,yt.of,yt.label]),[3,4,"YouTubeに入れています"]);
   assert.equal(f([st("YouTubeの接続を確認",50)],51,{wf:"youtube",at:T}).of,2);
   assert.equal(X.rateOf({...run,steps:[st("動画を作成",0,960)]}),2);assert.equal(X.rateOf({...run,steps:[st("動画を作成",0)]}),0);
-  // 試し動画も最後まで作るので、目安は話の長さで決まる。前の声を使い回せて速かった時は、目安を変えない
-  assert.equal(X.rateOf({...run,trial:true,steps:[st("動画を作成",0,240)]}),0.5);assert.equal(X.rateOf({...run,trial:true,steps:[st("動画を作成",0,30)]}),0);
-  assert.ok(f([],0,{...run,trial:true,seconds:900}).left>f([],0,{...run,trial:true}).left);
+  // 声も最後まで作るので、目安は話の長さで決まる。前の声を使い回せて速かった時は、目安を変えない
+  assert.equal(X.rateOf({...run,voice:true,steps:[st("動画を作成",0,240)]}),0.5);assert.equal(X.rateOf({...run,voice:true,steps:[st("動画を作成",0,30)]}),0);
+  assert.ok(f([],0,{...run,voice:true,seconds:900}).left>f([],0,{...run,voice:true}).left);
   assert.equal(X.stepName(run,"ルール検査"),"「道具を準備しています」の途中(ルール検査)");assert.equal(X.stepName(run,"謎"),"謎");assert.equal(X.stepName(run,""),"不明");
 });
 test("台本を直す: 直した行、増えた行、同じ文の繰り返しでも、手で変えた所が正しい行へ移る",()=>{
@@ -424,7 +424,7 @@ test("掛け合いの間: 言いよどみは長く、短い返事は短く、[�
   assert.equal(f.clips.length,4);assert.deepEqual(J(gap),[0.7,0.05,1.2,0.3]);assert.ok(f.clips.every(c=>!/間/.test(c.text)));
 });
 test("画面で見る動画: 名前から種類・番号・時刻を読む",()=>{
-  assert.deepEqual(J(X.watchInfo([{name:"x.txt"},{name:"trial-9-100.mp4",sha:"a",size:5}])),{trial:true,run:"9",at:100000,sha:"a",size:5});
+  const put=[{name:"trial-7-90.mp4"},{name:"voice-8-95.mp4",sha:"v",size:4},{name:"full-9-100.mp4",sha:"a",size:5}];assert.deepEqual(J(X.watchInfo(put)),{run:"9",at:100000,sha:"a",size:5});assert.equal(X.watchInfo(put,"voice").sha,"v");assert.equal(X.watchInfo(put.slice(0,1)),null);
   assert.equal(X.watchInfo([{name:"full-9.mp4"}]),null);assert.equal(X.watchInfo({message:"x"}),null);
 });
 test("掛け合いの背景: たまに変え、一瞬だけ戻らない。OPは横長だけ",()=>{
@@ -750,4 +750,17 @@ test("怪談の朗読: BGMが恐怖になる所だけ画像を替え、終わっ
   const one=of([img("IMG001","廊下")]);assert.ok(one.plan.scenes.every(s=>s.image.value==="IMG001"));assert.deepEqual(J(one.generic),[one.scenes.find(s=>s.line===9).name]);
   const gap=X.fillPlan({plan:one.plan,text,rows:[img("IMG001","廊下")],genre:"horror"});assert.deepEqual(J(gap.gaps.images.map(x=>x.line)),[9]);
   const later=X.fillPlan({plan:one.plan,text,rows:[img("IMG001","廊下"),img("IMG002","廊下;怖い")],genre:"horror"});assert.equal(later.gaps.images.length,0);assert.equal(later.plan.scenes.find(s=>s.line===9).image.value,"IMG002");assert.equal(later.filled,1);
+});
+test("プレビューの声: 文・声・速さ・読み方が同じ文だけに当て、変わった文は入れ直しにする",()=>{
+  const made={readings:{"社":"ヤシロ"},clips:[{text:"夜だった。",role:"語り(男)",voice:"甲",rate:.9,at:1,sec:2},{text:"はい。",role:"男のセリフ",voice:"乙",rate:.9,at:4,sec:1},{text:"はい。",role:"男のセリフ",voice:"乙",rate:.9,at:6,sec:1},{text:"社へ行く。",role:"語り(男)",voice:"甲",rate:.9,at:8,sec:2}]};
+  const plan={form:"narration",narrator:{value:"男"}},c=(text,voice="語り")=>({text,voice}),cast={"語り(男)":{voice:"甲"},"男のセリフ":{voice:"乙"}},f=(list,more={})=>J(X.heardOf(made,list,plan,{voiceOf:n=>cast[n],rate:.9,readings:[{word:"社",reading:"やしろ"}],...more})).map(x=>x&&x.a);
+  assert.deepEqual(f([c("夜だった。"),c("はい。","男"),c("はい。","男"),c("社へ行く。")]),[1,4,6,8]);
+  assert.deepEqual(f([c("夜でした。"),c("はい。"),c("夜だった。")]),[null,null,1]);
+  assert.deepEqual(f([c("夜だった。"),c("社へ行く。")],{readings:[{word:"社",reading:"しゃ"}]}),[1,null]);
+  assert.deepEqual(f([c("夜だった。")],{rate:1}),[null]);assert.deepEqual(f([c("夜だった。")],{voiceOf:()=>({voice:"丙"})}),[null]);assert.deepEqual(J(X.heardOf(null,[c("夜だった。")],plan)),[null]);
+});
+test("プレビューの曲: わざと無音の間は鳴らず、山場へ向けて大きくなり、曲は重ねて替わる",()=>{
+  const m=[{id:"A",mood:"calm",start:0,end:100},{id:"",mood:"hush",start:100,end:110},{id:"B",mood:"uneasy",start:110,end:300},{id:"",mood:"hush",start:300,end:310},{id:"C",mood:"fear",start:310,end:400},{id:"A",mood:"after",start:400,end:500}],at=(k,t)=>X.songLevel(m,k,t,500);
+  for(const t of [100,105,109.9])assert.equal(Math.max(...m.map((_,k)=>at(k,t))),0);
+  assert.ok(at(0,50)<at(2,200)&&at(2,200)<at(2,290)&&at(2,290)<=at(4,350));assert.ok(at(5,450)<at(4,350));assert.ok(at(4,401)>0&&at(5,401)>0);assert.ok(at(5,499.9)<.1);
 });
