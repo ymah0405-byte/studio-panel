@@ -280,7 +280,7 @@ function withTone(text,{rate,pitch,into}){
 }
 // VOICEVOXの、キャラクターごとの話し方(標準のほか)
 const VOICE_STYLES={"暁記ミタマ":["怒り","哀しみ","ささやき"],"離途":["シリアス"],"あんこもん":["ささやき","つよつよ","よわよわ","けだるげ"],"中部つるぎ":["ヒソヒソ","怒り","おどおど","絶望と敗北"],"四国めたん":["ささやき","ヒソヒソ","ツンツン","あまあま","セクシー"],"ずんだもん":["ささやき","ヒソヒソ","ヘロヘロ","なみだめ","ツンツン","あまあま","セクシー"],"波音リツ":["クイーン"],"玄野武宏":["悲しみ","ツンギレ","喜び"],"白上虎太郎":["びくびく","おこ","わーい","びえーん"],"青山龍星":["しっとり","囁き","かなしみ","不機嫌","熱血","喜び"],"九州そら":["ささやき","ツンツン","あまあま","セクシー"]};
-const VOICES=["冥鳴ひまり","離途","暁記ミタマ","東北ずん子","東北きりたん","あんこもん","黒沢冴白","中部つるぎ","里石ユカ","四国めたん","ずんだもん","春日部つむぎ","雨晴はう","波音リツ","玄野武宏","白上虎太郎","青山龍星","九州そら","剣崎雌雄"];
+const VOICES=["冥鳴ひまり","離途","暁記ミタマ","東北ずん子","東北きりたん","あんこもん","黒沢冴白","中部つるぎ","四国めたん","ずんだもん","春日部つむぎ","雨晴はう","波音リツ","玄野武宏","白上虎太郎","青山龍星","九州そら","剣崎雌雄"];
 const NICK={めたん:"四国めたん",つむぎ:"春日部つむぎ",はう:"雨晴はう",リツ:"波音リツ",龍星:"青山龍星",ひまり:"冥鳴ひまり",そら:"九州そら"};
 function newSpeaker(name,taken){
   const own=VOICES.find(v=>v===name||v===NICK[name]),free=["玄野武宏","青山龍星","春日部つむぎ","九州そら","白上虎太郎"].filter(v=>!taken.some(x=>x.voice===v));
@@ -4044,7 +4044,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="ed2be8ea32de",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="cc2707d0168e",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
