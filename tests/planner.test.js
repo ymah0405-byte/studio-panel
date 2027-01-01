@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({checkPrompt,oddTalk,SENSE,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({plainRoles,toldPast,oddNames,notesOf,checkPrompt,oddTalk,SENSE,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -678,4 +678,14 @@ test("不自然な会話と、考えすぎ: 食い違うセリフと夫婦の呼
   const f=t=>{const r=X.decide({text:"棚の奥から音がした。\n"+t.repeat(12)+"今も、よく分からない。",genre:"horror"});return X.fearOf(r.a,r.flat).cools};
   const bad=f("私は、廊下で足音を聞いた。\n私は、誰かが来たのだと思った。\n"),good=f("廊下で足音を聞いた。\n戸の前で、それは止まった。\n");
   for(const k of ["deny","subj"]){assert.ok(bad.find(x=>x.key===k).weak,k);assert.equal(good.find(x=>x.key===k).rate,1)}
+});
+test("セリフの名前を声の印に直し、題名の印を外す。掛け合いの台本は触らない",()=>{
+  const t=X.plainNames("【題名】裏口の傘\n語り手: 男\n夜だった。\n女将：「いらっしゃい」\n俺：「一人です」\n叔父さん：「早いな」\n運転手：「どうも」\n時刻：夜中");
+  assert.match(t,/^【裏口の傘】\n# 語り手: 男\n/);for(const w of ["女：「いらっしゃい」","語り：「一人です」","男：「早いな」","運転手：「どうも」","時刻：夜中"])assert.ok(t.includes(w),w);
+  assert.deepEqual(J(X.oddNames(t)),["運転手"]);assert.equal(X.plainRoles("母：「おはよう」\n父：「おう」"),"母：「おはよう」\n父：「おう」");
+  const r=X.decide({text:t,genre:"horror"}),v=Object.values(r.plan.voices).map(x=>x.value);assert.deepEqual(J(v),["女","語り","男"]);
+});
+test("昔の事情の説明を見つけ、人の指摘は理由と組にする",()=>{
+  assert.equal(X.toldPast("男：「昔、ここに住んでいた人がいてね」\n男：「もう亡くなったけど」\n女：「昔から静かな所よ」\n昔、祖母が住んでいた。").length,2);
+  assert.deepEqual(J(X.notesOf("傘を返す所\n→自分の傘だろ\n\n笑う理由は？")),["傘を返す所 →自分の傘だろ","笑う理由は？"]);
 });

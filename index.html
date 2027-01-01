@@ -120,7 +120,7 @@ function plainStages(text){
 }
 // 「【タイトル候補】」の下に並んだ案。1つ目を題名にし、残りは読まないメモの行にする
 function plainTitles(text){
-  return text.replace(/^[#\s]*【?(?:タイトル|題名)(?:候補|案)】?[ \t]*\n((?:\s*(?:[・\-*]|[0-9０-９]+[.．、)）])[ \t]*\S.*(?:\n|$))+)/m,(m,l)=>{const n=l.split("\n").map(x=>x.trim()).filter(Boolean),t=n[0].replace(/^(?:[・\-*]|[0-9０-９]+[.．、)）])\s*/,"");return`タイトル: ${t}\n\n${n.length>1?"メモ／題名の案／"+n.slice(1).map(x=>x.replace(/^(?:[・\-*]|[0-9０-９]+[.．、)）])\s*/,"")).join("／")+"／\n\n":""}`});
+  return text.replace(/^[ \t]*【(?:題名|タイトル)】[ \t]*【?([^\n】]{2,60})】?[ \t]*$/m,"【$1】").replace(/^[#\s]*【?(?:タイトル|題名)(?:候補|案)】?[ \t]*\n((?:\s*(?:[・\-*]|[0-9０-９]+[.．、)）])[ \t]*\S.*(?:\n|$))+)/m,(m,l)=>{const n=l.split("\n").map(x=>x.trim()).filter(Boolean),t=n[0].replace(/^(?:[・\-*]|[0-9０-９]+[.．、)）])\s*/,"");return`タイトル: ${t}\n\n${n.length>1?"メモ／題名の案／"+n.slice(1).map(x=>x.replace(/^(?:[・\-*]|[0-9０-９]+[.．、)）])\s*/,"")).join("／")+"／\n\n":""}`});
 }
 // AIの画面からコピーすると、行の頭の「#」が消える。「語り手: 男」と、見出しだけの行に付け直す
 const BARE_TELLER=/^\s*語り手?\s*[：:]\s*(男|女)(?:性)?\s*$/,ENDED=/[。！？!?」』…]\s*$/;
@@ -133,8 +133,14 @@ function plainHeads(text){
   if(bare.size<3||bare.size>12||body.filter(x=>ENDED.test(x[0])).length<Math.max(20,body.length*0.85))return lines.join("\n");
   return lines.map((l,i)=>bare.has(i)?`## ${l.trim()}`:l).join("\n");
 }
+// 語りの台本で、「女将：「…」」「俺：「…」」を声の印に直す。直さないと、名前まで語りの声で読んでしまう
+function plainRoles(text){
+  if(!/^#\s*語り手?\s*[：:]/m.test(text))return text;
+  const she=new RegExp(`^(?:${WOMAN}|お?姉|若い女)(?:さん|の子|の人)?$`),he=new RegExp(`^(?:${MAN}|お?兄|若い男)(?:さん|の子|の人)?$`);
+  return text.split("\n").map(l=>{const m=l.match(/^\s*([^\s：:「」。、#]{1,10})\s*[：:]\s*(「.*)$/);if(!m||markOf(l))return l;const r=/^(?:私|俺|僕|自分|あたし|わたし)$/.test(m[1])?"語り":she.test(m[1])?"女":he.test(m[1])?"男":"";return r?`${r}：${m[2]}`:l}).join("\n");
+}
 function plainNames(text){
-  text=plainHeads(plainStages(plainQuotes(plainTitles(text))));const lines=text.split("\n"),n=new Map();for(const l of lines){const m=l.match(NAME_BOX);if(m)n.set(m[1],(n.get(m[1])||0)+1)}
+  text=plainRoles(plainHeads(plainStages(plainQuotes(plainTitles(text)))));const lines=text.split("\n"),n=new Map();for(const l of lines){const m=l.match(NAME_BOX);if(m)n.set(m[1],(n.get(m[1])||0)+1)}
   const who=new Set([...n].filter(x=>x[1]>=2).map(x=>x[0]));if(who.size<2)return text;
   return lines.map(l=>{const m=l.match(NAME_BOX);return m&&who.has(m[1])?`${m[1]}：${l.slice(m[0].length)}`:l}).join("\n");
 }
@@ -917,7 +923,7 @@ const sceneSize=m=>{const n=m<8?4:5;return`場面は${n}つだけにし、1場�
 // 作った台本を、同じチャットで見直してもらう。1本目の返事は、設計の言葉の書き写しや不自然な会話が残りやすい
 function checkPrompt(x,minutes=10){
   const m=`${x.no}本目`;
-  return["今書いた台本を、初めて聞く人のつもりで読み直し、次の所を全部直してください。","",...bullets([...SENSE,...(x.lot?.着地?[`次の2つと同じ意味の文が台本にあれば、消す。語り手にも、ほかの人にも言わせない: 「${x.lot.前提}」「${x.lot.業}」`]:[]),"話の中で、誰かが事情を全部説明している所を、うっかり漏らした一言だけに縮める",`話の筋は変えない。短くしない。読み上げて${taleSize(minutes)}にする`,`返事は、直した台本の全文だけにする。どこを直したかは書かない。始まりの行に「【${m}ここから】」、終わりの行に「【${m}ここまで】」と書き、題名、「# 語り手」、「## 場面の名前」の行も残す`])].join("\n");
+  return["今書いた台本を、初めて聞く人のつもりで読み直し、次の所を全部直してください。","",...bullets([...SENSE,...(x.lot?.着地?[`次の2つと同じ意味の文が台本にあれば、消す。語り手にも、ほかの人にも言わせない: 「${x.lot.前提}」「${x.lot.業}」`]:[]),"通りすがりの人や知り合いが「昔ここにいた人が…」と事情を話して、正体が分かる所を消す。語り手が見た物か、関わった本人がうっかり漏らした一言だけで気づかせる","一番最後の事実を書いたら、そこで終える。後ろに、意味の説明、自分への問いかけ、今の暮らしを足さない",`話の筋は変えない。短くしない。読み上げて${taleSize(minutes)}にする`,`返事は、直した台本の全文だけにする。どこを直したかは書かない。始まりの行に「【${m}ここから】」、終わりの行に「【${m}ここまで】」と書き、題名、「# 語り手」、「## 場面の名前」の行も残す`])].join("\n");
 }
 const batchEnd=n=>[`1本ごとに、始まりの行に「【${n}本目ここから】」、終わりの行に「【${n}本目ここまで】」と書く(数字は、下の番号に合わせる)`,"短くまとめない。途中を省かない。長くて1回で返せない時は、書けた所で止めてよい。「続き」と送られたら、止まった台本の【◯本目ここから】の行から、その1本を初めから書き直して続ける","返事は、台本だけにする。前置き、感想、解説は書かない"];
 const BATCH_FORM=["【◯本目ここから】の次の行に「【題名】」の形で題名を1行。題名で、先の展開を明かさない","その次の行に「# 語り手: 男」か「# 語り手: 女」と書く","場面が変わる所に「## 場面の名前」の行を入れる。先の展開が分かる名前にしない。「最初の違和感」「ピーク」「その後」のような、話の役目の名前も付けない"];
@@ -963,7 +969,7 @@ function splitBatch(text){
   keep(false);return[...out.values()].sort((a,b)=>a.no-b.no);
 }
 // 聞く人が「そんな事、気にするか？」「何を言っているんだ」と冷める所。作る時は前の3つ、見直す時は全部を頼む
-const SENSE=["語り手が気にするのは、普通の人が本当に気になる事だけにする。物の数が1つ違う、少しずれた、戸が開いていたなど、よくある理由で済む事を、おかしな事として書かない","おかしな事の後に「気のせいだと思った」「誰かがしたのだと思った」と考えを書かない。全体で1回まで。見た事を書いたら、そのまま次へ進む","会話は、その人の立場と、相手との間柄に合う呼び方と言い方にする。夫が自分の妻を「おばさん」と呼ぶような事を書かない。1つのセリフの中で、食い違う事を言わない(悪い例: 「昨日も会ったのに、何年ぶりかねえ」)。普段の口で言う、短い言葉にする","笑う、黙る、目をそらすなどの様子は、その場に合う物だけにする。心配する所で笑わせない","人と人の間柄、誰が何を知っているか、物が誰から誰へ渡ったかを、話の中で食い違わせない","主語と動きが合わない文、1回聞いて意味が分からない文を直す。「私は、」「俺は、」で始まる文を続けない。省いて通じる主語は省く"];
+const SENSE=["語り手が気にするのは、普通の人が本当に気になる事だけにする。物の数が1つ違う、少しずれた、戸が開いていたなど、よくある理由で済む事を、おかしな事として書かない","おかしな事の後に「気のせいだと思った」「誰かがしたのだと思った」と考えを書かない。全体で1回まで。見た事を書いたら、そのまま次へ進む","会話は、その人の立場と、相手との間柄に合う呼び方と言い方にする。夫が自分の妻を「おばさん」と呼ぶような事を書かない。1つのセリフの中で、食い違う事を言わない(悪い例: 「昨日も会ったのに、何年ぶりかねえ」)。普段の口で言う、短い言葉にする","笑う、黙る、目をそらすなどの様子は、その場に合う物だけにする。心配する所で笑わせない","場面ごとに、いつ、誰がどこにいて、何を知っていて、何を持っていたかを順に追い、食い違いを全部直す。間違えやすい所: 初めて来たのか何度目か、誰の持ち物か、先に見た事を後で「見ていない」と言っていないか","最後に明かす事が、初めの場面と本当に合うか確かめる。合わなければ、初めの場面の方を直す","主語と動きが合わない文、1回聞いて意味が分からない文を直す。「私は、」「俺は、」で始まる文を続けない。省いて通じる主語は省く"];
 // 見分けられる分だけの、会話の不自然さ。直す事の一覧を返す
 function oddTalk(text){
   const out=[],l=text.split("\n").map(t=>t.trim()).filter(Boolean),cut=t=>t.slice(0,60);
@@ -973,6 +979,13 @@ function oddTalk(text){
     if(by&&new RegExp(by[1][1]==="父"?"(?:伯母|叔母|おば)さん":"(?:伯父|叔父|おじ)さん").test(t))out.push(`「${cut(t)}」は、夫婦の呼び方になっていない`)});
   return out;
 }
+// 誰かが「昔ここにいた人が…」と話して、怪異の正体を説明する所
+const TOLD_PAST=/「[^」]*(?:昔|以前|何年も前|住み込み)[^」]*(?:いた(?:ら|ん|の|人|け)|住んで|働いて)[^」]*」|「[^」]*(?:亡くなっ|閉じ込められ|倒れたと)[^」]*」/;
+const toldPast=text=>text.split("\n").filter(l=>TOLD_PAST.test(l)).map(l=>l.trim());
+// 声の印になっていない名前の付いたセリフ
+const oddNames=text=>/^#\s*語り手/m.test(text)?[...new Set(text.split("\n").map(l=>!markOf(l)&&l.match(/^\s*([^\s：:「」。、#]{1,10})\s*[：:]\s*「/)?.[1]).filter(Boolean))]:[];
+// 人が書いた「ここが変」を、指摘ごとにまとめる。「→」で始まる行は、前の行への理由
+const notesOf=t=>t.split("\n").map(l=>l.replace(/[\u200b-\u200d\ufeff]/g,"").trim()).filter(Boolean).reduce((o,l)=>{if(/^(?:→|⇒|->)/.test(l)&&o.length)o[o.length-1]+=` ${l}`;else o.push(l);return o},[]);
 const NO_STOCK=["語り手の歳や仕事の紹介は、長くても2文まで。家族や暮らしぶりの紹介を並べない","「おかしいのは語り手の方だった」「夢だった」「語り手はもう亡くなっていた」という明かし方をしない","語り手が「すべて繋がった」「ようやく気づいた」のように意味をまとめない。見た事、聞いた事、した事だけを書き、意味は聞く人に任せる","「少しだけ」「不思議な」「奇妙な」のような、雰囲気だけの言葉をくり返さない。うろ覚えの所はあってよいが、話の筋に関わる事は、最後まで食い違わせない","「導入、日常、怪異、種明かし、まとめ」の順にしない。長い種明かしの場面、教訓、感想のまとめを作らない","霊や怪異に、事情を話させない。助かる方法が、都合よく見つからないようにする。人がした事を明かす時は1回だけ、3文までにし、何人もの人や資料に順番に説明させない"];
 // お題と語り手から、怪談の台本を作ってもらう。お題が短い時は、出来事から考えてもらう
 const shortTheme=t=>t.trim().length<200;
@@ -2347,6 +2360,8 @@ function judge(x){
   const leaks=leaksOf(x.text,x.lot);if(leaks.length){why.push("設計の言葉が、そのまま出ています");todo.push(...leaks.slice(0,4).map(l=>`「${l[1].slice(0,60)}」は、設計の文の書き写し。消して、行動や物で見せる`))}
   // 前の番号の台本や、今までの作品と似すぎていれば通さない
   const twin=B.items.find(y=>y.no<x.no&&y.done&&alike(y.text||"",x.text)>=ALIKE)||tales.list.find(y=>y.id!==x.id&&alike(y.text,x.text)>=ALIKE);
+  const past=toldPast(x.text);if(past.length>1){why.push("昔の事情を、人に説明させています");todo.push(`次のセリフで怪異の正体を説明している。消して、語り手が見た物か、関わった本人がうっかり漏らした一言だけで気づかせる: ${past.slice(0,3).map(l=>l.slice(0,50)).join(" / ")}`)}
+  const odd=oddNames(x.text);if(odd.length){why.push(`セリフの印が読み取れません(${odd.slice(0,3).join("、")})`);todo.push(`セリフの頭の「${odd.slice(0,3).join("」「")}」を、「男」か「女」に変える`)}
   const talk=oddTalk(x.text);if(talk.length){why.push("会話が不自然です");todo.push(...talk.slice(0,4))}
   if(twin){const n=twin.no?`${twin.no}本目`:`「${mask(twin.title)}」`;why.push(`${n}と似すぎています`);todo.push(`ほかの台本と文や出来事が似ている。書き出し、出来事、言い回しを、次の設計に合わせて別の物に変える(${lotTheme(x.lot)}。${x.lot.終わり方})`)}
   return{state:why.length?"weak":"ok",why,todo,twin:!!twin,score:r.fear?.score,rate:r.fear?.rate,seconds:r.seconds,title:r.plan.post_title.value};
@@ -2367,7 +2382,7 @@ views.batch=()=>{
     foot(btn("設計を引く","btn",()=>drawB()));return}
   const seen=B.items.map(x=>({x,j:x.id?{state:"saved",why:[],todo:[]}:judge(x)})),by=s=>seen.filter(y=>y.j.state===s),good=by("ok"),lack=[...by("none"),...by("cut")],weak=by("weak"),started=B.items.some(x=>x.text);
   // 次に貼る指示文: 足りない台本があれば先にそれ、無ければ基準に届かない台本の直し
-  const turn=seen.find(y=>["none","cut"].includes(y.j.state))||weak[0],next=!turn?"":turn.j.state==="weak"?batchFix([{...turn.x,todo:turn.j.todo}],B.minutes):batchPrompt([turn.x],B.minutes),many=B.items.length>1,check=turn&&turn.j.state!=="weak"?checkPrompt(turn.x,B.minutes):"",ask=el("pre","pre",next),again=el("pre","pre",check),out=el("textarea","tall");
+  const turn=seen.find(y=>["none","cut"].includes(y.j.state))||seen.find(y=>y.x.note&&y.x.text&&!y.x.id)||weak[0],noted=notesOf(turn?.x.text&&turn.x.note||""),fixing=!!turn&&(turn.j.state==="weak"||turn.j.state==="ok"),next=!turn?"":fixing?batchFix([{...turn.x,todo:[...noted.map(t=>`人が読んで、変だと思った所。必ず直す: ${t}`),...turn.j.todo]}],B.minutes):batchPrompt([turn.x],B.minutes),many=B.items.length>1,check=turn&&!fixing?checkPrompt(turn.x,B.minutes):"",ask=el("pre","pre",next),again=el("pre","pre",check),out=el("textarea","tall");
   out.value=B.reply||"";out.placeholder="Geminiの返事を、ここに貼り付け";out.oninput=()=>{B.reply=out.value;keepB()};
   const PILL={ok:["合格","go"],weak:["直す","warn"],cut:["途中","warn"],none:["まだ","au"],saved:["保存済み","go"]};
   const at=screen;if(tales.head!==head)pastTales().then(()=>{if(at===screen&&started&&!out.value)show()}).catch(()=>0);
@@ -2376,23 +2391,26 @@ views.batch=()=>{
   // 古い設計の台本や、何度直しても届かない台本を、直し続けさせない
   if(stale)put(el("h2","","古い設計の台本です"),el("p","s","直しても、同じ話のままです。新しい設計で作り直してください。"),renew());
   else if(tired)put(el("p","al","! 2回直しても届かない台本があります。新しく作る方が早いです。"),renew());
-  if(next&&!stale)put(el("h2","","1. Geminiに貼る"),el("p","s",turn.j.state==="weak"?`基準に届かない${many?` ${turn.x.no}本目`:"台本"}を直してもらう指示文です。直す所も入っています。`:`Geminiの新しいチャットに貼ります。${many?`${turn.x.no}本目: `:"今回の話: "}${lotTheme(turn.x.lot)}`),btn("指示文をコピー","btn2",()=>copy(next,ask)),el("details","card",el("summary","","指示文を見る"),ask),check&&el("h2","","2. 続けて、見直しを貼る"),check&&el("p","s","台本が返ってきたら、同じチャットに貼ります。会話や考え方の不自然な所を、Geminiに自分で直させます。"),check&&btn("見直しの文をコピー","btn2",()=>copy(check,again)),check&&el("details","card",el("summary","","見直しの文を見る"),again),
+  if(next&&!stale)put(el("h2","","1. Geminiに貼る"),el("p","s",noted.length?`あなたの指摘${noted.length}つを入れた、直しの指示文です。`:fixing?`基準に届かない${many?` ${turn.x.no}本目`:"台本"}を直してもらう指示文です。直す所も入っています。`:`Geminiの新しいチャットに貼ります。${many?`${turn.x.no}本目: `:"今回の話: "}${lotTheme(turn.x.lot)}`),btn("指示文をコピー","btn2",()=>copy(next,ask)),el("details","card",el("summary","","指示文を見る"),ask),check&&el("h2","","2. 続けて、見直しを貼る"),check&&el("p","s","台本が返ってきたら、同じチャットに貼ります。会話や考え方の不自然な所を、Geminiに自分で直させます。"),check&&btn("見直しの文をコピー","btn2",()=>copy(check,again)),check&&el("details","card",el("summary","","見直しの文を見る"),again),
     el("h2","",`${check?3:2}. ${check?"見直した台本":"返事"}を貼り戻す`),out,btn("返事を読み込む","btn2",()=>{
       if(!out.value.trim())throw new Error("Geminiの返事を貼り付けてください。");
       if(/^(?:怪談の朗読動画の台本を、|次の怪談の台本[0-9]+本を|今書いた台本を、初めて)/.test(out.value.trim()))throw new Error("指示文が貼られています。Geminiの返事を貼り付けてください。");
       let got=splitBatch(out.value).filter(g=>B.items.some(x=>x.no===g.no&&!x.id));const rest=B.items.filter(x=>!x.id);
       // 1本だけの時は、始まりと終わりの行が無くても、番号が違っても受け取る
-      if(!got.length&&rest.length===1&&out.value.trim().length>800){const l=splitBatch(out.value);got=[{no:rest[0].no,text:l[0]?.text||out.value.trim(),done:l[0]?l[0].done:true}]}
+      if(!got.length&&rest.length===1&&out.value.trim().length>800){const l=splitBatch(out.value);got=[{no:rest[0].no,text:l[0]?.text||plainNames(cleanReply(out.value)),done:l[0]?l[0].done:true}]}
       if(!got.length)throw new Error("「【1本目ここから】」の行が見つかりません。Geminiの返事を、全部貼り付けてください。");
       let kept=0;for(const g of got){const x=B.items.find(y=>y.no===g.no),was=judge(x),now=judge({...x,...g});
         // 直した返事の方が悪ければ、前の台本を残す
-        if(x.text&&x.done&&(!g.done||was.state==="ok"&&now.state!=="ok"||was.state===now.state&&!(was.twin&&!now.twin)&&(now.score??0)<(was.score??0))){kept++;continue}
-        if(x.text&&x.done&&x.text!==g.text)x.fix=(x.fix||0)+1;Object.assign(x,{text:g.text,done:g.done})}
+        if(x.text&&x.done&&(!g.done||!x.note&&(was.state==="ok"&&now.state!=="ok"||was.state===now.state&&!(was.twin&&!now.twin)&&(now.score??0)<(was.score??0)))){kept++;continue}
+        if(x.text&&x.done&&x.text!==g.text)x.fix=(x.fix||0)+1;Object.assign(x,{text:g.text,done:g.done});delete x.note}
       B.reply="";keepB();show();say(`${got.length}本を読み込みました。${kept?`${kept}本は、前の台本の方が良いので残しました。`:""}`)}));
   // 不合格や途中の台本も、そのまま人に見せられるようにする
   const every=()=>B.items.filter(x=>x.text).map(x=>`【${x.no}本目ここから】\n${x.text.trim()}\n【${x.no}本目ここまで】`).join("\n\n"),all=btn("","cp",()=>copy(every(),all,"台本を全部コピーしました。"));all.append(icon("copy"));all.setAttribute("aria-label","台本を全部コピー");all.title="台本を全部コピー";
   put(el("div","hd",el("h2","","結果"),started&&all),seen.map(({x,j})=>{const w=x.id&&works.rows.find(r=>r.id===x.id),d=el("details","card",el("summary","",`${x.no}本目 `,el("em","pill "+PILL[j.state][1],PILL[j.state][0]),j.score!==undefined?` ${j.score}点・${minutes(j.seconds)}`:"",el("small","",mask(w?.title||j.title||lotTheme(x.lot))),j.why.length>0&&x.text&&el("p","al","! "+j.why.join("、"))),el("p","s",`${x.lot.kind}・${lotTheme(x.lot)}・${x.p.who}`));
-    if(x.text)d.append(el("pre","pre",mask(x.text)));if(j.state==="weak")d.append(btn("1本だけ、自分で磨く ›","link",()=>startPolish(x.text)));if(w)d.append(btn("作品を開く ›","link",async()=>{await openWork(x.id);go("work")}));return d}));
+    if(x.text)d.append(el("pre","pre",mask(x.text)));
+    // 読んで変だと思った所は、合格していても、そのままGeminiへの直しに入れる
+    if(x.text&&x.done&&!x.id&&!stale){const n=el("textarea","mini");n.rows=4;n.value=x.note||"";n.placeholder="例:\n女将が電話に出る所\n→さっき出かけたはず";d.append(field("つまらない所、変な所(思ったまま書いてください)",n),btn("この指摘で、直しの指示文を作る","btn2",()=>{if(!n.value.trim())throw new Error("つまらない所や、変な所を書いてください。");x.note=n.value.trim();keepB();show();scrollTo(0,0);say("指摘を入れました。指示文をコピーして、Geminiに貼ってください。")}))}
+    if(j.state==="weak")d.append(btn("1本だけ、自分で磨く ›","link",()=>startPolish(x.text)));if(w)d.append(btn("作品を開く ›","link",async()=>{await openWork(x.id);go("work")}));return d}));
   if(good.length)foot(btn(`合格した${good.length}本を作品にする`,"btn",async()=>{
     await refresh();await loadTables();const old=await oldWorks(),l=[];
     for(const {x} of (await pastTales(),good.filter(y=>judge(y.x).state==="ok"))){const same=old.find(o=>o.s.join("")===spoken(x.text).join(""));if(same){x.id=same.id;continue}D=draft(x.text,{genre:"horror",genreBy:"manual",memo:batchMemo(x)});redo();l.push([x,D])}
@@ -3669,7 +3687,7 @@ views.alias=()=>{
     await commit("タグの言い換えを変更",async()=>({"library/tag_alias.csv":csvLine(["from","to"])+pairs.map(csvLine).join("")}));alias=Object.fromEntries(pairs);history.back();say("保存しました。")}));
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
-const BUILD="27fb9cf0dd62";let checkedAt=0;
+const BUILD="dfc259b094f4";let checkedAt=0;
 async function checkNew(home=location){
   const who=home.hostname.match(/^([\w-]+)\.github\.io$/)?.[1],repo=home.pathname.split("/")[1];
   if(!who||!repo||$("fresh")||Date.now()-checkedAt<300000)return;checkedAt=Date.now();
