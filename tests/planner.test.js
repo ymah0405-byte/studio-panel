@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({songFor,kindOf,trendOf,mixNotes,fearFlow,reviewGroup,reviewPrompt,readReview,riskyReads,inspectLines,tellGap,avantIdeas,redLines,RED_MAX,finalTale,finishTale,reviewSteps,mapTips,pastLine,ownTalk,noteSpots,AVANT,avantSpans,titleRows,titleBoom,mapAuto,mapPrompt,readMap,mapSheet,placePics,askWords,endingOf,creditPages,pageSec,heardOf,withTone,toneOf,toneName,VOICE_TONES,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({songOffset,fxOf,placeOf,pickImage,tagCounts,stageOf,hookLine,songFor,kindOf,trendOf,mixNotes,fearFlow,reviewGroup,reviewPrompt,readReview,riskyReads,inspectLines,tellGap,avantIdeas,redLines,RED_MAX,finalTale,finishTale,reviewSteps,mapTips,pastLine,ownTalk,noteSpots,AVANT,avantSpans,titleRows,titleBoom,mapAuto,mapPrompt,readMap,mapSheet,placePics,askWords,endingOf,creditPages,pageSec,heardOf,withTone,toneOf,toneName,VOICE_TONES,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -37,12 +37,14 @@ test("画像: 言葉が合い使用の少ないものを選び、未記入・不
   const a={...ok,id:"A",tags:"旅館;怖い",used_in:"ep1;ep2"},b={...ok,id:"B",tags:"宿;怖い"};
   assert.equal(pick([a,b]),"B");
   assert.equal(pick([{...b,origin:""},{...b,id:"C",commercial:"no"},{...b,id:"D",tags:"旅館;楽しい"}]),undefined);
-  const r=X.decide({text,rows:[{...ok,id:"G",tags:"汎用;怖い"}]});assert.equal(r.plan.scenes[0].image.value,"G");assert.equal(r.generic.length,1);
+  const r=X.decide({text:"静かで暗い。",rows:[{...ok,id:"G",tags:"汎用;怖い"}]});assert.equal(r.plan.scenes[0].image.value,"G");assert.equal(r.generic.length,1);
+  // 場所が分かる場面は、汎用の画像で埋めない(本人の指定)
+  assert.equal(pick([{...ok,id:"G",tags:"汎用;怖い"}]),undefined);
 });
 test("画像: 「標準」も汎用と同じ。掛け合い用の背景は掛け合いで先に使い、怪談には使わない",()=>{
   const talk="めたん：おはよう。\nずんだもん：やあなのだ。\nめたん：今日は休みね。\nずんだもん：うれしいのだ。",scary="■ 旅館\n旅館の廊下は暗い。",run=(text,rows)=>X.decide({text,rows});
   const g={...ok,id:"G",tags:"標準"},t={...ok,id:"T",name:"立ち絵用背景",tags:"標準"};
-  assert.equal(run(scary,[g]).plan.scenes[0].image.value,"G");assert.equal(run(scary,[t]).plan.scenes[0].image,undefined);
+  assert.equal(run("静かで暗い。",[g]).plan.scenes[0].image.value,"G");assert.equal(run(scary,[g]).plan.scenes[0].image,undefined);assert.equal(run(scary,[t]).plan.scenes[0].image,undefined);
   assert.equal(run(scary,[{...t,name:"部屋",tags:"汎用;掛け合い用"}]).plan.scenes[0].image,undefined);
   const r=run(talk,[g,t]);assert.equal(r.plan.scenes[0].image.value,"T");assert.equal(r.generic.length,0);assert.equal(run(talk,[g]).generic.length,1);
 });
@@ -714,9 +716,9 @@ test("直した後に残った指摘: 写した文がそのままなら残し、
 test("空いている所にだけ素材を入れ、足りない物を挙げる",()=>{
   const img={...ok,type:"image",id:"IMG001",tags:"旅館;怖い",name:"旅館の部屋"},text="## 冒頭\n旅館に着いた。\nコンコンと、戸を叩く音が聞こえた。\n## 学校\n学校の廊下を歩いた。\n",base=X.decide({text,genre:"horror",rows:[]}).plan;
   const none=X.fillPlan({plan:base,text,rows:[],genre:"horror"});
-  assert.equal(none.filled,0);assert.equal(none.gaps.images.length,1);assert.equal(none.gaps.sounds.length,1);assert.ok(none.gaps.music.length>=1);
+  assert.equal(none.filled,0);assert.equal(none.gaps.images.length,2);assert.equal(none.gaps.sounds.length,1);assert.ok(none.gaps.music.length>=1);
   const got=X.fillPlan({plan:base,text,rows:[img],genre:"horror"});
-  assert.equal(got.plan.scenes[0].image.value,"IMG001");assert.equal(got.plan.scenes[1].image.value,"IMG001");assert.equal(got.filled,2);assert.equal(got.gaps.images.length,0);assert.equal(base.scenes[0].image,undefined,"元の設計書は変えない");
+  assert.equal(got.plan.scenes[0].image.value,"IMG001");assert.equal(got.plan.scenes[1].image,undefined,"別の場所は、旅館の画像で埋めない");assert.equal(got.filled,1);assert.equal(got.gaps.images.length,1);assert.equal(base.scenes[0].image,undefined,"元の設計書は変えない");
   const mine={...base,scenes:[{...base.scenes[0],image:{value:"IMG009",by:"manual"}},base.scenes[1]]};
   assert.equal(X.fillPlan({plan:mine,text,rows:[img,{...img,id:"IMG009",name:"別",tags:"海"}],genre:"horror"}).plan.scenes[0].image.value,"IMG009");
 });
@@ -911,4 +913,48 @@ test("エンディングの曲は、穏やかでも出だしに使わず、余�
   const row = { ...SONGS[0], ...end };
   assert.equal(X.songFor("calm", [row]), null);
   assert.equal(X.songFor("after", [row]).id, "E1");
+});
+
+test("アバンの締めは、台本の「# 引き」を使い、無ければ言葉に合わせて足す", () => {
+  assert.equal(X.hookLine(["# 引き: 奥に何かがいた。"], "隙間がある。"), "奥に何かがいた。");
+  assert.equal(X.hookLine(["箱を開けた。"], "箱の横に隙間があるのに気づいた。"), "隙間の先には、信じられないものがあった。");
+  assert.match(X.hookLine(["帰りました。", "戸が開きました。"], "戸が開きました。"), /いるはずのない誰かがいました。$/);
+  assert.equal(X.hookLine(["帰った。"], "帰った。"), "このあと、信じられないことが起きた。");
+  assert.ok(X.talePrompt({ theme: "古い井戸", p: {} }).includes("# 引き: "));
+});
+
+test("言葉から山場が分からない長い話も、曲を1つのままにしない", () => {
+  const text = "# 語り手: 男\n" + Array.from({ length: 160 }, (_, i) => `机の上の書類を順に並べて、番号を控えてから棚に戻した(${i}回目)。`).join("\n");
+  const a = X.analyze(text), flat = a.roles;
+  const moods = map => X.stageOf(a, flat, map).map(x => x.mood);
+  assert.ok(moods(null).includes("fear"));
+  const m = X.stageOf(a, flat, { fears: [{ line: 90, level: 5 }] }).find(x => x.mood === "fear");
+  assert.ok(m && Math.abs(m.line - 90) <= 3);
+});
+
+test("夏の話に、雪の写真は入れない", () => {
+  const rows = [{ ...SONGS[0], id: "I1", type: "image", tags: "電車;雪", name: "雪の電車", memo: "", file: "image/I1.jpg" }];
+  assert.ok(X.pickImage(rows, X.tagCounts("電車に乗った。電車の窓を見た。"), "horror", new Map()));
+  assert.equal(X.pickImage(rows, X.tagCounts("お盆に電車で帰った。電車の窓を見た。"), "horror", new Map()), null);
+});
+
+test("場所が分かる話は、合う画像が無ければ、別の画像で埋めない", () => {
+  const img = { ...SONGS[0], id: "I1", type: "image", tags: "駅;雪;朝", name: "雪の駅", memo: "", file: "image/I1.jpg" };
+  const plan = X.decide({ text: "## 一\n仏間の襖を開けた。仏間は暗かった。電車で帰った。", rows: [img], genre: "horror" }).plan;
+  assert.equal(plan.scenes[0].image, undefined);
+  assert.equal(X.placeOf("仏間の襖。仏間。電車。"), "仏間");
+});
+
+test("恐怖の演出: 恐怖と無音で暗くし、画面の乱れは少なく間をあける", () => {
+  const music = [{ mood: "uneasy", start: 0, end: 10 }, { mood: "hush", start: 10, end: 12 }, { mood: "fear", start: 12, end: 90 }, { mood: "hush", start: 90, end: 100 }];
+  const clips = [{ line: 4, start: 60 }, { line: 6, start: 95 }];
+  const fx = X.fxOf(music, clips, 100, [{ line: 4, level: 5 }, { line: 6, level: 3 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(fx)), { dark: [{ start: 10, end: 12, fear: false }, { start: 12, end: 90, fear: true }], shocks: [12, 60] });
+});
+
+test("曲の流し始め: 恐怖は盛り上がる所、余韻は終わりの部分、戻る時は続き(完成動画と同じ値)", () => {
+  const env = [...Array(40).fill(.1), ...Array(40).fill(1), ...Array(20).fill(.3)];
+  assert.equal(X.songOffset(env, "uneasy", 30, 60), 10);
+  assert.ok(X.songOffset(env, "fear", 30, 0) >= 17 && X.songOffset(env, "fear", 30, 0) <= 20);
+  assert.equal(X.songOffset(env, "after", 20, 0), 30);
 });
