@@ -876,3 +876,9 @@ test("まとめて分析: 分けて指示文を作り、返事を読む",()=>{
   assert.deepEqual(J(r.works),{ep001:{good:[{q:"戸が開いた",why:"静か"}],bad:[{q:"長い説明",why:"だれる"}]}});assert.deepEqual(J(r.all),{good:[],bad:["説明が長い"]});
   assert.equal(X.readReview("よい台本でした。",["ep001"]),null);
 });
+
+test("分析の返事に番号が付いていても読める", () => {
+  const r = X.readReview("【作品 ep001】\n1. 良い｜窓が鳴った｜音だけなのが良い\n② 悪い｜私は怖かった｜気持ちを言っている", ["ep001"]);
+  assert.equal(r.works.ep001.good[0].q, "窓が鳴った");
+  assert.equal(r.works.ep001.bad[0].why, "気持ちを言っている");
+});
