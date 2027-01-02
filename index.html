@@ -242,15 +242,16 @@ function rolesUsed(lines,plan){
 // 見出しごとに1場面。見出しが無ければ長さで分ける。extra は手で足した切れ目
 function buildScenes(lines,roles,extra=[],single=false){
   const starts=[];const heads=lines.some((_,i)=>roles[i+1]==="heading");
-  let size=0,count=0,blank=false;const cut=new Set(extra);
+  let size=0,count=0,blank=false,top=false;const cut=new Set(extra); // top: 見出しの直後。ここでは区切り直さない
   for(let n=1;n<=lines.length;n++){
-    if(roles[n]==="heading"){starts.push([n,headName(lines[n-1])||"場面"]);continue}
+    if(roles[n]==="heading"){starts.push([n,headName(lines[n-1])||"場面"]);top=true;continue}
     if(!lines[n-1]){blank=true;continue}
     if(!isBody(lines,roles,n))continue;
     if(!starts.length)starts.push([n,heads?"冒頭":single?"背景":"場面1"]),size=0,count=1;
+    else if(cut.has(n)&&top)starts[starts.length-1][0]=n,size=0; // 見出しのすぐ後の切れ目は、見出しの場面の始まりにする(場面は増やさない)
     else if(cut.has(n))starts.push([n,starts[starts.length-1][1].replace(/ その\d+$/,"")+" その2"]),size=0;
     else if(!heads&&!single&&(size>=450&&blank||size>=700&&/[。」]$/.test(lines[n-2]||"")))starts.push([n,"場面"+(++count)]),size=0;
-    size+=lines[n-1].length;blank=false;
+    size+=lines[n-1].length;blank=top=false;
   }
   const used=new Set(),out=[];
   starts.forEach(([line,name],k)=>{
@@ -470,13 +471,13 @@ function bgmIdea(a,scenes,genre){
 // ---- 怪談のBGM: 話の流れを4つの雰囲気に分け、場面ごとに曲を替える ----
 // [雰囲気, 見出し, 表す言葉, 合う曲のタグ, 合わない曲のタグ]
 const MUSIC=[
-  ["calm","穏やかな場面",/青空|晴れ|心地よ|美し|綺麗|楽し|笑い合|穏やか|のどか|懐かし|友人|友達|旅行|ハイキング|温泉|のんびり|賑やか|おいし|趣味|休日|夏休み|普段|いつもの/g,/静か|穏やか|切ない|悲し|懐かし|不思議|神秘|日常/,/怖い|恐怖|寒々し|緊迫|焦り|不気味|不穏|不安/],
+  ["calm","穏やかな場面",/青空|晴れ|心地よ|美し|綺麗|楽し|笑い合|穏やか|のどか|懐かし|友人|友達|旅行|ハイキング|温泉|のんびり|賑やか|おいし|趣味|休日|夏休み|普段|いつもの/g,/平穏|穏やか|日常|のどか|静か/,/怖い|恐怖|寒々し|緊迫|焦り|不気味|不穏|不安|切ない|悲し|懐かし|不思議/],
   ["uneasy","不穏な場面",/不自然|奇妙|おかしい|違和感|薄暗|暗がり|暗い|静まり|錆び|朽ち|不気味|気味|異質|変な|誰もいない|視線|気配|妙に|気持ちが悪|なぜか|嫌な|謎|古びた|閉ざされ|ぶら下が|見慣れない|湿った|冷た|違った|離れなかった|不審|見えた|調べ|図書館|書物|文献|仮説|手記|探索|確かめ/g,/不穏|不安|不気味|考察|怪し|謎|暗い/,/楽しい|明るい|切ない/],
   ["fear","恐怖の場面",/悲鳴|叫び|叫ん|震え|パニック|逃げ|恐怖|金縛り|血が|追って|追いかけ|掴ま|つかまれ|目が合|襲|凍りつ|凍った|脱出|一目散|間に合わな|突っ込|意識がな|意識を失|呪文|囁き声|ささやき声|這|迫って|息が止|動けな|曲がらなかった|閉まってい|頭の中に響|解き放/g,/怖い|恐怖|寒々し|緊迫|焦り|絶望|狂気|恐ろし/,/楽しい|明るい|切ない|懐かし/],
   ["after","余韻の場面",/後日|それ以来|あれから|今も|今でも|数年後|目を覚ま|翌日|その後|聞くことに|話によると|記録|亡くな|供養|二度と|静寂|安堵|終わった/g,/余韻|切ない|悲し|懐かし|不思議|神秘|静か/,/楽しい|明るい|緊迫|焦り/],
 ];
-const MOOD_LOOK={calm:["静か","静かで少し物悲しい曲。ピアノや弦がゆっくり続き、怖さはまだ出さない"],uneasy:["不穏","静かで不穏な曲。低い音が長く続き、何かが起こりそうな気配がする"],fear:["恐怖","緊迫した怖い曲。低くうなる音や、きしむ弦が迫ってくる"],after:["余韻","怖さの後に残る、静かで切ない曲。音は少なく、ゆっくり消えていく"]};
-const moodName=k=>MUSIC.find(m=>m[0]===k)?.[1]||(k==="hush"?"直前の無音":"");
+const MOOD_LOOK={calm:["平穏","穏やかな日常の曲。ピアノがゆっくり続き、明るすぎず、切なくもしない"],uneasy:["不穏","静かで不穏な曲。低い音が長く続き、何かが起こりそうな気配がする"],fear:["恐怖","緊迫した怖い曲。低くうなる音や、きしむ弦が迫ってくる"],after:["余韻","怖さの後に残る、静かで切ない曲。音は少なく、ゆっくり消えていく"]};
+const moodName=k=>MUSIC.find(m=>m[0]===k)?.[1]||(k==="hush"?"わざと無音":"");
 const SUDDEN=/^(?:その時|そのとき|次の瞬間|突然|不意に|ふいに|その瞬間)(?:だった|、|。|に)?/;
 // 行ごとの雰囲気を、前後のつながりも見て決める。1つの言葉だけでは替えない
 function moodsOf(a,flat){
@@ -498,14 +499,47 @@ function moodsOf(a,flat){
     all.push(s)}
   return all;
 }
+// 演出: 徐々に怖くする。無音は多いと効かないので、1本に3回まで(最初の違和感、山場の1文、最後の1〜2文)
+// 「恐怖」と判定されない静かな話でも、後半で違和感が一番強い所を山場にする。短い話は、moodsOf のまま
+const STOP=/はずの|はずなのに|はずでした|はずだった|呼吸が|息を(?:止|呑|飲)|立ち止ま|振り返|動きません|動かな|凍りつ|掴まれ|そこに(?:いた|いました|あった|ありました)/g,STAGE_MIN=1200;
+function stageOf(a,flat){
+  const base=moodsOf(a,flat),L=a.lines.map((l,i)=>({n:i+1,t:isBody(a.lines,flat,i+1)?speechText(l).replace(/^!/,""):""})).filter(x=>x.t.trim()),size=L.reduce((s,x)=>s+x.t.length,0);
+  if(!base.length||size<STAGE_MIN)return base;
+  let done=0;for(const x of L){x.at=done/size;done+=x.t.length;const w=MUSIC.map(m=>(x.t.match(m[2])||[]).length);x.w=w[1]+w[2]*2+(x.t.match(STOP)||[]).length*1.5+(ODD.test(x.t)?1.5:0)}
+  const at=new Map(L.map((x,i)=>[x.n,i])),moodAt=n=>base.filter(x=>x.line<=n).pop()?.mood||"calm",mood=L.map(x=>{const m=moodAt(x.n);return m==="hush"?"fear":m}),chars=(i,j)=>L.slice(i,j).reduce((s,x)=>s+x.t.length,0);
+  const runs=[];mood.forEach((m,i)=>{if(m!=="fear")return;if(runs.at(-1)?.[1]===i)runs.at(-1)[1]=i+1;else runs.push([i,i+1])});
+  let peak;
+  if(runs.length){const [from,to]=runs.sort((x,y)=>chars(...y)-chars(...x))[0],h=base.find(x=>x.mood==="hush"&&x.line===L[from].n),next=h&&base[base.indexOf(h)+1];peak=[from,next?at.get(next.line):from+1];if(to-from<3)peak=null}
+  else{
+    const near=i=>L.slice(Math.max(0,i-4),i+5).reduce((s,x,k)=>s+x.w*(1-Math.abs(k-Math.min(4,i))/6),0);
+    const top=L.map((x,i)=>i).filter(i=>L[i].at>=.55&&L[i].at<=.92&&i<L.length-5&&mood[i+1]!=="after").sort((x,y)=>near(y)*(1+L[y].at)-near(x)*(1+L[x].at))[0];
+    if(top!==undefined&&near(top)>=2){
+      // 山場の中で、違和感の言葉が一番多い1文を声だけで聞かせる
+      const c=[top-2,top-1,top,top+1,top+2].filter(i=>L[i]&&i<L.length-5).sort((x,y)=>L[y].w-L[x].w||x-y)[0];peak=[c,c+1];
+      // 恐怖の曲は1分ほど。その前に章が替わる時は、そこまで
+      let e=c+1;while(e<L.length-2&&chars(c+1,e)<380&&mood[e]!=="after"&&!(chars(c+1,e)>120&&L.slice(e,e+1).some(x=>a.lines.slice(L[e-1].n,x.n-1).some((_,k)=>flat[L[e-1].n+1+k]==="heading"))))e++;
+      const q=mood.indexOf("after",e);if(q>0&&chars(e,q)<150)e=q; // 余韻の直前に、短い曲を挟まない
+      for(let i=c;i<e;i++)mood[i]="fear"}
+  }
+  if(peak)for(let i=peak[0];i<peak[1];i++)mood[i]="hush";
+  // 最初の違和感: 1文だけ曲を止めてから、不穏な曲に入る
+  const first=mood.indexOf("uneasy");if(first>0&&L[first].at<.6&&mood.slice(first,first+4).every(m=>m==="uneasy")){
+    // 切り替わりの前後で、一番おかしい1文に合わせる
+    let k=first;for(let i=Math.max(1,first-8);i<=first+8&&i<L.length;i++)if((mood[i]==="calm"||mood[i]==="uneasy")&&L[i].w>L[k].w)k=i;
+    for(let i=Math.min(first,k);i<=Math.max(first,k);i++)mood[i]=i<k?"calm":i===k?"hush":"uneasy";
+  }
+  const end=L.length-1;mood[end]="hush";if(L[end].t.length+L[end-1].t.length<=70&&mood[end-1]!=="hush")mood[end-1]="hush";
+  const out=[];L.forEach((x,i)=>{if(out.at(-1)?.mood===mood[i])out.at(-1).size+=x.t.length;else out.push({line:x.n,mood:mood[i],size:x.t.length,text:x.t})});
+  return out;
+}
 // 雰囲気に合う曲。合わない曲で埋めず、無ければ null。不穏と恐怖は、近い雰囲気なので互いに代わりにできる
-function songFor(mood,rows,taken={}){
+function songFor(mood,rows,taken={},turn=0){
   const find=k=>{const m=MUSIC.find(x=>x[0]===k),tags=r=>(r.tags||"").split(";").map(t=>t.trim()).filter(Boolean);
-    return rows.filter(r=>r.type==="bgm"&&usable(r)).map(r=>({r,s:tags(r).filter(t=>m[3].test(t)).length*2+(m[3].test(r.memo||"")?1:0)-(tags(r).some(t=>m[4].test(t))?9:0)-(k==="uneasy"&&tags(r).some(t=>/怖い|恐怖/.test(t))?3:0)-(Object.entries(taken).some(([o,id])=>o!==k&&id===r.id&&["uneasy","fear"].includes(k)&&["uneasy","fear"].includes(o))?2.5:0)})).filter(x=>x.s>0).sort((x,y)=>y.s-x.s||usedCount(x.r)-usedCount(y.r))[0]?.r};
+    const c=rows.filter(r=>r.type==="bgm"&&usable(r)).map(r=>({r,s:tags(r).filter(t=>m[3].test(t)).length*2+(m[3].test(r.memo||"")?1:0)-(tags(r).some(t=>m[4].test(t))?9:0)-(k==="uneasy"&&tags(r).some(t=>/怖い|恐怖/.test(t))?3:0)-(Object.entries(taken).some(([o,id])=>o!==k&&id===r.id&&["uneasy","fear"].includes(k)&&["uneasy","fear"].includes(o))?2.5:0)})).filter(x=>x.s>0).sort((x,y)=>y.s-x.s||usedCount(x.r)-usedCount(y.r));const near=c.filter(x=>x.s>=c[0].s-2);return near[turn%(near.length||1)]?.r};
   return find(mood)||(mood==="fear"?find("uneasy"):mood==="uneasy"?find("fear"):mood==="after"?find("calm"):null)||null;
 }
 function musicFor(a,flat,rows){
-  const list=moodsOf(a,flat),taken={};for(const k of ["fear","uneasy","calm","after"])if(list.some(x=>x.mood===k)){const r=songFor(k,rows,taken);if(r)taken[k]=r.id}
+  const list=stageOf(a,flat),taken={},turn=[...a.lines.join("")].reduce((h,c)=>(h*31+c.charCodeAt(0))%9973,7);for(const k of ["fear","uneasy","calm","after"])if(list.some(x=>x.mood===k)){const r=songFor(k,rows,taken,turn);if(r)taken[k]=r.id}
   if(!Object.keys(taken).length)return[];
   return list.map(x=>({line:x.line,asset:auto(taken[x.mood]||""),mood:x.mood}));
 }
@@ -602,7 +636,7 @@ function similarity(a,b){
 // ---- 怪談の朗読の画像: 1枚を続け、BGMが「恐怖」になる所だけ替える。恐怖が終わったら元の画像に戻す ----
 // 恐怖の区間 [始まりの行, 次の雰囲気の行]。人がBGMを決めた時は、その区切りに合わせる
 function fearSpans(a,flat,music=[]){
-  const list=music.some(x=>isManual(x.asset)&&x.mood)?music:moodsOf(a,flat);
+  const list=music.some(x=>isManual(x.asset)&&x.mood)?music:stageOf(a,flat);
   return list.flatMap((x,i)=>x.mood==="fear"?[[x.line,list[i+1]?.line??Infinity]]:[]);
 }
 const inFear=(spans,s)=>spans.some(([from,to])=>s.body[0]>=from&&s.body[0]<to);
@@ -614,7 +648,7 @@ function keepImages(scenes,{spans,images,genre,words,story,own}){
   for(const s of scenes){
     if(own(s))continue;
     let id=base;
-    if(inFear(spans,s)){const got=pickImage(images.filter(r=>r.id!==base),new Map([...words(s),["怖い",1]]),genre,busy,story);if(got&&!got.generic)id=got.id;else short.push(s)}
+    if(inFear(spans,s)){const got=pickImage(images.filter(r=>r.id!==base&&tagsOf(r).some(t=>story.has(t)&&KIND_OF.get(t)!=="時間")),new Map([...words(s),["怖い",1]]),genre,busy,story);if(got&&!got.generic)id=got.id;else short.push(s)}
     else if(!base){if(s===scenes[0])short.push(s)}
     else if(generic)short.push(s);
     if(id&&id!==s.image?.value){s.image=auto(id);n++}
@@ -983,14 +1017,14 @@ function redLines(a,flat,map){
 }
 // アバンの案を、台本から自動で選ぶ。続いた1〜4文で、食い違い・拒む言葉・いないはずの人が出る所。終わり近くは結末が分かるので使わない
 const HOOK_SAY=/(?:会っ|来|見|呼ん|頼ん|話し|言っ|聞い|住ん|泊まっ|乗っ|開け)て(?:い)?(?:ない|ません)|(?:誰も|そんな[^」]{0,8})(?:[^」]{0,10})(?:ない|いません)|(?:記録|予約|部屋|名前|人)[^」]{0,6}(?:ない|ありません|いない|いません)|閉め(?:てる|ている|ました|た)|(?:上がら|入ら|開け|見|出|行か|触ら|振り返ら|答え|戻ら|言わ)ない(?:で|ほうが|方が)|(?:開ける|見る|出る|行く|来る|触る|振り返る)な|(?:いつ|どこから|何しに)[^」]{0,4}(?:来|入)|まだ(?:いた|いる)|(?:もう|ずっと)[^」]{0,6}(?:いない|空き家|使って)|なんで(?:知|いる)|後ろ|隣の人|どちら様|もう一人/,
-  HOOK_TELL=/はずだ|はずな|はずの|(?:い|ある|た)のに|誰もい|私だけ|俺だけ|僕だけ|一人だけ|名前を呼|見覚え|同じ(?:声|顔|人)|知らない(?:人|男|女|声|顔)|背筋が|息が詰ま|振り返ると|目が合|真後ろ|こちらを|音もなく|いつの間に|消えてい|一つ多/,HOOK_WEAK=/^(?:それ|その|そこ|これ|さっき|だから|そして|次に|すると|だが|しかし|でも|また|今度|代わり)/;
+  HOOK_TELL=/はずだ|はずな|はずの|(?:い|ある|た)のに|誰もい|私だけ|俺だけ|僕だけ|一人だけ|名前を呼|見覚え|同じ(?:声|顔|人)|知らない(?:人|男|女|声|顔)|背筋が|息が詰ま|振り返ると|目が合|真後ろ|こちらを|音もなく|いつの間に|消えてい|一つ多/,HOOK_HEARD=/覚えて(?:る|いる)んだ|という[^。]{0,6}声が|(?:名前|私のこと)を知って/,HOOK_WEAK=/^(?:それ|その|そこ|これ|さっき|だから|そして|次に|すると|だが|しかし|でも|また|今度|代わり)/;
 function avantIdeas(clips,total,{map=null,scenes=[],max=3}={}){
   const heads=new Set(scenes.map(s=>s.line)),body=clips.filter(c=>c.text),sayOf=c=>c.voice&&c.voice!=="語り"||/^「/.test(c.text),secOf=l=>l.reduce((v,c)=>v+c.text.length*PER_CHAR.tell,0)+AVANT.rest.normal*(l.length-1),fears=map?.fears||[],out=[];
   const why=l=>{const say=l.filter(sayOf);return say.some(c=>HOOK_SAY.test(c.text))?say.length>1?"食い違うやり取り":"引っかかるセリフ":l.some(c=>/はず|のに/.test(c.text))?"あり得ない状況":"人の気配"};
   for(let i=0;i<body.length;i++)for(let n=1;n<=4&&i+n<=body.length;n++){
     const l=body.slice(i,i+n);if(l.at(-1).start>total*.85)break;if(l.slice(1).some(c=>[...heads].some(h=>h>l[0].line&&h<=c.line)))break;
     const sec=secOf(l);if(sec>AVANT.good[1]+.5)break;if(sec<AVANT.good[0]-.5)continue;
-    let v=0,hooks=0;for(const c of l){const say=sayOf(c);if(say&&HOOK_SAY.test(c.text)){v+=4;hooks++}else if(!say&&HOOK_TELL.test(c.text)){v+=/はず|のに|一つ多|誰もい/.test(c.text)?3:2;hooks++}else if(say)v+=.8;else v-=.7}
+    let v=0,hooks=0;for(const c of l){const say=sayOf(c);if(HOOK_HEARD.test(c.text)){v+=5;hooks++}else if(say&&HOOK_SAY.test(c.text)){v+=4;hooks++}else if(!say&&HOOK_TELL.test(c.text)){v+=/はず|のに|一つ多|誰もい/.test(c.text)?3:2;hooks++}else if(say)v+=.8;else v-=.7}
     if(!hooks)continue;
     for(let k=1;k<l.length;k++)if(sayOf(l[k-1])&&sayOf(l[k])&&l[k-1].voice!==l[k].voice)v+=2;
     const f=fears.filter(f=>l.some(c=>c.line===f.line)).reduce((m,f)=>Math.max(m,f.level),0);v+=f*.6;
@@ -1216,6 +1250,7 @@ function finishTale(text,p,past=false){
 }
 const batchForm=(n,form=[])=>[`初めの行に「【${n}本目ここから】」、次に「【題名】」、次に「# 語り手: 男」か「# 語り手: 女」、終わりの行に「【${n}本目ここまで】」と書く`,`場面が変わる所に「## 場面の名前」の行を入れる。題名と場面の名前で、先の展開を明かさない`,...form,"途中を省かない。1回で書き切れない時は止め、「続き」と送られたら、その1本を初めから書き直す"];
 // まだ無い台本を、まとめて作ってもらう。items は [{no,lot,p,real}]
+const learnedLines=(taste,good=[])=>{const t=tasteLines(taste,TASTE_MAKE);return[...(good.length?["","【前に、聞く人が良いと言った所。同じ良さを出す(文は写さない)】",...bullets(tasteLines(good,3).map(t=>t.slice(0,60)))]:[]),...(t.length?["","【前に、聞く人が冷めた所。同じような事をしない】",...bullets(t)]:[])]};
 function batchPrompt(items,minutes=10,taste=[],good=[]){
   const one=items.length===1,t=tasteLines(taste,TASTE_MAKE);
   return[one?"怪談の朗読動画の台本を、1本だけ作ってください。":`怪談の朗読動画の台本を、${items.length}本作ってください。1本ずつ、まったく別の話にします。`,
@@ -1281,10 +1316,12 @@ const oddNames=text=>/^#\s*語り手/m.test(text)?[...new Set(text.split("\n").m
 const notesOf=t=>t.split("\n").map(l=>l.replace(/[\u200b-\u200d\ufeff]/g,"").trim()).filter(Boolean).reduce((o,l)=>{if(/^(?:→|⇒|->)/.test(l)&&o.length)o[o.length-1]+=` ${l}`;else o.push(l);return o},[]);
 // お題と語り手から、怪談の台本を作ってもらう。お題が短い時は、出来事から考えてもらう
 const shortTheme=t=>t.trim().length<200;
-function talePrompt({theme,p,minutes=10,parts=[],kind="",seed="",real="",avoid=[],lot=null}){
+function talePrompt({theme,p,minutes=10,parts=[],kind="",seed="",real="",avoid=[],lot=null,taste=[],good=[]}){
+  // くじを使わない時も、着地は安堵と嫌な余韻が半々になるようにする(お題の文字で決まる)
+  const land=[...theme.trim()].reduce((n,c)=>n+c.charCodeAt(0),0)%2?"余韻":"安堵";
   const k=TALE_KINDS.find(x=>x[0]===kind),own=clichesIn([theme,seed,real,...parts.map(x=>x.add||"")].join("\n")),ban=[...new Set(avoid)].filter(x=>!own.includes(x)).slice(0,5);seed=seed.trim();real=real.trim();
   const short=shortTheme(theme),told=parts.filter(x=>x.add),open=parts.filter(x=>!x.ok).map(x=>x.name);
-  return[`次の${short?"お題":"メモ"}と語り手で、怪談の朗読動画の台本を作ってください。`,"",...tellerRules(p),"","【決まり】",...bullets([...TALE_STYLE,...TALE_FEAR,TALE_CHECK,...(lot?.着地?[]:[TALE_KARMA,`着地: ${LAND.安堵[1]}`])]),...(lot?["","【今回の配分。数はこのとおりにする】",...bullets(lotRules(lot))]:[]),"","【この話だけの種】",...bullets([seed?`この話だけの種: ${seed.replace(/\s*\n\s*/g,"。")}。怖さも最後の事実も、この種から出す。ほかの怪異を足さない`:"この話だけの、小さくて具体的な「おかしな事実」を1つ決め、怖さも最後の事実もそこから出す。ほかの怪異を足さない",...(k?[`話の型: ${k[1]}`]:[]),...(real?[`語り手が実際に体験した事として、次を話の中に自然に入れる: ${real.replace(/\s*\n\s*/g,"。")}`]:[]),...(ban.length?[`次のよくある型は使わない: ${ban.join("、")}`]:[])]),
+  return[`次の${short?"お題":"メモ"}と語り手で、怪談の朗読動画の台本を作ってください。`,"",...tellerRules(p),"","【決まり】",...bullets([...TALE_STYLE,...TALE_FEAR,TALE_CHECK,...(lot?.着地?[]:[TALE_KARMA,`着地: ${LAND[land][1]}`])]),...(lot?["","【今回の配分。数はこのとおりにする】",...bullets(lotRules(lot))]:[]),...learnedLines(taste,good),"","【この話だけの種】",...bullets([seed?`この話だけの種: ${seed.replace(/\s*\n\s*/g,"。")}。怖さも最後の事実も、この種から出す。ほかの怪異を足さない`:"この話だけの、小さくて具体的な「おかしな事実」を1つ決め、怖さも最後の事実もそこから出す。ほかの怪異を足さない",...(k?[`話の型: ${k[1]}`]:[]),...(real?[`語り手が実際に体験した事として、次を話の中に自然に入れる: ${real.replace(/\s*\n\s*/g,"。")}`]:[]),...(ban.length?[`次のよくある型は使わない: ${ban.join("、")}`]:[])]),
     "","【守ること】",...bullets([
     short?"お題を話の中心にする。書いていない出来事は、語り手の暮らしの中で起きる事として考える":"メモの出来事と順番を生かす。メモに無い大事な出来事を勝手に足さない。気配、間、つなぎの描写は足してよい",
     ...(told.length?["「決めた事」は、必ずそのとおりに入れる。お題やメモと食い違う時は、「決めた事」を優先する"]:[]),...(open.length?[`次の事はまだ決まっていないので、話に合うように考えて決める: ${open.join("、")}`]:[]),
@@ -1306,10 +1343,10 @@ function storyOf(a,flat,voices={}){
     else if(flat[n]==="heading"||l.startsWith("## "))head=SIDE_SECTION.test(l)||KNOWN_HEADS.includes(l.replace(/^#+\s*/,""))?"":/^#/.test(l)?l:"## "+l.replace(/■/g,"").trim()});
   return out.join("\n");
 }
-function polishPrompt({source,p,minutes=0,scare=true,weak=[],stock=[],seed="",notes=[]}){
+function polishPrompt({source,p,minutes=0,scare=true,weak=[],stock=[],seed="",notes=[],taste=[],good=[]}){
   return[scare?"次の怪談の台本を、もっと怖くなるように書き直してください。":"次の怪談の台本を、話の中身は変えずに、文章だけ整えてください。","",...tellerRules(p),
     ...(scare&&weak.length?["","【今の台本の弱い所。ここを一番に直す】",...bullets(weak.map(x=>`${x.name}: ${x.tip}`))]:[]),
-    ...(notes.length?["","【読んだ人の指摘。必ず直す】",...bullets(notes)]:[]),
+    ...(notes.length?["","【読んだ人の指摘。必ず直す】",...bullets(notes)]:[]),...(scare?learnedLines(taste,good):[]),
     "","【決まり】",...bullets([...TALE_STYLE,...(scare?[...TALE_FEAR,TALE_KARMA,seed.trim()?`この話だけの種: ${seed.trim().replace(/\s*\n\s*/g,"。")}。これを一番目立たせ、最後の事実もこの種に関わる物にする`:"この台本の中で一番珍しい所を1つ選び、それを一番目立たせ、最後の事実もそれに関わる物にする",...(stock.length?[`次の所は、よくある型になっている。話に一番要る1つだけを残し、ほかは消すか、まだ見た事のない形に変える: ${stock.join("、")}`]:[])]:[])]),
     "","【守ること】",...bullets([scare?"話の筋と、出てくる人は変えない。足してよいのは、気配、間、最後に置く事実1つ、人の業が見える行動やセリフ。説明と、関係の無い日常の文は、減らしてよい":"出来事、順番、セリフの中身は変えない。足さない、削らない",
       minutes?`長さは、読み上げて${taleSize(minutes)}。同じ事のくり返しや、関係の無い話で長くしない`:"長さは、元の台本と同じくらい",TALE_CHECK,
@@ -2911,7 +2948,7 @@ views.tidy=()=>{
   const mark=T.mode==="mark",edit=T.mode==="edit",known=Object.entries(speakers).filter(([,x])=>x.persona).map(([n,x])=>[n,x.persona]),talk=edit||!mark&&T.form==="talk"&&known.length>1,tale=!mark&&!talk&&(T.genre||"horror")==="horror",src=el("textarea","short"),out=el("textarea","tall"),ask=el("pre","pre"),set=(k,v)=>{T[k]=v;keepT();stay()};if(tale){T.fill||={};T.off||=[]}if(tale)T.p||={end:"dearu",who:"",sex:T.who||"",me:""};
   src.value=T.source;out.value=T.reply||"";out.placeholder="Geminiの返事を、ここに貼り付け";src.placeholder=tale?"例: 深夜の病院。誰も呼んでいないのに、毎晩4階で止まるエレベーター":"思いついた事、場面、入れたい言葉など";
   const cast=()=>edit?analyze(T.source).speakers.map(([n])=>[n,speakers[n]?.persona||""]):known;
-  const prompt=()=>talk?talkPrompt({source:src.value,edit,minutes:T.len||3,cast:cast()}):tale?talePrompt({theme:src.value,p:T.p,minutes:T.len||10,parts:partsNow(src.value,{fill:T.fill,off:T.off}),kind:kindNow(),seed:T.seed||"",real:T.real||"",avoid:recentStock(),lot:T.lot||null}):tidyPrompt({source:src.value,mode:T.mode,narrator:T.who||"",minutes:T.len||10}),draw=()=>{ask.textContent=prompt()};
+  const prompt=()=>talk?talkPrompt({source:src.value,edit,minutes:T.len||3,cast:cast()}):tale?talePrompt({theme:src.value,p:T.p,minutes:T.len||10,parts:partsNow(src.value,{fill:T.fill,off:T.off}),kind:kindNow(),seed:T.seed||"",real:T.real||"",avoid:recentStock(),lot:T.lot||null,taste:mixNotes(taste,trend),good:liked}):tidyPrompt({source:src.value,mode:T.mode,narrator:T.who||"",minutes:T.len||10}),draw=()=>{ask.textContent=prompt()};
   let wait;const parts=tale&&partsCard(()=>src.value,()=>draw()),seeds=tale&&seedCard(()=>src.value,()=>draw());src.oninput=()=>{T.source=src.value;keepT();draw();if(parts){clearTimeout(wait);wait=setTimeout(()=>{if(src.isConnected){parts.draw();seeds.draw()}},500)}};out.oninput=()=>{T.reply=out.value;keepT()};draw();
   put(topBar(edit?"キャラ設定に合わせる":mark?"男女の声を分ける":"お題やメモから台本を作る","Gemini(無料)に1回貼るだけです"),
     el("p","s",edit?"話の流れは変えずに、言い方をキャラ設定に合わせてもらいます。元の台本も残します。":mark?"台本の文は変えずに、セリフの行へ男女の印を付けてもらいます。":talk?"メモを、掛け合いの台本にしてもらいます。元のメモも残します。":tale?"お題を書いて、Geminiに貼るだけです。":"メモを、語りの台本にしてもらいます。元のメモも残します。"),
@@ -3183,7 +3220,7 @@ views.polish=()=>{
   // ---- Geminiに頼む。手順は3つ ----
   const ai=()=>{
     const scare=P.job==="scare",read=P.job==="read",ask=el("pre","pre"),out=el("textarea","short"),set=(k,v)=>{P[k]=v;keepP();stay()};
-    const prompt=()=>read?readPrompt({text:P.text},taste):polishPrompt({source:P.text,p:P.p,minutes:scare?P.minutes:0,scare,weak:now.fear?[...now.fear.cools,...now.fear.parts].filter(x=>x.weak):[],stock:clichesIn(P.text),seed:P.seed||"",notes:P.notes});
+    const prompt=()=>read?readPrompt({text:P.text},taste):polishPrompt({source:P.text,p:P.p,minutes:scare?P.minutes:0,scare,weak:now.fear?[...now.fear.cools,...now.fear.parts].filter(x=>x.weak):[],stock:clichesIn(P.text),seed:P.seed||"",notes:P.notes,taste:mixNotes(taste,trend),good:liked});
     const seed=el("textarea","mini");seed.rows=2;seed.maxLength=400;seed.value=P.seed||"";seed.placeholder="例: 合鍵の数が、数えるたびに1本ずつ多い";seed.oninput=()=>{P.seed=seed.value;keepP();ask.textContent=prompt()};
     const who=el("details","inner",el("summary","",`語り手の人物${P.p.who?": "+mask(P.p.who.replace(/\s+/g," ").slice(0,14))+"…":"(決めていません)"}`),...tellerWho(P.p,keepP,()=>{ask.textContent=prompt()}));who.open=!!P.whoOpen;who.ontoggle=()=>{P.whoOpen=who.open;keepP()};
     ask.textContent=prompt();out.value=P.reply;out.placeholder="Geminiの返事を、ここに貼り付け";out.oninput=()=>{P.reply=out.value;keepP()};
@@ -3630,7 +3667,7 @@ function avantPane(f,{again,jump}){
     change=(k,o)=>{const x={...list[k],...o};for(const n in x)if(x[n]===""||x[n]===undefined)delete x[n];setAvant(list.map((y,i)=>i===k?x:y),again)},voices=["語り",...VOICE_LINES.filter(x=>voiceRoles[x+"のセリフ"])];
   box.append(el("div","card slim",el("b","",list.length?`アバン 約${sec.toFixed(1)}秒`:"アバンはまだありません"),
     el("p","s",!list.length?"題名の前に流す、短い場面です。題名は、赤い筆文字で出ます。":sec<low?`短めです。${low}〜${high}秒が目安です。`:sec>high+2?`長めです。${low}〜${high}秒が目安です。`:"ちょうどよい長さです。流れは、アバン → 無音 → 赤い題名 → 本編です。")));
-  const ideas=still?[]:avantPlans(f).filter(x=>x.items.map(y=>y.text).join()!==list.map(y=>y.text).join()),cards=ideas.map(x=>el("div","card idea",el("div","hd",el("b","",mask(x.why),el("small","",`約${Math.round(x.sec)}秒`)),btn("この案を使う","btn2",()=>{if(list.length&&!confirm("今のアバンと入れ替えますか？"))return;setAvant(x.items.map(y=>({...y})),again);jump(0)})),x.items.map(y=>el("p","",mask(y.text)))));
+  const ideas=still?[]:avantPlans(f).filter(x=>x.items.map(y=>y.text).join()!==list.map(y=>y.text).join()),cards=ideas.map(x=>el("div","card idea",el("div","hd",el("b","",mask(x.why),el("small","",`約${Math.round(x.sec)}秒`)),btn("この案を使う","btn2",()=>{if(list.length&&!confirm("今のアバンと入れ替えますか？"))return;setAvant(avantLook(x.items),again);jump(0)})),x.items.map(y=>el("p","",mask(y.text)))));
   if(!cards.length&&!list.length&&!still)box.append(el("p","s","この台本からは、自動の案を選べませんでした。「台本マップ」でGeminiに読んでもらうと、案が出ます。"));
   if(cards.length)box.append(...(list.length?[el("details","card",el("summary","",`ほかの案 ${cards.length}つ`),...cards)]:[el("h2","","自動で作った案"),...cards]));
   list.forEach((x,k)=>{
@@ -3655,7 +3692,9 @@ views.reds=()=>{
 };
 // アバンの案。新しい台本には1つ目を入れておき、気に入らなければ、ほかの案や手作りに替えられる
 const avantPlans=f=>isTalk()||D.genre!=="horror"?[]:avantIdeas(f.clips,f.end,{map:D.plan.map,scenes:D.r.scenes});
-const autoAvant=()=>{if(D.plan.avant?.length)return false;const x=avantPlans(flowOf())[0];if(!x)return false;D.plan.avant=x.items;return true};
+// 明るい画像の上では字が負けるので暗くし、最後の1文の後は長く待つ。自動でも、案を選んだ時も同じ
+const avantLook=l=>l.map((c,k)=>({...c,look:"dark",...(k===l.length-1?{rest:"long"}:{})}));
+const autoAvant=()=>{if(D.plan.avant?.length)return false;const x=avantPlans(flowOf())[0];if(!x)return false;D.plan.avant=avantLook(x.items);return true};
 views.avantpick=()=>{
   if(!D||isTalk())return go("home",null,true);
   put(topBar("アバンに使う文を選ぶ",mask(D.title)));const f=flowOf(),n=el("p","s"),find=input("","search"),box=el("div","tale"),same=c=>(D.plan.avant||[]).findIndex(x=>x.text===c.text&&(x.voice||"語り")===c.voice);find.placeholder="言葉で探す";
@@ -4857,7 +4896,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="bd9141f976f1",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="55d43f4eafa6",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];

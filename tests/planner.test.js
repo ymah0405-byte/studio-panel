@@ -453,7 +453,7 @@ test("ニコニ・コモンズ: IDが要り、クレジットに必ず入り、�
 });
 test("朗読: 場面ごとに違う物を探す。怪談は暗い写真を先に探し、初めの場面は明るいまま",()=>{
   const part=(t,n=12)=>Array.from({length:n},()=>t),text=["山の話",...part("私は山道を歩いていた。よく晴れた日で、鳥の声が聞こえた。"),...part("聖堂の奥にステンドグラスがあった。聖堂は静かで、床に光が落ちていた。"),...part("地下室に下りると、古い手記が置かれていた。地下室の空気は冷たかった。"),...part("雨の夜、病院の廊下を歩いた。病院の明かりは消えていた。")].join("\n");
-  const r=X.decide({text}),d=X.stockWords([]),cuts=X.splitTopics(r.a,r.scenes,d,false),all=X.buildScenes(r.a.lines,r.flat,cuts,false),q=dark=>J(X.stockQueries(r.a,all,d,false,dark).map(x=>x.words));
+  const r=X.decide({text}),d=X.stockWords([]),cuts=X.splitTopics(r.a,X.buildScenes(r.a.lines,r.flat,[],false),d,false),all=X.buildScenes(r.a.lines,r.flat,cuts,false),q=dark=>J(X.stockQueries(r.a,all,d,false,dark).map(x=>x.words));
   const a=q(true);assert.ok(a.length>=3);assert.equal(new Set(a.map(x=>x[0])).size,a.length);assert.deepEqual(a[0],["mountain"]);assert.ok(a.slice(1).every(x=>/ (dark|night|rain|evening)$/.test(x[0])&&x.length===2));
   assert.ok(q(false).every(x=>!/dark/.test(x[0])));
   const own=X.stockQueries(r.a,all,X.stockWords([{ja:"手記",en:"diary desk"}]),false,true).map(x=>x.words[0]);assert.ok(own.includes("diary desk dark"));
@@ -462,7 +462,8 @@ const SONGS=[["B1","不穏;不安",""],["B2","怖い;寒々しい","かなり怖
 const TALE=["305号室の話","学生の頃、友人と楽しい旅行に出かけた。よく晴れて、景色が美しかった。","温泉に入り、おいしい食事をした。穏やかな時間だった。","ある夜、薄暗い廊下で、なぜか誰かの視線を感じた。","古びた扉の奥に、奇妙な影が見えた。妙に湿った、嫌な空気だった。","不自然なほど静まり返り、誰もいないはずの部屋から気配がした。","その時だった。","カタンッ。","私は悲鳴を上げた。何かが這って迫ってくる。恐怖で動けなかった。","震えながら逃げた。すぐ後ろまで追ってきた。パニックだった。","後日、宿の人に話を聞いた。あの部屋では昔、住人が亡くなったという。","今でも、あの部屋は空いたままだ。"].join("\n");
 test("怪談のBGM: 場面の雰囲気で曲を替え、怖い所の直前は止める。合わない曲では埋めない",()=>{
   const f=rows=>X.decide({text:TALE,rows,genre:"horror"}).plan,p=f(SONGS),seq=q=>J(q.music.map(x=>[x.line,x.mood,x.asset.value]));
-  assert.deepEqual(seq(p).map(x=>x[1]),["calm","uneasy","hush","fear","after"]);assert.deepEqual(seq(p).map(x=>x[2]),["B3","B1","","B2","B3"]);
+  assert.deepEqual(seq(p).map(x=>x[1]),["calm","uneasy","hush","fear","after"]);assert.deepEqual(seq(p).map(x=>x[2]),["","B1","","B2","B3"]); // 切ない曲は、穏やかな場面に使わない
+  assert.equal(seq(f([...SONGS,{...SONGS[0],id:"B5",tags:"平穏;日常",name:"B5"}]))[0][2],"B5");
   assert.deepEqual(seq(p)[2],[7,"hush",""]);assert.equal(seq(p)[3][0],9);assert.equal("bgm" in p,false);
   assert.ok(seq(f(SONGS.filter(r=>r.id!=="B3"))).filter(x=>["calm","after"].includes(x[1])).every(x=>x[2]===""));   // 穏やかな曲が無ければ、怖い曲で埋めない
   assert.equal("music" in f(SONGS.slice(3)),false);assert.ok(!JSON.stringify(f(SONGS)).includes("B4"));
@@ -894,4 +895,13 @@ test("弱点を種類ごとに数えて、多い物を指示文に入れる", ()
   assert.equal(t[0].total, 2);
   const m = X.mixNotes(["説明が長い", "戸の音が良くない", "声が小さい"], t);
   assert.deepEqual([...m], ["戸の音が良くない", "声が小さい", t[0].rule]);
+});
+
+test("覚えた指摘と半々の着地は、お題から作る時と磨く時にも入る", () => {
+  const p = { end: "dearu", who: "", sex: "女", me: "私" };
+  const lands = ["倉庫", "倉庫の鍵", "階段", "古い橋", "山の家", "駅"].map(theme => /着地: 後半で/.test(X.talePrompt({ theme, p })));
+  assert.ok(lands.includes(true) && lands.includes(false));
+  assert.match(X.talePrompt({ theme: "倉庫", p, taste: ["戸の音が良くない"], good: ["静かな所"] }), /静かな所[\s\S]*戸の音が良くない/);
+  assert.match(X.polishPrompt({ source: "棚。", p, taste: ["戸の音が良くない"] }), /戸の音が良くない/);
+  assert.ok(!X.polishPrompt({ source: "棚。", p, scare: false, taste: ["戸の音が良くない"] }).includes("戸の音が良くない"));
 });
