@@ -3801,6 +3801,19 @@ function drawMap(m,{title,sub,auto}){
     r.lines.forEach((t,k)=>say(t+(r.open&&k===r.lines.length-1?"(未回収)":""),TX+r.own,my+(k-(r.lines.length-1)/2)*38,27,INK.fg))}
   say(auto?"自動で作った下書きです。伏線は、もう一度出る言葉の候補です。":"Geminiの読み取りをもとに作った図です。",M,H-34,21,INK.sub);return c;
 }
+// Geminiの返事を貼る欄。台本マップと、画像を選んでもらう画面で使う
+function geminiRead(f,made,pick){
+  const images=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&usable(r)&&!forTalk(r)),reply=el("textarea","short");reply.placeholder="Geminiの返事を、ここに貼り付け";reply.setAttribute("aria-label","Geminiの返事");
+  const ask=btn("1. 指示文をコピー","btn2",()=>copy(mapPrompt(D.r.a,D.r.flat,{scenes:D.posted||isTalk()?[]:D.r.scenes,images}),ask,"コピーしました。Geminiに貼ってください。")),box=el("div","card",el("b","",pick?"手持ちの画像から選んでもらう":made?"読み直してもらう":"くわしいマップにする"),el("p","s",pick?"指示文をコピーしてGeminiに貼り、返事を下に貼ると、場面に合う画像が入ります。人が選んだ場面はそのままです。台本マップも新しくなります。":made?"台本を大きく直した時などに使います。":"今の図は、言葉を数えただけの下書きです。Geminiに台本を読んでもらうと、関係、伏線、怖い理由まで入り、場面に合う画像も選び直します。"),ask,reply,
+    btn(pick?"2. 画像に反映":"2. マップに反映","btn2",()=>{const x=readMap(reply.value,D.r.a.lines.length);if(!x.ok)throw new Error("マップの形になっていません。Geminiの返事を、全部コピーして貼ってください。");if(D.genre==="horror"&&!isTalk())x.map.pics=fitPics(x.map.pics,scenePlaces(),lib.rows);D.plan.map=x.map;let note="";if(x.map.pics.length&&!isTalk()&&!D.posted){const q=placePics(D.plan,x.map.pics,images);D.plan=q.plan;useSaved();note=[q.set&&`${q.set}場面の画像を選び直しました。`,q.none&&`${q.none}場面は合う画像が無く、「画像」の画面から探せます。`,q.kept&&`人が選んだ${q.kept}場面は、そのままです。`].filter(Boolean).join("")}touch();if(pick)history.back();else{show();scrollTo(0,0)}say(note+(x.bad?`読めない行が${x.bad}ありました。ほかは反映しました。`:pick?"":"マップに反映しました。")+"残すには、作品を保存してください。")}),
+    !pick&&made&&btn("自動の下書きに戻す","link",()=>{delete D.plan.map;touch();show()}));
+  return box;
+}
+// 画像を選んでもらうだけの画面。マップの下まで送らなくてよいように分ける
+views.picks=()=>{
+  if(!D)return go("home",null,true);
+  put(topBar("Geminiで画像を選ぶ",mask(D.title)),geminiRead(flowOf(),!!D.plan.map,true));
+};
 views.map=()=>{
   if(!D)return go("home",null,true);
   const f=flowOf(),made=D.plan.map,map=made||mapAuto(D.r.a,D.r.flat,D.r.scenes);put(topBar("台本マップ",mask(D.title)));
@@ -3808,10 +3821,7 @@ views.map=()=>{
   const sum=mapSheet(map,f.clips,f.end),tips=made?mapTips(sum,D.r.a.lines,f.clips):[],weak=tips.map(x=>x.note).filter(Boolean),sheet=drawMap(sum,{title:mask(D.title),sub:`約${Math.round(f.total/60)}分・${f.clips.length}文`,auto:!made}),pic=el("img","mapimg"),now=screen;pic.alt="人物の関係、話の流れ、伏線、怖い所をまとめた図";put(pic);
   if(tips.length)put(el("div","card",el("b","","このマップから分かる事"),...tips.map(x=>el("p",x.ok?"s":"",`${x.ok?"○":"△"} ${mask(x.text)}`)),el("p","s","Geminiの読み取りから出した目安です。見落としもあるので、台本と見比べてください。"),weak.length>0&&polishable()&&btn(`この${weak.length}つを「台本を磨く」で直す`,"btn2",()=>openPolish(weak))));
   sheet.toBlob(b=>{if(now!==screen)return;const u=URL.createObjectURL(b),save=el("a","btn dl","画像で保存");pic.src=u;save.href=u;save.download=`${mask(D.title).replace(/[\\/:*?"<>|\s]+/g,"_").slice(0,40)}_マップ.png`;foot(save)},"image/png");
-  const images=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&usable(r)&&!forTalk(r)),reply=el("textarea","short");reply.placeholder="Geminiの返事を、ここに貼り付け";reply.setAttribute("aria-label","Geminiの返事");
-  const ask=btn("1. 指示文をコピー","btn2",()=>copy(mapPrompt(D.r.a,D.r.flat,{scenes:D.posted||isTalk()?[]:D.r.scenes,images}),ask,"コピーしました。Geminiに貼ってください。")),box=el("div","card",el("b","",made?"読み直してもらう":"くわしいマップにする"),el("p","s",made?"台本を大きく直した時などに使います。":"今の図は、言葉を数えただけの下書きです。Geminiに台本を読んでもらうと、関係、伏線、怖い理由まで入り、場面に合う画像も選び直します。"),ask,reply,
-    btn("2. マップに反映","btn2",()=>{const x=readMap(reply.value,D.r.a.lines.length);if(!x.ok)throw new Error("マップの形になっていません。Geminiの返事を、全部コピーして貼ってください。");if(D.genre==="horror"&&!isTalk())x.map.pics=fitPics(x.map.pics,scenePlaces(),lib.rows);D.plan.map=x.map;let note="";if(x.map.pics.length&&!isTalk()&&!D.posted){const q=placePics(D.plan,x.map.pics,images);D.plan=q.plan;useSaved();note=[q.set&&`${q.set}場面の画像を選び直しました。`,q.none&&`${q.none}場面は合う画像が無く、「画像」の画面から探せます。`,q.kept&&`人が選んだ${q.kept}場面は、そのままです。`].filter(Boolean).join("")}touch();show();scrollTo(0,0);say(note+(x.bad?`読めない行が${x.bad}ありました。ほかは反映しました。`:"マップに反映しました。")+"残すには、作品を保存してください。")}),
-    made&&btn("自動の下書きに戻す","link",()=>{delete D.plan.map;touch();show()}));
+  const box=geminiRead(f,!!made,false);
   put(box,D.dirty&&!D.posted&&btn("保存する","btn2",async()=>{await save();show()}));
 };
 // ---- アバン: 題名の前に流す短い場面を、人が作る ----
@@ -4264,11 +4274,11 @@ views.images=()=>{
       if(D.dirty||D.isNew)await save();await startStock(D.id,D.title,pics);show();say("画像を探し始めました。1〜2分で入ります。画面を閉じても続きます。")});b.disabled=!!busy;
     put(b,D.isNew&&el("p","s","押すと、先にこの作品を保存します。"),btn("探す言葉を見て選ぶ ›","link",()=>toStock()));
   }
-  put(el("div","two tool3",!isTalk()&&!D.posted&&btn("Geminiで選ぶ","btn2",()=>go("map")),btn("指示文を見る","btn2",()=>go("prompts"))));
+  put(el("div","two tool3",!isTalk()&&!D.posted&&btn("Geminiで選ぶ","btn2",()=>go("picks")),btn("指示文を見る","btn2",()=>go("prompts"))));
   const rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r));
   D.r.scenes.forEach((s,k)=>{
-    const st=sceneState(s),tag=st.plain?["au","無地の背景"]:st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","代わりの画像"]:st.by==="manual"?["ma","変更済み"]:st.name?["au",st.name]:["au","自動"];
-    const plainTag=tag[0]==="ma"||tag[0]==="au"&&tag[1]==="自動",headBtn=btn("","chp scn",()=>{openScene=openScene===s.line?0:s.line;showAll=false;const y=scrollY;show();scrollTo(0,y)});
+    const st=sceneState(s),tag=st.plain?["","無地の背景"]:st.ng?["warn",st.ng]:st.generic&&st.by==="auto"?["warn","代わりの画像"]:st.by==="manual"?["ma","変更済み"]:st.name?["",st.name]:["","自動"];
+    const plainTag=tag[0]==="ma"||tag[0]===""&&tag[1]==="自動",headBtn=btn("","chp scn",()=>{openScene=openScene===s.line?0:s.line;showAll=false;const y=scrollY;show();scrollTo(0,y)});
     headBtn.append(el("b","",String(k+1)),st.path?picture(st.path):el("div","ic no","なし"),el("span","",mask(s.name),el("small","",mask(s.body.map(n=>isTalk()?speechText(D.r.a.lines[n-1]):D.r.a.lines[n-1]).find(Boolean)||"").slice(0,30)),plainTag?el("small",tag[0],tag[1]):""),!plainTag&&el("em",tag[0],tag[1])||"");
     if(openScene!==s.line){put(headBtn);return}
     const counts=tagCounts(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n")),ranked=rankImages(rows.filter(r=>r.commercial!=="no"),counts,D.genre),grid=el("div","grid");
@@ -5062,7 +5072,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="29d4767eeb33",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="02d52033b469",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
