@@ -648,9 +648,9 @@ test("怪談の指示文: 日常で字数を埋めさせず、30秒以内にお�
   const l=X.drawBatch({seed:7}),lot=l[0].lot;for(const q of [X.batchPrompt(l,10),X.talePrompt({theme:"倉庫",p:l[0].p,lot,kind:lot.kind}),X.polishPrompt({source:"棚を数えた。",p:l[0].p})]){assert.ok(!/描写を全体の6割|ずれていたのは語り手/.test(q));assert.match(q,/30秒\(150字\)までに出す/);assert.match(q,/後で意味が変わる物だけ/);assert.match(q,/前に出た何気ない物/)}
   for(let seed=1;seed<30;seed++)for(const x of X.drawTales({seed}))assert.ok(x.違和感*15<=150);
 });
-test("話の深み: 前提・業・着地を全部に付け、安堵と余韻を10本で7対3にする",()=>{
+test("話の深み: 前提・業・着地を全部に付け、安堵と余韻を10本で半々にする",()=>{
   for(let seed=1;seed<30;seed++){let past=[];for(let k=0;k<4;k++){const l=X.drawTales({seed:seed*9+k,past});for(const x of l){assert.ok(X.PREMISE.includes(x.前提)&&X.KARMA.includes(x.業));assert.equal(X.landUsed("深み: "+X.deepLine(x)),x.着地)}
-      assert.equal(new Set(l.map(x=>x.業)).size,5);assert.equal(new Set(l.map(x=>x.前提)).size,5);past=[...past,...l.map(x=>({text:"",memo:`話の型: ${x.kind}\n深み: ${X.deepLine(x)}`}))];if(k%2)assert.equal(past.filter(x=>X.landUsed(x.memo)==="余韻").length,past.length*0.3)}}
+      assert.equal(new Set(l.map(x=>x.業)).size,5);assert.equal(new Set(l.map(x=>x.前提)).size,5);past=[...past,...l.map(x=>({text:"",memo:`話の型: ${x.kind}\n深み: ${X.deepLine(x)}`}))];if(k%2)assert.equal(past.filter(x=>X.landUsed(x.memo)==="余韻").length,past.length*0.5)}}
   const b=X.drawBatch({seed:3}),q=X.batchPrompt(b,10);for(const x of b)assert.ok(q.includes(x.lot.業)&&q.includes(x.lot.前提));assert.match(q,/人の業: 誰かが、/);assert.match(q,/着地: 後半で/);assert.match(q,/着地: 人が何をしたかは、手がかりだけ/);
   const old=b.map(x=>{const {前提,業,着地,...lot}=x.lot;return{...x,lot}});assert.ok(!/undefined/.test(X.batchPrompt(old,10)));assert.equal(X.deepLine(old[0].lot),"");
   assert.match(X.talePrompt({theme:"倉庫",p:b[0].p}),/着地: 後半で/);assert.match(X.polishPrompt({source:"棚。",p:b[0].p}),/人の業を1つ入れる/);assert.ok(!/人の業/.test(X.polishPrompt({source:"棚。",p:b[0].p,scare:false})));
