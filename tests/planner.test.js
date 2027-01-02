@@ -1,7 +1,7 @@
 // 判定部分のテスト: node --test
 const test=require("node:test"),assert=require("node:assert"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),code=html.split("// ==== 判定(")[1].split("// ==== 判定ここまで")[0];
-const X=vm.runInNewContext("//"+code+";({freshAvant,songOffset,fxOf,placeOf,pickImage,tagCounts,stageOf,hookLine,songFor,kindOf,trendOf,mixNotes,fearFlow,reviewGroup,reviewPrompt,readReview,riskyReads,inspectLines,tellGap,avantIdeas,redLines,RED_MAX,finalTale,finishTale,reviewSteps,mapTips,pastLine,ownTalk,noteSpots,AVANT,avantSpans,titleRows,titleBoom,mapAuto,mapPrompt,readMap,mapSheet,placePics,askWords,endingOf,creditPages,pageSec,heardOf,withTone,toneOf,toneName,VOICE_TONES,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
+const X=vm.runInNewContext("//"+code+";({placesOf,fitPics,dropPics,freshAvant,songOffset,fxOf,placeOf,pickImage,tagCounts,stageOf,hookLine,songFor,kindOf,trendOf,mixNotes,fearFlow,reviewGroup,reviewPrompt,readReview,riskyReads,inspectLines,tellGap,avantIdeas,redLines,RED_MAX,finalTale,finishTale,reviewSteps,mapTips,pastLine,ownTalk,noteSpots,AVANT,avantSpans,titleRows,titleBoom,mapAuto,mapPrompt,readMap,mapSheet,placePics,askWords,endingOf,creditPages,pageSec,heardOf,withTone,toneOf,toneName,VOICE_TONES,songLevel,siteRules,fillPlan,unfixedNotes,plainRoles,toldPast,oddNames,notesOf,LOOK,TASTE_MAX,readPrompt,readNotes,tastePrompt,oddTalk,FIX_MAX,TALE_STYLE,TALE_FEAR,WHEN,RECALL,leaksOf,sceneSize,PREMISE,KARMA,deepLine,landUsed,placeIntro,SELF_TWIST,LIVING,fullTitle,bareTitle,shortTitle,moodsOf,musicFor,musicSpans,songFor,fitSe,fearOf,personaOf,storyOf,polishPrompt,polishCheck,polishSpots,smoothTale,toPolite,toPlain,meFor,sexFor,talePrompt,partsOf,mergePlan,plainHeads,selfIntro,SPELL,alike,ALIKE,drawBatch,batchPrompt,batchFix,splitBatch,TELLERS,drawTales,lotLine,lotOf,lotSame,lotTheme,unrealIn,DRAW,clichesIn,stockHeads,overlaps,nextKind,TALE_KINDS,NICO,recheck,creditLine,looksOf,watchInfo,buildScenes,manual,splitTopics,stockQueries,noHidden,faceFor,facesFor,faceOf,FACE_PROMPT,clearBack,soften,softHits,softError,isRough,tidyPrompt,talkPrompt,sameWords,cleanReply,rolesUsed,sameCore,planCore,oggOpus,worthIt,sameSong,timelineOf,screensOf,clipAt,sceneAt,hidePlaces,placesIn,rulesOf,tidy,lineMap,progressOf,rateOf,stepName,plainNames,stockQuery,stockWords,driveState,ambienceFor,channelOrder,artFit,ytAnswers,ytVideo,dropAsset,findCues,mergeCues,bgmIdea,cueKey,GEMINI,thumbSaved,thumbLines,thumbSubjects,thumbPrompt,thumbFix,decide,analyze,splitLines,similarity,spoken,moveManual,missing,mask,suggestCut,episodes,newSpeaker,postText,postBlockers,planCore,sameCore,clock,traitsOf,compare,chance,imageScenes,imagePrompt,promptsTogether,sortVideos,videoMb,readingError,readUnits,readingHits})",{});
 const J=x=>JSON.parse(JSON.stringify(x));
 const ok={type:"image",origin:"own",name:"a",tags:"",used_in:"",commercial:""};
 
@@ -976,4 +976,28 @@ test("保存してあるアバン: 自動の物だけを直し、人が決めた
   assert.equal(go([{ ...old[0], image: "I1" }], "auto"), null);
   assert.equal(go([{ text: "箱がある。", line: 1 }]), null);
   assert.equal(go(undefined), null);
+});
+
+test("マップが選んだ画像: 場所に合わない物だけを外し、人が選んだ物は残す", () => {
+  const rows = [{ id: "IMG1", tags: "コーヒー" }, { id: "IMG2", tags: "和室" }, { id: "IMG3", tags: "テレビ" }], m = value => ({ value, by: "manual" }), P2 = x => JSON.parse(JSON.stringify(x));
+  const places = X.placesOf([{ line: 1, text: "座敷に座った。" }, { line: 5, text: "静かだった。" }, { line: 9, text: "座敷へ戻った。" }]);
+  assert.deepEqual([...places.values()], ["和室", "和室", "和室"]);
+  const pics = [{ line: 1, id: "IMG1", words: "coffee" }, { line: 5, id: "IMG1", words: "" }, { line: 9, id: "IMG2", words: "" }];
+  const plan = { map: { pics }, scenes: [{ line: 1, name: "a", image: m("IMG1") }, { line: 5, name: "b", image: m("IMG3") }, { line: 9, name: "c", image: m("IMG2") }] };
+  const got = X.dropPics(plan, places, rows);
+  assert.equal(got.n, 1);
+  assert.deepEqual(P2(got.plan.scenes.map(s => s.image?.value || "")), ["", "IMG3", "IMG2"]);
+  assert.deepEqual(P2(got.plan.map.pics.map(p => p.line)), [9]);
+  // 人が同じ画像を選び直したら、もう外さない
+  got.plan.scenes[0].image = m("IMG1");
+  assert.equal(X.dropPics(got.plan, places, rows).n, 0);
+  // 場所が分からない話は、そのままにする
+  assert.equal(X.fitPics(pics, X.placesOf([{ line: 1, text: "静かだった。" }]), rows).length, 3);
+});
+
+test("場所の名前: 教会、階段、駐車場、倉庫も読み取る", () => {
+  assert.equal(X.placeOf("山の中の聖堂に入った。部屋ではない。聖堂は暗い。"), "教会");
+  assert.equal(X.placeOf("踊り場で足を止めた。"), "階段");
+  assert.equal(X.placeOf("駐車場に戻った。"), "駐車場");
+  assert.equal(X.placeOf("古い倉庫だった。"), "倉庫");
 });

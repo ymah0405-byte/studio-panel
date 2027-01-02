@@ -666,8 +666,8 @@ function songOffset(env,mood,need,used){
   return mood==="after"?Math.max(0,dur-need):used%dur;
 }
 // 場面の場所。文に一番多く出る所。合う画像が無い所は埋めずに、この名前の仮の画面を出す(本人の指定)
-const ROOMS=[["仏間",/仏間|仏壇/g],["和室",/和室|座敷|居間|茶の間|畳/g],["台所",/台所|厨房/g],["風呂",/風呂|浴室|浴場|脱衣所/g],["洗面所",/洗面所|洗面台/g],["トイレ",/トイレ|便所/g],["寝室",/寝室|布団/g],["病院",/病院|病室/g],["学校",/学校|教室|校舎/g],["旅館",/旅館|民宿|温泉宿|宿|客室/g],["玄関",/玄関/g],["廊下",/廊下/g],
-  ["トンネル",/トンネル/g],["廃墟",/廃墟|廃屋/g],["神社",/神社|鳥居|祠/g],["寺",/お寺|墓地/g],["車の中",/車内|助手席|運転席/g],["電車",/電車|列車|車両/g],["駅",/駅/g],["道路",/道路|国道|峠|道端|山道/g],["海",/海辺|海岸|浜辺|砂浜/g],["川",/川原|河原|渓流|川辺/g],["森",/森|雑木林/g],["店",/コンビニ|店内/g],["会社",/会社|事務所|オフィス/g],["部屋",/部屋|自室|アパート|マンション/g],["家",/実家|祖母の家|祖父の家|自宅|我が家/g]];
+const ROOMS=[["仏間",/仏間|仏壇/g],["和室",/和室|座敷|居間|茶の間|畳/g],["台所",/台所|厨房/g],["風呂",/風呂|浴室|浴場|脱衣所/g],["洗面所",/洗面所|洗面台/g],["トイレ",/トイレ|便所/g],["寝室",/寝室|布団/g],["病院",/病院|病室/g],["学校",/学校|教室|校舎/g],["旅館",/旅館|民宿|温泉宿|宿|客室/g],["玄関",/玄関/g],["廊下",/廊下/g],["階段",/階段|踊り場/g],
+  ["トンネル",/トンネル/g],["廃墟",/廃墟|廃屋/g],["神社",/神社|鳥居|祠/g],["寺",/お寺|墓地/g],["教会",/教会|聖堂|礼拝堂/g],["車の中",/車内|助手席|運転席/g],["電車",/電車|列車|車両/g],["駅",/駅/g],["駐車場",/駐車場/g],["倉庫",/倉庫/g],["道路",/高架|道路|国道|峠|道端|山道/g],["海",/海辺|海岸|浜辺|砂浜/g],["川",/川原|河原|渓流|川辺/g],["森",/森|雑木林/g],["店",/コンビニ|店内/g],["会社",/会社|事務所|オフィス/g],["部屋",/部屋|自室|アパート|マンション/g],["家",/実家|祖母の家|祖父の家|自宅|我が家/g]];
 const placeOf=text=>ROOMS.map(([name,re])=>[name,(text.match(re)||[]).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1])[0]?.[0]||"";
 const fitsPlace=(r,name)=>new RegExp(ROOMS.find(x=>x[0]===name)[1].source).test(`${r.tags||""};${r.name||""}`);
 // 空いている場面に入れる。own(s) は変えない場面。恐怖の場面に合う画像が無ければ元の画像を続け、short に入れて探す候補にする
@@ -1022,6 +1022,17 @@ function placePics(plan,pics,images){
   const done={set:0,kept:0,none:0},usableIds=new Set(images.map(r=>r.id)),at=line=>pics.findLast(p=>p.line===line);
   const scenes=plan.scenes.map(s=>{const p=at(s.line);if(!p)return s;if(!p.id||!usableIds.has(p.id)){if(!isManual(s.image))done.none++;return s}if(isManual(s.image)){if(s.image.value!==p.id)done.kept++;return s}done.set++;return{...s,image:manual(p.id)}});
   return{plan:{...plan,scenes},...done};
+}
+// 場面ごとの場所。分からない場面は、前の場面か、話全体で一番多い場所。scenes = [{line,text}]
+function placesOf(scenes){const main=placeOf(scenes.map(s=>s.text).join("\n"));let now="";return new Map(scenes.map(s=>[s.line,now=placeOf(s.text)||now||main]))}
+// Geminiが選んだ画像のうち、場面の場所に合わない物を除く(探す言葉も、その画像向けなので一緒に除く)
+const fitPics=(pics,places,rows)=>pics.filter(p=>{const r=p.id&&rows.find(x=>x.id===p.id),place=places.get(p.line);return!r||!place||fitsPlace(r,place)});
+// 前に反映した、場所に合わないGeminiの画像を外す。人が選んだ画像と同じ印なので、マップの記録と同じ物だけを外す。
+// 記録も消すので、後で人が同じ画像を選び直したら、もう外さない
+function dropPics(plan,places,rows){
+  const pics=plan.map?.pics||[],keep=fitPics(pics,places,rows),bad=pics.filter(p=>!keep.includes(p));if(!bad.length)return{plan,n:0};
+  let n=0;const scenes=plan.scenes.map(s=>{if(!s.image?.value||bad.findLast(p=>p.line===s.line)?.id!==s.image.value)return s;n++;const {image,...rest}=s;return rest});
+  return{plan:{...plan,scenes,map:{...plan.map,pics:keep}},n};
 }
 // 無料の写真を探す言葉。Geminiが台本を読んで決めた言葉があれば、それを先に使う
 function askWords(asks,scenes,pics=[]){
@@ -2431,13 +2442,14 @@ function decideNow(){
   const rows=lib.rows.filter(onDisk);return decide({text:D.text,faces:Object.fromEntries(Object.entries(speakers).map(([n,x])=>[n,facesFor(x).slice(1)])),old:D.plan||{},genre:D.genreBy==="manual"?D.genre:"",rows,channel:"",rules:themeOf(D.genre||"horror").title_rules,extra:D.extra,known:D.known||(D.isNew?"":D.title),
     ends:Object.fromEntries(Object.entries(themes).map(([g,t])=>[g,t.title_end])),veil,byLine:D.seen===D.text,hasFile:n=>!!(fileFor(D.isNew?"":D.id,n)||rootFile(n))});
 }
+const scenePlaces=()=>placesOf(D.r.scenes.map(s=>({line:s.line,text:(s.body||[]).map(n=>D.r.a.lines[n-1]).join("\n")})));
 // 保存してある作品にも、今の決め方を当てる(曲、画像、アバン。人が決めた物は変えない)。直した物の名前を返す。当てないと、直した事が反映されない
 function catchUp(){
-  const r=decideNow().plan,now=D.plan,song=l=>JSON.stringify((l||[]).map(x=>[x.line,x.asset.value,x.mood])),did=new Set();
+  const places=scenePlaces(),cut=dropPics(D.plan,places,lib.rows);D.plan=cut.plan;
+  const r=decideNow().plan,now=D.plan,song=l=>JSON.stringify((l||[]).map(x=>[x.line,x.asset.value,x.mood])),did=new Set();if(cut.n)did.add("画像");
   if(now.music?.length&&!now.music.some(x=>isManual(x.asset))&&!isManual(now.bgm)&&r.music?.length&&song(r.music)!==song(now.music)){now.music=r.music;did.add("曲")}
   // 画像は、場所が合わない自動の画像だけを替える。合っている物や、場所が分からない場面は、そのままにする
-  const text=s=>(D.r.scenes.find(x=>x.line===s.line)?.body||[]).map(n=>D.r.a.lines[n-1]).join("\n"),main=placeOf(D.r.a.lines.join("\n"));let place="";
-  for(const s of now.scenes){place=placeOf(text(s))||place||main;const n=r.scenes.find(x=>x.line===s.line),row=lib.rows.find(x=>x.id===s.image?.value);
+  for(const s of now.scenes){const place=places.get(s.line),n=r.scenes.find(x=>x.line===s.line),row=lib.rows.find(x=>x.id===s.image?.value);
     if(!place||s.image?.by!=="auto"||!n||!row||fitsPlace(row,place)||n.image?.value===s.image.value)continue;if(n.image)s.image=n.image;else delete s.image;did.add("画像")}
   const f=flowOf(),ideas=map=>avantIdeas(f.clips,f.end,{map,scenes:D.r.scenes}).map(x=>x.items),avant=freshAvant(now.avant,now.avant_by,[...ideas(now.map),...(now.map?ideas(null):[])],last=>hookLine(D.r.a.lines,last),new Set(f.clips.map(c=>c.text)));
   if(avant){now.avant=avant;now.avant_by="auto";did.add("アバン")}
@@ -3784,7 +3796,7 @@ views.map=()=>{
   sheet.toBlob(b=>{if(now!==screen)return;const u=URL.createObjectURL(b),save=el("a","btn dl","画像で保存");pic.src=u;save.href=u;save.download=`${mask(D.title).replace(/[\\/:*?"<>|\s]+/g,"_").slice(0,40)}_マップ.png`;foot(save)},"image/png");
   const images=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&usable(r)&&!forTalk(r)),reply=el("textarea","short");reply.placeholder="Geminiの返事を、ここに貼り付け";reply.setAttribute("aria-label","Geminiの返事");
   const ask=btn("1. 指示文をコピー","btn2",()=>copy(mapPrompt(D.r.a,D.r.flat,{scenes:D.posted||isTalk()?[]:D.r.scenes,images}),ask,"コピーしました。Geminiに貼ってください。")),box=el("div","card",el("b","",made?"読み直してもらう":"くわしいマップにする"),el("p","s",made?"台本を大きく直した時などに使います。":"今の図は、言葉を数えただけの下書きです。Geminiに台本を読んでもらうと、関係、伏線、怖い理由まで入り、場面に合う画像も選び直します。"),ask,reply,
-    btn("2. マップに反映","btn2",()=>{const x=readMap(reply.value,D.r.a.lines.length);if(!x.ok)throw new Error("マップの形になっていません。Geminiの返事を、全部コピーして貼ってください。");D.plan.map=x.map;let note="";if(x.map.pics.length&&!isTalk()&&!D.posted){const q=placePics(D.plan,x.map.pics,images);D.plan=q.plan;useSaved();note=[q.set&&`${q.set}場面の画像を選び直しました。`,q.none&&`${q.none}場面は合う画像が無く、「画像」の画面から探せます。`,q.kept&&`人が選んだ${q.kept}場面は、そのままです。`].filter(Boolean).join("")}touch();show();scrollTo(0,0);say(note+(x.bad?`読めない行が${x.bad}ありました。ほかは反映しました。`:"マップに反映しました。")+"残すには、作品を保存してください。")}),
+    btn("2. マップに反映","btn2",()=>{const x=readMap(reply.value,D.r.a.lines.length);if(!x.ok)throw new Error("マップの形になっていません。Geminiの返事を、全部コピーして貼ってください。");if(D.genre==="horror"&&!isTalk())x.map.pics=fitPics(x.map.pics,scenePlaces(),lib.rows);D.plan.map=x.map;let note="";if(x.map.pics.length&&!isTalk()&&!D.posted){const q=placePics(D.plan,x.map.pics,images);D.plan=q.plan;useSaved();note=[q.set&&`${q.set}場面の画像を選び直しました。`,q.none&&`${q.none}場面は合う画像が無く、「画像」の画面から探せます。`,q.kept&&`人が選んだ${q.kept}場面は、そのままです。`].filter(Boolean).join("")}touch();show();scrollTo(0,0);say(note+(x.bad?`読めない行が${x.bad}ありました。ほかは反映しました。`:"マップに反映しました。")+"残すには、作品を保存してください。")}),
     made&&btn("自動の下書きに戻す","link",()=>{delete D.plan.map;touch();show()}));
   put(box,D.dirty&&!D.posted&&btn("保存する","btn2",async()=>{await save();show()}));
 };
@@ -5023,7 +5035,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="dd697547ad71",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="11c5f3c19b00",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
