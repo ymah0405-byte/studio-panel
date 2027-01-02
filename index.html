@@ -3868,10 +3868,10 @@ views.avantpick=()=>{
 };
 views.avantpic=({k}={})=>{
   const x=D?.plan.avant?.[k];if(!x)return go(D?"work":"home",null,true);
-  const set=id=>{const {image,...rest}=x;D.plan.avant[k]=id?{...rest,image:id}:rest;D.plan.avant_by="manual";touch();history.back()},counts=tagCounts(x.text),rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&r.commercial!=="no"),first=rankImages(rows,counts,D.genre).map(y=>y.r),grid=el("div","grid");
+  const set=id=>{if(id)notePick(id);const {image,...rest}=x;D.plan.avant[k]=id?{...rest,image:id}:rest;D.plan.avant_by="manual";touch();history.back()},counts=tagCounts(x.text),rows=lib.rows.filter(r=>r.type==="image"&&onDisk(r)&&r.commercial!=="no"),grid=el("div","grid");
   put(topBar("アバンの画像",mask(x.text)),btn("元の文の場面と同じ画像にする","opt"+(x.image?"":" on"),()=>set("")));
-  longList("avantpic",grid,[...new Set([...first,...rows])],r=>picTile(r,x.image===r.id,()=>set(r.id)));
-  put(rows.length?grid:el("p","s","登録済みの画像がありません。"));
+  longList("avantpic",grid,orderImages(rows,counts),r=>picTile(r,x.image===r.id,()=>set(r.id)));
+  put(rows.length>1&&orderChips(),rows.length?grid:el("p","s","登録済みの画像がありません。"));
 };
 views.shape=()=>{
   if(!D)return go("home",null,true);
@@ -4197,6 +4197,21 @@ views.title=()=>{
     if(v!==titleNow()){D.plan.post_title=manual(v);touch()}if(s!==D.title){D.title=s;D.titleBy="manual";touch()}history.back()}));
 };
 let openScene=0,showAll=false;
+// 画像の使い回し: 選んだ順をこの端末に覚え、最近使った物から出せるようにする
+const PICKED="studio-picked-images",ORDER_KEY="studio-image-order",IMAGE_ORDERS=[["fit","合う順"],["recent","最近使った順"],["new","新しい順"]];
+const pickedImages=()=>{try{return JSON.parse(localStorage.getItem(PICKED))||[]}catch(e){return[]}};
+const notePick=id=>{try{localStorage.setItem(PICKED,JSON.stringify([id,...pickedImages().filter(x=>x!==id)].slice(0,50)))}catch(e){}};
+const imageOrder=()=>{try{return localStorage.getItem(ORDER_KEY)||"fit"}catch(e){return"fit"}};
+function orderImages(rows,counts,how=imageOrder()){
+  if(how==="fit"){const first=rankImages(rows,counts,D.genre).map(x=>x.r);return[...new Set([...first,...rows])]}
+  const num=r=>Number(r.id.replace(/\D/g,"")),newest=[...rows].sort((a,b)=>num(b)-num(a));
+  if(how==="new")return newest;
+  // この端末で選んだ順 → 開いている作品で使っている物 → 新しい作品で使った順 → 新しく登録した順
+  const picked=[...new Set([...pickedImages(),...D.plan.scenes.map(x=>x.image?.value).filter(Boolean).reverse()])],works=workIds(),used=r=>Math.max(-1,...(r.used_in||"").split(";").map(id=>works.indexOf(id)));
+  const at=r=>{const k=picked.indexOf(r.id);return k<0?picked.length:k};
+  return newest.sort((a,b)=>at(a)-at(b)||used(b)-used(a));
+}
+const orderChips=()=>chips(IMAGE_ORDERS,imageOrder(),v=>{try{localStorage.setItem(ORDER_KEY,v)}catch(e){}longReset("pics");longReset("avantpic");const y=scrollY;show();scrollTo(0,y)});
 const setImage=(s,v)=>{const p=D.plan.scenes.find(x=>x.line===s.line);if(v)p.image=v;else delete p.image;D.r.generic=D.r.generic.filter(n=>n!==s.name);touch()};
 // ホラーの画像の場所は、部屋の名前で読んだ物を使う(言葉を1つ拾うだけの読み方は「駅の台所」のように混ざる)
 const roomedScenes=(a,scenes,talk,genre)=>{
@@ -4281,13 +4296,13 @@ views.images=()=>{
     const plainTag=tag[0]==="ma"||tag[0]===""&&tag[1]==="自動",headBtn=btn("","chp scn",()=>{openScene=openScene===s.line?0:s.line;showAll=false;const y=scrollY;show();scrollTo(0,y)});
     headBtn.append(el("b","",String(k+1)),st.path?picture(st.path):el("div","ic no","なし"),el("span","",mask(s.name),el("small","",mask(s.body.map(n=>isTalk()?speechText(D.r.a.lines[n-1]):D.r.a.lines[n-1]).find(Boolean)||"").slice(0,30)),plainTag?el("small",tag[0],tag[1]):""),!plainTag&&el("em",tag[0],tag[1])||"");
     if(openScene!==s.line){put(headBtn);return}
-    const counts=tagCounts(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n")),ranked=rankImages(rows.filter(r=>r.commercial!=="no"),counts,D.genre),grid=el("div","grid");
-    const tile=r=>picTile(r,st.r?.id===r.id,()=>{setImage(s,manual(r.id));show()});
-    if(showAll)longList("pics",grid,rows.filter(r=>r.commercial!=="no"),tile);else grid.append(...ranked.slice(0,6).map(x=>tile(x.r)));
+    const counts=tagCounts(s.name+s.body.map(n=>D.r.a.lines[n-1]).join("\n")),ordered=orderImages(rows.filter(r=>r.commercial!=="no"),counts),grid=el("div","grid"),before=k?sceneState(D.r.scenes[k-1]).r:null;
+    const use=id=>{notePick(id);setImage(s,manual(id));show()},tile=r=>picTile(r,st.r?.id===r.id,()=>use(r.id));
+    if(showAll)longList("pics",grid,ordered,tile);else grid.append(...ordered.slice(0,6).map(tile));
     const cut=suggestCut(D.r.a.lines,s),line=cut&&mask(D.r.a.lines[cut-1]).slice(0,24);
     const turn=isTalk()&&s.body.length>1?select([["","選んでください"],...s.body.slice(1).filter(n=>speechText(D.r.a.lines[n-1])).map(n=>[n,mask(D.r.a.lines[n-1]).slice(0,30)])],""):null;
     if(turn)turn.onchange=()=>{if(!turn.value)return;D.extra.push(Number(turn.value));openScene=Number(turn.value);redo();touch();show()};
-    put(el("div","card open",headBtn,el("p","s","台本の言葉: "+([...counts.keys()].slice(0,6).join("、")||"なし")),rows.length?grid:el("p","s","登録済みの画像がありません。"),
+    put(el("div","card open",headBtn,el("p","s","台本の言葉: "+([...counts.keys()].slice(0,6).join("、")||"なし")),before&&before.id!==st.r?.id&&btn("前の場面と同じ画像にする","btn2",()=>use(before.id)),rows.length>1&&orderChips(),rows.length?grid:el("p","s","登録済みの画像がありません。"),
       rows.length>6&&!showAll&&btn(`すべて見る(${rows.length}枚)`,"link",()=>{showAll=true;longReset("pics");stay()}),
       el("div","two",btn("新しく貼る","btn2",()=>go("asset",{type:"image",scene:s.line})),btn("Gemini用の指示文","btn2",()=>go("prompts",{scene:s.line}))),
       st.r?.site===PIXABAY&&el("p","s",`画像: Pixabay / ${st.r.author} `,pixLink(st.r.url,"元のページを見る")),
@@ -4696,7 +4711,7 @@ views.asset=({id,type,scene,draft,want}={})=>{
       return files;
     });
     if(draft)await draftDrop(draft.key).catch(()=>0);
-    await loadTables();if(s){setImage(s,manual(made));}else if(want?.kind==="bgm"){if(want.line&&songsOn())D.plan.music=D.plan.music.map(x=>x.line===want.line?{...x,asset:manual(made)}:x);else D.plan.bgm=manual(made);touch()}else if(want)setSound(want,made);if(gapJump&&(s||want)&&D&&!D.isNew){gapJump=false;await save()}say("作品に反映しています…");const note=await reflectNote();history.back();say((known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。"+lightNote)+note);
+    await loadTables();if(v.type==="image")notePick(made);if(s){setImage(s,manual(made));}else if(want?.kind==="bgm"){if(want.line&&songsOn())D.plan.music=D.plan.music.map(x=>x.line===want.line?{...x,asset:manual(made)}:x);else D.plan.bgm=manual(made);touch()}else if(want)setSound(want,made);if(gapJump&&(s||want)&&D&&!D.isNew){gapJump=false;await save()}say("作品に反映しています…");const note=await reflectNote();history.back();say((known?`同じファイルが ${made} で登録済みのため、それを使います。`:"保存しました。"+lightNote)+note);
   }));
 };
 // ---- 足りない素材と、登録した素材の反映 ----
@@ -5072,7 +5087,7 @@ views.alias=()=>{
 };
 // ---- 新しい版が出ていないか。スマホは古い画面を開いたまま残すので、戻ってきた時に確かめる ----
 // 見つけたら自動で新しくする。入力、保存していない変更、再生、作業の途中なら、終わるまで待つ
-const BUILD="02d52033b469",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
+const BUILD="b5273a857486",renewKey="studio-renewed";let checkedAt=0,newer=false,touched=false;
 try{if(sessionStorage.getItem(renewKey)===BUILD)checkedAt=Date.now()}catch(e){} // 新しくしたのに古い画面が届いた時は、すぐにはくり返さない
 for(const t of ["input","change"])$("view").addEventListener(t,e=>{if(e.target.type!=="range")touched=true});
 const CALM=["home","work","flow","images","sound","gaps","library","stats","settings","post"];
